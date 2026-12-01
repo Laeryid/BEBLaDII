@@ -1,27 +1,27 @@
-<!-- last_verified: 2026-11-27 -->
+<!-- last_verified: 2026-11-28 -->
 # KI: Experiments
 
-<!-- last_verified: 2026-11-27 -->
+<!-- last_verified: 2026-11-28 -->
 
-<!-- last_verified: 2026-11-27 -->
+<!-- last_verified: 2026-11-28 -->
 
-<!-- last_verified: 2026-11-27 -->
+<!-- last_verified: 2026-11-28 -->
 
-<!-- last_verified: 2026-11-27 -->
+<!-- last_verified: 2026-11-28 -->
 
-<!-- last_verified: 2026-11-27 -->
+<!-- last_verified: 2026-11-28 -->
 
-<!-- last_verified: 2026-11-27 -->
+<!-- last_verified: 2026-11-28 -->
 
-<!-- last_verified: 2026-11-27 -->
+<!-- last_verified: 2026-11-28 -->
 
-<!-- last_verified: 2026-11-27 -->
+<!-- last_verified: 2026-11-28 -->
 
-<!-- last_verified: 2026-11-27 -->
+<!-- last_verified: 2026-11-28 -->
 
-<!-- last_verified: 2026-11-27 -->
+<!-- last_verified: 2026-11-28 -->
 
-<!-- last_verified: 2026-11-27 -->
+<!-- last_verified: 2026-11-28 -->
 
 ## Что это
 Песочница для отработки гипотез по дистилляции и основной хаб для запуска тренировочных скриптов проекта BEBLaDII. Основной фокус сейчас: Phase 1 (Awakening & Reasoning).

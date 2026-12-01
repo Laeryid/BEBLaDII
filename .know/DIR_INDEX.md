@@ -5,7 +5,7 @@
 > Automatically updated when running `/sync-knowledge`.
 
 **Total files in project:** ~1123 (excluding excluded directories)
-**Updated:** 2026-11-27
+**Updated:** 2026-11-28
 
 ```
 BEBLaDII/

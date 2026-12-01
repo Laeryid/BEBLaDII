@@ -1,0 +1,201 @@
+"""
+Локальный CLI-лаунчер коротких сессий обучения BEBLaDII Phase 3 Alt v2 на Google Colab
+через `google-colab-cli` (без браузера и без ручной возни с блокнотами).
+
+Гарантирует остановку VM (`colab stop`) в блоке `finally`, чтобы не сжигать Compute Units в простое.
+
+Примеры запуска:
+  # 1) Быстрая проверка L4 + GCS + датасетов (1–2 минуты, без обучения):
+  .venv\\Scripts\\python.exe "experiments\\phase 3 alt\\Colab\\run_colab_session.py" --gpu L4 --check-only
+
+  # 2) Smoke-тест (2 шага обучения на L4 без записи в GCS):
+  .venv\\Scripts\\python.exe "experiments\\phase 3 alt\\Colab\\run_colab_session.py" --gpu L4 --smoke-test
+
+  # 3) Боевая короткая сессия на L4 (95 минут, профиль safe, резюм с последнего чекпоинта в GCS):
+  .venv\\Scripts\\python.exe "experiments\\phase 3 alt\\Colab\\run_colab_session.py" --gpu L4 --profile safe --max-session-minutes 95 --save-every 250
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import shlex
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import List
+
+
+COLAB_DIR = Path(__file__).resolve().parent
+ALT_DIR = COLAB_DIR.parent
+PROJECT_ROOT = ALT_DIR.parents[1]
+COLAB_EXE = PROJECT_ROOT / ".venv" / "Scripts" / "colab.exe"
+REMOTE_RUNNER = COLAB_DIR / "colab_remote_train.py"
+LOCAL_TRAIN_SCRIPT = ALT_DIR / "train_phase3_alt.py"
+GCP_SA_LOCAL = PROJECT_ROOT / ".keys" / "gcp_sa.json"
+WANDB_KEY_CANDIDATES = [
+    PROJECT_ROOT / ".keys" / "wandb_key.txt",
+    PROJECT_ROOT / "wandb_key.txt",
+]
+
+
+def _colab_cmd(auth: str, *args: str) -> List[str]:
+    exe = str(COLAB_EXE) if COLAB_EXE.exists() else "colab"
+    return [exe, f"--auth={auth}", *args]
+
+
+def _run(cmd: List[str], check: bool = True) -> int:
+    print(f"[Launcher] $ {' '.join(cmd)}", flush=True)
+    res = subprocess.run(cmd)
+    if check and res.returncode != 0:
+        raise RuntimeError(f"Команда завершилась с кодом {res.returncode}: {' '.join(cmd)}")
+    return res.returncode
+
+
+def parse_args() -> argparse.Namespace:
+    p = argparse.ArgumentParser(description="Zero-UI Colab CLI launcher for BEBLaDII Phase 3 Alt v2")
+    p.add_argument("--gpu", type=str, default="L4", choices=["T4", "L4", "A100", "H100", "G4"])
+    p.add_argument("--auth", type=str, default="oauth2", choices=["oauth2", "adc"])
+    p.add_argument("--session", type=str, default="", help="Имя сессии Colab (по умолчанию генерируется)")
+    p.add_argument("--profile", type=str, default="safe", choices=["safe", "control"])
+    p.add_argument("--branch", type=str, default="")
+    p.add_argument("--max-steps", type=int, default=20000)
+    p.add_argument("--max-session-minutes", type=float, default=95.0)
+    p.add_argument("--save-every", type=int, default=250)
+    p.add_argument("--eval-every", type=int, default=200)
+    p.add_argument("--batch-size", type=int, default=16)
+    p.add_argument("--grad-accum-steps", type=int, default=4)
+    p.add_argument("--resume-ckpt", type=str, default="auto")
+    p.add_argument("--gcs-dir", type=str, default="")
+    p.add_argument("--wandb", type=str, default="auto", choices=["auto", "online", "disabled"])
+    p.add_argument("--wandb-name", type=str, default="")
+    p.add_argument("--no-gcs", action="store_true")
+    p.add_argument("--smoke-test", action="store_true")
+    p.add_argument("--check-only", action="store_true")
+    p.add_argument("--no-sync-local-script", action="store_true", help="Не заливать локальный train_phase3_alt.py поверх git")
+    p.add_argument("--reuse", action="store_true", help="Подключиться к уже существующей сессии --session без colab new")
+    p.add_argument("--keep", action="store_true", help="НЕ останавливать Colab VM после завершения (осторожно: жжёт CU!)")
+    return p.parse_args()
+
+
+def main() -> None:
+    args = parse_args()
+    session_name = args.session.strip() or f"bebladii-p3a-{int(time.time()) % 100000}"
+
+    if not REMOTE_RUNNER.exists():
+        raise FileNotFoundError(f"Не найден {REMOTE_RUNNER}")
+    if not GCP_SA_LOCAL.exists():
+        print(f"[Launcher Warning] Не найден {GCP_SA_LOCAL} — доступ к GCS в Colab может не работать.", flush=True)
+
+    print(f"=== Старт Colab-сессии '{session_name}' (GPU={args.gpu}, profile={args.profile}) ===", flush=True)
+    created = bool(args.reuse)
+    try:
+        # 1. Выделяем GPU VM (или переиспользуем существующую при --reuse)
+        if not args.reuse:
+            for alloc_try in range(1, 3):
+                rc = _run(_colab_cmd(args.auth, "new", "-s", session_name, "--gpu", args.gpu), check=False)
+                if rc == 0:
+                    created = True
+                    break
+                if alloc_try < 2:
+                    print(f"[Launcher] Не удалось выделить {args.gpu} (код {rc}), повтор через 10 сек...", flush=True)
+                    time.sleep(10)
+            if not created:
+                raise RuntimeError(f"Не удалось выделить Colab VM с GPU={args.gpu} после 2 попыток.")
+
+        # 2. Загружаем секреты и скрипты на VM (без утечки ключей в аргументы/логи)
+        if GCP_SA_LOCAL.exists():
+            _run(_colab_cmd(args.auth, "upload", "-s", session_name, str(GCP_SA_LOCAL), "/tmp/gcp_sa.json"))
+        if args.wandb != "disabled":
+            wandb_file = next((p for p in WANDB_KEY_CANDIDATES if p.exists()), None)
+            if wandb_file is not None:
+                _run(_colab_cmd(args.auth, "upload", "-s", session_name, str(wandb_file), "/tmp/wandb_key.txt"))
+        _run(_colab_cmd(args.auth, "upload", "-s", session_name, str(REMOTE_RUNNER), "/content/colab_remote_train.py"))
+        if (not args.no_sync_local_script) and LOCAL_TRAIN_SCRIPT.exists():
+            _run(
+                _colab_cmd(
+                    args.auth,
+                    "upload",
+                    "-s",
+                    session_name,
+                    str(LOCAL_TRAIN_SCRIPT),
+                    "/tmp/train_phase3_alt_override.py",
+                )
+            )
+
+        # 3. Формируем аргументы удалённого запуска
+        remote_argv: List[str] = [
+            "python3",
+            "/content/colab_remote_train.py",
+            "--profile",
+            args.profile,
+            "--max-steps",
+            str(args.max_steps),
+            "--max-session-minutes",
+            str(args.max_session_minutes),
+            "--save-every",
+            str(args.save_every),
+            "--eval-every",
+            str(args.eval_every),
+            "--batch-size",
+            str(args.batch_size),
+            "--grad-accum-steps",
+            str(args.grad_accum_steps),
+            "--resume-ckpt",
+            args.resume_ckpt,
+            "--wandb",
+            args.wandb,
+        ]
+        if args.branch:
+            remote_argv += ["--branch", args.branch]
+        if args.gcs_dir:
+            remote_argv += ["--gcs-dir", args.gcs_dir]
+        if args.wandb_name:
+            remote_argv += ["--wandb-name", args.wandb_name]
+        if args.no_gcs:
+            remote_argv.append("--no-gcs")
+        if args.smoke_test:
+            remote_argv.append("--smoke-test")
+        if args.check_only:
+            remote_argv.append("--check-only")
+
+        # Запускаем через Python-обёртку в colab exec, чтобы получать live-стрим stdout/stderr и корректный exit code
+        exec_snippet = (
+            "import subprocess\n"
+            f"cmd = {remote_argv!r}\n"
+            "proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)\n"
+            "for line in proc.stdout:\n"
+            "    print(line, end='', flush=True)\n"
+            "rc = proc.wait()\n"
+            "if rc != 0:\n"
+            "    raise RuntimeError(f'colab_remote_train.py exited with code {rc}')\n"
+        )
+        print(f"[Launcher] Запуск обучения в сессии '{session_name}'...", flush=True)
+        last_rc = 1
+        for attempt in range(1, 3):
+            proc = subprocess.run(
+                _colab_cmd(args.auth, "exec", "-s", session_name),
+                input=exec_snippet,
+                text=True,
+            )
+            last_rc = proc.returncode
+            if last_rc == 0:
+                break
+            if attempt < 2:
+                print(f"[Launcher] colab exec завершился с кодом {last_rc}, пробую переподключиться (попытка {attempt + 1}/2)...", flush=True)
+                time.sleep(3)
+        if last_rc != 0:
+            raise RuntimeError(f"Удалённый запуск завершился с кодом {last_rc}")
+        print(f"=== Сессия '{session_name}' успешно завершена ===", flush=True)
+    finally:
+        if created and not args.keep:
+            print(f"[Launcher] Останавливаю VM '{session_name}' (освобождение Compute Units)...", flush=True)
+            _run(_colab_cmd(args.auth, "stop", "-s", session_name), check=False)
+        elif created and args.keep:
+            print(f"[Launcher] ВНИМАНИЕ: VM '{session_name}' оставлена запущенной (--keep). Не забудьте `colab stop -s {session_name}`!", flush=True)
+        _run(_colab_cmd(args.auth, "usage"), check=False)
+
+
+if __name__ == "__main__":
+    main()

@@ -1607,6 +1607,21 @@
       "depends_on": [],
       "summary": "ADR 146: Итоги A/B-эксперимента Phase 3 Alt v2 на шаге 3000 («3000 шагов правды»): победа safe (22.94M, all_5) над control (31.81M, dense + idea4), закрытие ветки dense и аналитический пайплайн",
       "status": "accepted"
+    },
+    "decisions/147_phase3_alt_ddp_eval_hang_procrustes_newton_schulz.md": {
+      "description": "ADR 147: Phase 3 Alt: устранение зависания валидации в DDP (SVD в Procrustes заменён на Ньютон–Шульц), порядок save→eval, стартовая валидация, eval_batches=16 (accepted)",
+      "covers": [
+        "Architecture Decisions"
+      ],
+      "depends_on": [
+        "KI_experiments.md",
+        "decisions/034_angular_loss_for_output_projector.md",
+        "decisions/035_centered_cosine_and_contrastive_neighbor_loss.md",
+        "decisions/036_replacing_infonce_with_rkd.md",
+        "decisions/037_phase3_failure_and_plan_b_skip_connections.md"
+      ],
+      "summary": "ADR 147: Phase 3 Alt: устранение зависания валидации в DDP (SVD в Procrustes заменён на Ньютон–Шульц), порядок save→eval, стартовая валидация, eval_batches=16",
+      "status": "accepted"
     }
   },
   "knowledge_system": {

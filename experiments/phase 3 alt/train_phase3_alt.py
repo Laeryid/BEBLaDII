@@ -61,6 +61,9 @@ if "__file__" in globals():
 elif os.path.exists("/kaggle/working/BEBLaDII"):
     PROJECT_ROOT = Path("/kaggle/working/BEBLaDII")
     ALT_DIR = PROJECT_ROOT / "experiments" / "phase 3 alt"
+elif os.path.exists("/content/BEBLaDII"):
+    PROJECT_ROOT = Path("/content/BEBLaDII")
+    ALT_DIR = PROJECT_ROOT / "experiments" / "phase 3 alt"
 else:
     PROJECT_ROOT = Path.cwd()
     ALT_DIR = PROJECT_ROOT / "experiments" / "phase 3 alt"
@@ -137,11 +140,76 @@ AXIS_DIM = 128
 HIDDEN_SIZE = NUM_AXES * AXIS_DIM  # 1024
 
 
-# %% 1. Конфигурация окружения Phase 3 Alt (CPU / GPU / Kaggle)
+# %% 1. Конфигурация окружения Phase 3 Alt (CPU / GPU / Kaggle / Colab)
+def setup_colab_secrets(is_colab: bool) -> None:
+    """Подгружает секреты WandB и GCP в Colab из env, /tmp файлов или google.colab.userdata."""
+    if not is_colab:
+        return
+    # 1. WANDB_API_KEY
+    if not os.environ.get("WANDB_API_KEY", "").strip():
+        for key_path in ("/tmp/wandb_key.txt", "/content/wandb_key.txt"):
+            if os.path.exists(key_path):
+                try:
+                    with open(key_path, "r", encoding="utf-8") as _f:
+                        val = _f.read().strip()
+                    if val:
+                        os.environ["WANDB_API_KEY"] = val
+                        print(f"[Colab Secrets] WANDB_API_KEY загружен из {key_path}.", flush=True)
+                        break
+                except Exception:
+                    pass
+    if not os.environ.get("WANDB_API_KEY", "").strip():
+        try:
+            from google.colab import userdata  # type: ignore
+            val = userdata.get("WANDB_API_KEY")
+            if val and val.strip():
+                os.environ["WANDB_API_KEY"] = val.strip()
+                print("[Colab Secrets] WANDB_API_KEY загружен из google.colab.userdata.", flush=True)
+        except Exception:
+            pass
+
+    # 2. GCP Service Account для gsutil (если ещё не активирован)
+    sa_path = ""
+    for cand in ("/tmp/gcp_sa.json", "/content/gcp_sa.json"):
+        if os.path.exists(cand):
+            sa_path = cand
+            break
+    if not sa_path:
+        gcp_env = os.environ.get("GCP_SA_JSON", "").strip()
+        if not gcp_env:
+            try:
+                from google.colab import userdata  # type: ignore
+                gcp_env = (userdata.get("GCP_SA_JSON") or "").strip()
+            except Exception:
+                gcp_env = ""
+        if gcp_env:
+            if os.path.exists(gcp_env):
+                sa_path = gcp_env
+            else:
+                sa_path = "/tmp/gcp_sa.json"
+                with open(sa_path, "w", encoding="utf-8") as _f:
+                    _f.write(gcp_env)
+    if sa_path and os.path.exists(sa_path):
+        os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = sa_path
+        try:
+            res = subprocess.run(
+                ["gcloud", "auth", "activate-service-account", f"--key-file={sa_path}"],
+                capture_output=True,
+                text=True,
+            )
+            if res.returncode == 0:
+                print(f"[Colab Secrets] GCP Service Account активирован ({sa_path}).", flush=True)
+            else:
+                print(f"[Colab Secrets Warning] gcloud auth: {res.stderr.strip()}", flush=True)
+        except Exception as e:
+            print(f"[Colab Secrets Warning] Не удалось вызвать gcloud: {e}", flush=True)
+
+
 @dataclasses.dataclass
 class AltEnvironmentConfig:
     """Конфигурация путей и устройства, изолированная в experiments/phase 3 alt."""
     is_kaggle: bool
+    is_colab: bool
     project_root: str
     output_dir: str
     checkpoint_dir: str
@@ -172,7 +240,13 @@ class AltEnvironmentConfig:
         amp_dtype_str: str = "auto",
     ) -> "AltEnvironmentConfig":
         is_kaggle = os.path.exists("/kaggle") or ("KAGGLE_KERNEL_RUN_TYPE" in os.environ)
+        is_colab = (not is_kaggle) and (
+            ("COLAB_RELEASE_TAG" in os.environ)
+            or ("COLAB_GPU" in os.environ)
+            or os.path.exists("/content")
+        )
         setup_kaggle_secrets(is_kaggle)
+        setup_colab_secrets(is_colab)
         project_root = str(PROJECT_ROOT)
         gcs_checkpoints_dir = "gs://bebladii-weigths-us/planC/Phase3_Alt_Diffusion/checkpoints/"
 
@@ -237,6 +311,74 @@ class AltEnvironmentConfig:
                     "/kaggle/input/bebladii-planc-phase2-data/decoder/weights.pt",
                     os.path.join(project_root, "storage", "components", "decoder", "weights.pt"),
                     os.path.join(project_root, "BEBLaDII-plan\u0421-Phase2-Data", "decoder", "phase2_decoder_step_25000.pt"),
+                ],
+                search_roots,
+            )
+            wandb_mode = "online" if "WANDB_API_KEY" in os.environ else "disabled"
+        elif is_colab:
+            output_dir = "/content/output_phase3_alt"
+            checkpoint_dir = "/content/checkpoints/phase3_alt"
+            search_roots = [
+                "/content/data/phase2",
+                "/content/data/phase1",
+                "/content/data",
+                "/content",
+                project_root,
+            ]
+            train_data_path = resolve_file_path(
+                "train_phase2.parquet",
+                [
+                    "/content/data/phase2/data/train_phase2.parquet",
+                    "/content/data/BEBLaDII-plan\u0421-Phase2-Data/data/train_phase2.parquet",
+                    "/content/data/BEBLaDII-planC-Phase2-Data/data/train_phase2.parquet",
+                    "/content/data/train_phase2.parquet",
+                    "/content/data/train_phase6.parquet",
+                ],
+                search_roots,
+            )
+            val_data_path = resolve_file_path(
+                "val_phase2.parquet",
+                [
+                    "/content/data/phase2/data/val_phase2.parquet",
+                    "/content/data/BEBLaDII-plan\u0421-Phase2-Data/data/val_phase2.parquet",
+                    "/content/data/BEBLaDII-planC-Phase2-Data/data/val_phase2.parquet",
+                    "/content/data/val_phase2.parquet",
+                    "/content/data/val_phase6.parquet",
+                ],
+                search_roots,
+            )
+            stopwords_path = resolve_file_path(
+                "tekken_stopwords_mask.pt",
+                [
+                    "/content/data/phase1/data/tekken_stopwords_mask.pt",
+                    "/content/data/BEBLaDII-plan\u0421-Phase1-Data/data/tekken_stopwords_mask.pt",
+                    "/content/data/BEBLaDII-planC-Phase1-Data/data/tekken_stopwords_mask.pt",
+                    "/content/data/tekken_stopwords_mask.pt",
+                    os.path.join(project_root, "data", "plan C", "tekken_stopwords_mask.pt"),
+                ],
+                search_roots,
+            )
+            encoder_weights_path = resolve_file_path(
+                "weights_emb_int8_fp16.pt",
+                [
+                    "/content/data/phase1/encoder/weights.pt",
+                    "/content/data/phase1/encoder/weights_emb_int8_fp16.pt",
+                    "/content/data/phase1/encoder/weights_fp16.pt",
+                    "/content/data/BEBLaDII-plan\u0421-Phase1-Data/encoder/weights.pt",
+                    "/content/data/BEBLaDII-plan\u0421-Phase1-Data/encoder/weights_emb_int8_fp16.pt",
+                    "/content/data/BEBLaDII-planC-Phase1-Data/encoder/weights.pt",
+                    os.path.join(project_root, "storage", "components", "encoder", "weights.pt"),
+                ],
+                search_roots,
+            )
+            decoder_weights_path = resolve_file_path(
+                "phase2_decoder_step_25000.pt",
+                [
+                    "/content/data/phase2/decoder/phase2_decoder_step_25000.pt",
+                    "/content/data/phase2/decoder/weights_fp16.pt",
+                    "/content/data/BEBLaDII-plan\u0421-Phase2-Data/decoder/phase2_decoder_step_25000.pt",
+                    "/content/data/BEBLaDII-planC-Phase2-Data/decoder/phase2_decoder_step_25000.pt",
+                    os.path.join(project_root, "storage", "components", "decoder", "weights.pt"),
                 ],
                 search_roots,
             )
@@ -322,7 +464,7 @@ class AltEnvironmentConfig:
             amp_dtype = torch.bfloat16 if cpu_bf16 else torch.float32
             use_grad_scaler = False
 
-        num_workers = 2 if is_kaggle else 0
+        num_workers = 2 if (is_kaggle or is_colab) else 0
         pin_memory = device.type == "cuda"
 
         if override_output_dir:
@@ -335,6 +477,7 @@ class AltEnvironmentConfig:
 
         return cls(
             is_kaggle=is_kaggle,
+            is_colab=is_colab,
             project_root=project_root,
             output_dir=output_dir,
             checkpoint_dir=checkpoint_dir,
@@ -2498,6 +2641,8 @@ def run_alt_training_loop(
     epoch = 0
     best_sim_gr = -1.0
     data_iter = iter(dataloader)
+    session_start_t = time.time()
+    max_session_minutes = float(getattr(args, "max_session_minutes", 0.0) or 0.0)
 
     if is_main_process:
         n_params = sum(p.numel() for p in raw_model.parameters() if p.requires_grad)
@@ -2819,7 +2964,7 @@ def run_alt_training_loop(
                 ema=ema,
                 sync_gcs_flag=sync_gcs_flag,
                 gcs_dir=env.gcs_checkpoints_dir,
-                keep_local=not env.is_kaggle,
+                keep_local=not (env.is_kaggle or env.is_colab),
             )
 
         # Валидация на EMA-весах
@@ -2848,6 +2993,59 @@ def run_alt_training_loop(
 
         if world_size > 1 and dist.is_initialized() and ((step % args.eval_every == 0) or (step % args.save_every == 0)):
             dist.barrier()
+
+        # Мягкое завершение короткой сессии (Colab / Kaggle / local)
+        if max_session_minutes > 0.0:
+            elapsed_min = (time.time() - session_start_t) / 60.0
+            remaining_min = max_session_minutes - elapsed_min
+            done_steps = max(1, step - start_step)
+            avg_ckpt_min = (elapsed_min / done_steps) * float(args.save_every)
+
+            # 1) После сохранения регулярного чекпоинта: если времени не хватает на ещё один полный чекпоинт — выходим сразу
+            just_saved_regular = (step % args.save_every == 0)
+            not_enough_for_next_ckpt = just_saved_regular and (remaining_min < avg_ckpt_min)
+            hard_limit_reached = elapsed_min >= max_session_minutes
+            stop_reason = 2 if not_enough_for_next_ckpt else (1 if hard_limit_reached else 0)
+
+            if world_size > 1 and dist.is_initialized():
+                stop_tensor = torch.tensor([stop_reason], device=env.device, dtype=torch.int32)
+                dist.broadcast(stop_tensor, src=0)
+                stop_reason = int(stop_tensor.item())
+
+            if stop_reason > 0:
+                if is_main_process:
+                    if stop_reason == 2:
+                        print(
+                            f"[Session Limit] После сохранения чекпоинта step={step}: "
+                            f"осталось {max(0.0, remaining_min):.1f} мин, среднее время на один чекпоинт "
+                            f"({args.save_every} шагов) = {avg_ckpt_min:.1f} мин. "
+                            f"Останавливаюсь, чтобы не считать шаги без сохранения.",
+                            flush=True,
+                        )
+                    else:
+                        print(
+                            f"[Session Limit] Достигнут лимит сессии ({elapsed_min:.1f} мин >= {max_session_minutes:.1f} мин) "
+                            f"на шаге {step}. Сохраняю финальный чекпоинт и завершаю...",
+                            flush=True,
+                        )
+                        if step % args.save_every != 0:
+                            ckpt_path = os.path.join(env.checkpoint_dir, f"phase3_alt_step_{step}.pt")
+                            save_checkpoint(
+                                model=raw_model,
+                                opt_muon=opt_muon,
+                                opt_adamw=opt_adamw,
+                                scaler=scaler,
+                                step=step,
+                                metrics=accum_metrics,
+                                path=ckpt_path,
+                                ema=ema,
+                                sync_gcs_flag=sync_gcs_flag,
+                                gcs_dir=env.gcs_checkpoints_dir,
+                                keep_local=not (env.is_kaggle or env.is_colab),
+                            )
+                if world_size > 1 and dist.is_initialized():
+                    dist.barrier()
+                break
 
     if is_main_process:
         print("=== Обучение Phase 3 Alt завершено ===", flush=True)
@@ -3055,6 +3253,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--eval-batches", "--eval_batches", dest="eval_batches", type=int, default=16)
     parser.add_argument("--gen-steps", "--gen_steps", dest="gen_steps", type=int, default=20)
     parser.add_argument("--save-every", "--save_every", dest="save_every", type=int, default=500)
+    parser.add_argument("--max-session-minutes", "--max_session_minutes", dest="max_session_minutes", type=float, default=0.0)
     parser.add_argument("--resume-ckpt", "--resume_ckpt", dest="resume_ckpt", type=str, default="auto")
     parser.add_argument("--checkpoint-dir", "--checkpoint_dir", dest="checkpoint_dir", type=str, default="")
     parser.add_argument("--output-dir", "--output_dir", dest="output_dir", type=str, default="")
@@ -3129,7 +3328,7 @@ def main(args: Optional[argparse.Namespace] = None) -> None:
     )
     if args.gcs_dir:
         env.gcs_checkpoints_dir = args.gcs_dir
-    sync_gcs_flag = (env.is_kaggle and not args.no_gcs) or (not args.no_gcs and args.gcs_dir != "")
+    sync_gcs_flag = ((env.is_kaggle or env.is_colab) and not args.no_gcs) or (not args.no_gcs and args.gcs_dir != "")
 
     if args.smoke_test:
         if is_main_process:
@@ -3536,6 +3735,7 @@ TRAINING_CONFIG: Dict[str, Any] = {
     "cfg_dsim_batches": 4,
     "gen_steps": 20,
     "save_every": 500,
+    "max_session_minutes": 0.0,
     "resume_ckpt": "auto",
     "gcs_dir": "gs://bebladii-weigths-us/planC/Phase3_Alt_Diffusion/v2_safe_all5/checkpoints/",
     "no_gcs": False,
