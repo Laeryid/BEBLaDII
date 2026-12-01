@@ -2321,10 +2321,13 @@ def build_or_load_latent_cache(
 
 # %% 7. Чекпоинты Phase 3 Alt и основной цикл обучения
 def find_latest_alt_checkpoint(checkpoint_dir: str, gcs_dir: Optional[str] = None) -> Optional[str]:
+    local_latest: Optional[str] = None
+    local_step = -1
     local_files = glob.glob(os.path.join(checkpoint_dir, "phase3_alt_step_*.pt"))
     if local_files:
         local_files.sort(key=lambda f: int(re.findall(r"\d+", os.path.basename(f))[-1]))
-        return local_files[-1]
+        local_latest = local_files[-1]
+        local_step = int(re.findall(r"\d+", os.path.basename(local_latest))[-1])
 
     if gcs_dir:
         try:
@@ -2337,15 +2340,17 @@ def find_latest_alt_checkpoint(checkpoint_dir: str, gcs_dir: Optional[str] = Non
                 remote_files = [x.strip() for x in res.stdout.strip().splitlines() if x.strip()]
                 remote_files.sort(key=lambda f: int(re.findall(r"\d+", os.path.basename(f))[-1]))
                 latest = remote_files[-1]
-                os.makedirs(checkpoint_dir, exist_ok=True)
-                dest = os.path.join(checkpoint_dir, os.path.basename(latest))
-                print(f"[GCS Resume] Скачивание последнего чекпоинта: {latest} -> {dest}", flush=True)
-                dl = subprocess.run(["gsutil", "cp", latest, dest], capture_output=True, text=True)
-                if dl.returncode == 0 and os.path.exists(dest):
-                    return dest
+                remote_step = int(re.findall(r"\d+", os.path.basename(latest))[-1])
+                if remote_step > local_step:
+                    os.makedirs(checkpoint_dir, exist_ok=True)
+                    dest = os.path.join(checkpoint_dir, os.path.basename(latest))
+                    print(f"[GCS Resume] Скачивание последнего чекпоинта: {latest} -> {dest}", flush=True)
+                    dl = subprocess.run(["gsutil", "cp", latest, dest], capture_output=True, text=True)
+                    if dl.returncode == 0 and os.path.exists(dest):
+                        return dest
         except Exception as e:
             print(f"[GCS Resume Warning] {e}", flush=True)
-    return None
+    return local_latest
 
 
 def load_alt_checkpoint(

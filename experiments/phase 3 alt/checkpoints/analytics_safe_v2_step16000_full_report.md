@@ -118,7 +118,7 @@
   - A: `To find� ro on given –' his žos ss of BXB is fromIn (  Nial byy neC|-{� о and sooreá1 R R1  ro set.   oáop and..  l ofu \� that me1,.  ryF comp Ycom (em FKIn161 compachper splM2 P the n,1 B B, 22 - $2�11 an�, cectim1 cic`
 - **[1] (fixed)** `void_start=31`, `rk=4.425`, `radar=0.1469`, `orth=0.0296`, `pad=0.05`
   - Q: `Write a short Python function that checks whether an integer is prime.`
-  - A: ` � \boxedable�í res д5ov abS P1CC an.ст�em -,< $ ab? n se  r  rowem "  |ц of with weteem*лст �Xсь ( seé O b theing \ not $ on�_{%op/ val if a is it в C �bi:/ardj) ,as se =chéов и вк isuu2 oréail,… – – was of++357if220",`
+  - A: ` � \boxedable�í res д5ov abS P1CC an.ст�em -,< $ ab? n se  r  rowem "  |ц of with weteem*лст �Xсь ( seé O b theing \ not $ on�_{ %op/ val if a is it в C �bi:/ardj) ,as se =chéов и вк isuu2 oréail,… – – was of++357if220",`
 - **[2] (val_0)** `void_start=-1`, `rk=4.79`, `radar=0.1542`, `orth=0.0349`, `pad=0.0374`
   - Q: `I'm quite stumped as to how to answer the question because it would be rather difficult to correct the interpretations of others...`
   - Ref: `It sounds like you’re facing a challenging situation, possibly related to misunderstandings or differing interpretations of information or i`
