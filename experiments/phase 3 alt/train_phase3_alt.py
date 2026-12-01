@@ -239,11 +239,13 @@ class AltEnvironmentConfig:
         cpu_bf16: bool = False,
         amp_dtype_str: str = "auto",
     ) -> "AltEnvironmentConfig":
-        is_kaggle = os.path.exists("/kaggle") or ("KAGGLE_KERNEL_RUN_TYPE" in os.environ)
-        is_colab = (not is_kaggle) and (
+        is_colab = (
             ("COLAB_RELEASE_TAG" in os.environ)
             or ("COLAB_GPU" in os.environ)
-            or os.path.exists("/content")
+            or (os.path.exists("/content") and not ("KAGGLE_KERNEL_RUN_TYPE" in os.environ))
+        )
+        is_kaggle = (not is_colab) and (
+            ("KAGGLE_KERNEL_RUN_TYPE" in os.environ) or os.path.exists("/kaggle/working")
         )
         setup_kaggle_secrets(is_kaggle)
         setup_colab_secrets(is_colab)
@@ -2143,6 +2145,7 @@ def create_alt_optimizers(
     muon_lr: float = 1e-3,
     adamw_lr: float = 3e-4,
     scale_1d_lr: float = 1.2e-3,
+    dca_lr: float = 1.5e-3,
     weight_decay: float = 0.01,
     orthmuon_sphere_scale: bool = True,
     orthmuon_c_base: float = 2.26,
@@ -2151,14 +2154,16 @@ def create_alt_optimizers(
     Распределение параметров:
     1. OrthMuon (sphere=True, sphere_scale=True, c_base=2.26, wd=0.0): все *.q_weight.
     2. AdamW (scale_1d_lr, wd=0.0): row_scale, v_gate, RMSNorm/QK-norm, ls_attn/ls_mlp, score_temp, output_gain.
-    3. AdamW (adamw_lr, wd=0.0): DCA, norm_emb, w_rad, axis_mix, bias, LayerNorm.
-    4. AdamW (adamw_lr, wd=weight_decay): AdaLN, ConditionEmbedder, OutputHead, k_sink.
+    3. AdamW (dca_lr, wd=0.0): DCA (dca_q, dca_kv, final_dca) — ускоренный LR для пробуждения проброса.
+    4. AdamW (adamw_lr, wd=0.0): norm_emb, w_rad, axis_mix, bias, LayerNorm.
+    5. AdamW (adamw_lr, wd=weight_decay): AdaLN, ConditionEmbedder, OutputHead, k_sink.
     """
     raw_model = getattr(model, "module", model)
     sphere_params = []
     adamw_decay_params = []
     adamw_nodecay_params = []
     scale_1d_params = []
+    dca_params = []
 
     for name, param in raw_model.named_parameters():
         if not param.requires_grad:
@@ -2178,11 +2183,10 @@ def create_alt_optimizers(
             or name.endswith("output_head.norm.weight")
         ):
             scale_1d_params.append(param)
+        elif "dca_q." in name or "dca_kv." in name or "final_dca." in name:
+            dca_params.append(param)
         elif (
-            "dca_q." in name
-            or "dca_kv." in name
-            or "final_dca." in name
-            or "norm_emb" in name
+            "norm_emb" in name
             or ".w_rad." in name
             or "axis_mix" in name
             or name.endswith(".bias")
@@ -2216,15 +2220,19 @@ def create_alt_optimizers(
     adamw_groups = []
     if adamw_decay_params:
         adamw_groups.append(
-            {"params": adamw_decay_params, "lr": adamw_lr, "base_lr": adamw_lr, "weight_decay": weight_decay}
+            {"name": "decay", "params": adamw_decay_params, "lr": adamw_lr, "base_lr": adamw_lr, "weight_decay": weight_decay}
         )
     if adamw_nodecay_params:
         adamw_groups.append(
-            {"params": adamw_nodecay_params, "lr": adamw_lr, "base_lr": adamw_lr, "weight_decay": 0.0}
+            {"name": "nodecay", "params": adamw_nodecay_params, "lr": adamw_lr, "base_lr": adamw_lr, "weight_decay": 0.0}
         )
     if scale_1d_params:
         adamw_groups.append(
-            {"params": scale_1d_params, "lr": scale_1d_lr, "base_lr": scale_1d_lr, "weight_decay": 0.0}
+            {"name": "scale_1d", "params": scale_1d_params, "lr": scale_1d_lr, "base_lr": scale_1d_lr, "weight_decay": 0.0}
+        )
+    if dca_params:
+        adamw_groups.append(
+            {"name": "dca", "params": dca_params, "lr": dca_lr, "base_lr": dca_lr, "weight_decay": 0.0}
         )
 
     opt_adamw = torch.optim.AdamW(adamw_groups, lr=adamw_lr, betas=(0.9, 0.999))
@@ -2354,10 +2362,62 @@ def load_alt_checkpoint(
     sd = {k.replace("module.", ""): v for k, v in ckpt["model_state_dict"].items()}
     raw_model.load_state_dict(sd, strict=True)
 
-    try:
-        opt_adamw.load_state_dict(ckpt["opt_adamw_state_dict"])
-    except Exception as e:
-        print(f"[Resume Warning] AdamW state не загружен: {e}", flush=True)
+    # Сохраняем актуальные base_lr и имена групп до загрузки, чтобы новые CLI-настройки (напр., dca_lr) не затирались чекпоинтом
+    desired_group_meta = [
+        (g.get("name", f"g{i}"), float(g.get("base_lr", g["lr"])), float(g.get("weight_decay", 0.0)))
+        for i, g in enumerate(opt_adamw.param_groups)
+    ]
+    adamw_sd = ckpt.get("opt_adamw_state_dict")
+    if adamw_sd is not None:
+        try:
+            opt_adamw.load_state_dict(adamw_sd)
+            for g, (g_name, g_base_lr, g_wd) in zip(opt_adamw.param_groups, desired_group_meta):
+                g["name"] = g_name
+                g["base_lr"] = g_base_lr
+                g["weight_decay"] = g_wd
+        except Exception as e:
+            # Миграция со старого 3-группового чекпоинта [decay, nodecay+dca, scale_1d] на 4-групповый [decay, nodecay, scale_1d, dca]
+            old_groups = adamw_sd.get("param_groups", [])
+            old_state = adamw_sd.get("state", {})
+            migrated = 0
+            total_new = sum(len(g["params"]) for g in opt_adamw.param_groups)
+            if len(old_groups) == 3 and len(opt_adamw.param_groups) == 4:
+                # 1) Группы 0 (decay) и 2 (scale_1d) совпадают 1-в-1
+                for gi in (0, 2):
+                    old_pids = old_groups[gi]["params"]
+                    new_ps = opt_adamw.param_groups[gi]["params"]
+                    if len(old_pids) == len(new_ps):
+                        for pid, p in zip(old_pids, new_ps):
+                            st = old_state.get(pid)
+                            if st and "exp_avg" in st and st["exp_avg"].shape == p.shape:
+                                opt_adamw.state[p] = {
+                                    k: (v.to(device=p.device) if isinstance(v, torch.Tensor) else v)
+                                    for k, v in st.items()
+                                }
+                                migrated += 1
+                # 2) Старая группа 1 содержала (nodecay + dca) в точном порядке raw_model.named_parameters()
+                old_g1_pids = old_groups[1]["params"]
+                g1_set = {id(p) for p in opt_adamw.param_groups[1]["params"]}
+                g3_set = {id(p) for p in opt_adamw.param_groups[3]["params"]}
+                combined_ps = [
+                    p for _, p in raw_model.named_parameters()
+                    if p.requires_grad and (id(p) in g1_set or id(p) in g3_set)
+                ]
+                if len(old_g1_pids) == len(combined_ps):
+                    for pid, p in zip(old_g1_pids, combined_ps):
+                        st = old_state.get(pid)
+                        if st and "exp_avg" in st and st["exp_avg"].shape == p.shape:
+                            opt_adamw.state[p] = {
+                                k: (v.to(device=p.device) if isinstance(v, torch.Tensor) else v)
+                                for k, v in st.items()
+                            }
+                            migrated += 1
+                print(
+                    f"[Resume] Миграция AdamW 3->4 групп (выделен DCA): перенесено {migrated}/{total_new} состояний параметров.",
+                    flush=True,
+                )
+            else:
+                print(f"[Resume Warning] AdamW state не загружен: {e}", flush=True)
     if opt_muon is not None and "opt_muon_state_dict" in ckpt:
         try:
             opt_muon.load_state_dict(ckpt["opt_muon_state_dict"])
@@ -2374,6 +2434,94 @@ def load_alt_checkpoint(
     step = int(ckpt.get("step", 0))
     print(f"[Resume] Восстановлено состояние Phase 3 Alt с шага {step} ({path}).", flush=True)
     return step
+
+
+def sample_alt_noise_schedule(
+    batch_size: int,
+    device: torch.device,
+    i_last: Optional[torch.Tensor] = None,
+    seq_len: int = N_CANVAS,
+    mode: str = "high_noise",
+) -> torch.Tensor:
+    """
+    Расписание сэмплирования шума Phase 3 Alt:
+    - mode='balanced': исходный sample_mixed_noise_schedule (25% High-Noise, 20% Flat med~0.73, 20% Prefix, 20% Cloze, 15% Wave).
+    - mode='high_noise': сдвиг распределения в зону высокого шума (t >= 0.75) для ускоренного дообучения hi-метрик:
+      * 40% High-Noise / Pure-Start: 40% ровно t=1.0, 60% U(0.78, 1.0)
+      * 25% High-Shifted Flat Diffusion: t ~ Sigmoid(N(1.5, 0.9)) (медиана ~0.82)
+      * 15% Causal Prefix / Block-AR: чистый префикс 1..cut, хвост в t=1.0 (60%) или U(0.65, 1.0)
+      * 10% Cloze & Crystal Anchors: 15-55% чистых/мягких якорей, остальные в t=1.0 (60%) или U(0.65, 1.0)
+      * 10% Rolling Wave Gradient: [0.05..0.30] -> [0.85..1.0].
+    """
+    if mode != "high_noise":
+        return sample_mixed_noise_schedule(batch_size, device, i_last=i_last, seq_len=seq_len)
+
+    n_ans = int(seq_len) - 1
+    t_mat = torch.zeros(batch_size, int(seq_len), device=device, dtype=torch.float32)
+    regimes = torch.rand(batch_size, device=device)
+
+    for b in range(batch_size):
+        r = float(regimes[b].item())
+        if r < 0.40:
+            if float(torch.rand(1, device=device).item()) < 0.40:
+                t_mat[b, 1:] = 1.0
+            else:
+                t_mat[b, 1:] = torch.empty(1, device=device).uniform_(0.78, 1.0)
+        elif r < 0.65:
+            t_flat = torch.sigmoid(torch.randn(1, device=device) * 0.9 + 1.5).clamp(0.01, 1.0)
+            t_mat[b, 1:] = t_flat
+        elif r < 0.80:
+            max_cut = int(i_last[b].item()) - 1 if i_last is not None else n_ans - 1
+            max_cut = max(0, min(max_cut, n_ans - 1))
+            if max_cut > 0:
+                if float(torch.rand(1, device=device).item()) < 0.5 and max_cut >= 8:
+                    step_blk = 16 if (max_cut >= 16 and float(torch.rand(1, device=device).item()) < 0.5) else 8
+                    choices = list(range(0, max_cut + 1, step_blk))
+                    cut = choices[int(torch.randint(0, len(choices), (1,)).item())]
+                else:
+                    cut = int(torch.randint(0, max_cut + 1, (1,)).item())
+            else:
+                cut = 0
+
+            t_ans = torch.ones(n_ans, device=device, dtype=torch.float32)
+            if float(torch.rand(1, device=device).item()) < 0.5:
+                blk_len = int(torch.randint(8, 25, (1,)).item())
+                blk_end = min(n_ans, cut + blk_len)
+                if blk_end > cut:
+                    if float(torch.rand(1, device=device).item()) < 0.60:
+                        t_ans[cut:blk_end] = 1.0
+                    else:
+                        t_ans[cut:blk_end] = torch.empty(blk_end - cut, device=device).uniform_(0.65, 1.0)
+            else:
+                if float(torch.rand(1, device=device).item()) < 0.60:
+                    t_ans[cut:] = 1.0
+                else:
+                    t_ans[cut:] = torch.empty(1, device=device).uniform_(0.65, 1.0)
+            if cut > 0:
+                t_ans[:cut] = 0.0
+            t_mat[b, 1:] = t_ans
+        elif r < 0.90:
+            if float(torch.rand(1, device=device).item()) < 0.60:
+                t_ans = torch.ones(n_ans, device=device, dtype=torch.float32)
+            else:
+                t_ans = torch.empty(n_ans, device=device, dtype=torch.float32).uniform_(0.65, 1.0)
+            n_c = int(i_last[b].item()) if i_last is not None else n_ans
+            n_c = max(2, min(n_c, n_ans))
+            keep_frac = 0.15 + 0.40 * float(torch.rand(1, device=device).item())
+            n_anchors = max(1, min(n_c - 1, int(round(n_c * keep_frac))))
+            anchor_idx = torch.randperm(n_c, device=device)[:n_anchors]
+            if float(torch.rand(1, device=device).item()) < 0.65:
+                t_ans[anchor_idx] = 0.0
+            else:
+                t_ans[anchor_idx] = torch.empty(n_anchors, device=device).uniform_(0.01, 0.15)
+            t_mat[b, 1:] = t_ans
+        else:
+            t_start = 0.05 + 0.25 * float(torch.rand(1, device=device).item())
+            t_end = 0.85 + 0.15 * float(torch.rand(1, device=device).item())
+            grad_t = torch.linspace(t_start, t_end, n_ans, device=device)
+            jitter = torch.empty(n_ans, device=device).uniform_(-0.03, 0.03)
+            t_mat[b, 1:] = (grad_t + jitter).clamp(0.01, 1.0)
+    return t_mat
 
 
 def crop_batch_for_gpu(
@@ -2657,7 +2805,8 @@ def run_alt_training_loop(
             f"eff_batch={args.batch_size * args.grad_accum_steps * world_size}, "
             f"radar={'OFF' if args.no_radar else 'ON'}, ce_w={args.ce_weight}, "
             f"fast_vocab={'ON' if fast_vocab is not None else 'OFF'}, "
-            f"rollout={args.rollout_prob}) ===",
+            f"rollout={args.rollout_prob}, dca_lr={getattr(args, 'dca_lr', 1.5e-3):.1e}, "
+            f"noise={getattr(args, 'noise_schedule', 'high_noise')}) ===",
             flush=True,
         )
         print(f"    Стек слоев ({len(raw_model.stack_spec)}): {raw_model.stack_spec}", flush=True)
@@ -2790,7 +2939,13 @@ def run_alt_training_loop(
                         amp_dtype=env.amp_dtype,
                     )
                 else:
-                    t_mat = sample_mixed_noise_schedule(B, env.device, i_last=i_last, seq_len=V_0.shape[1])
+                    t_mat = sample_alt_noise_schedule(
+                        B,
+                        env.device,
+                        i_last=i_last,
+                        seq_len=V_0.shape[1],
+                        mode=str(getattr(args, "noise_schedule", "high_noise")),
+                    )
                     V_t = add_axis_shifted_noise(
                         V_0,
                         t_mat,
@@ -3207,6 +3362,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--muon-lr", "--muon_lr", dest="muon_lr", type=float, default=1e-3)
     parser.add_argument("--adamw-lr", "--adamw_lr", dest="adamw_lr", type=float, default=3e-4)
     parser.add_argument("--scale-1d-lr", "--scale_1d_lr", dest="scale_1d_lr", type=float, default=1.2e-3)
+    parser.add_argument("--dca-lr", "--dca_lr", dest="dca_lr", type=float, default=1.5e-3, help="Повышенный LR для слотов DCA (dca_q, dca_kv, final_dca)")
+    parser.add_argument(
+        "--noise-schedule", "--noise_schedule", dest="noise_schedule", type=str, default="high_noise",
+        choices=["high_noise", "balanced"],
+        help="Распределение сэмплирования шума t: high_noise (сдвиг в зону высокого шума) или balanced (исходное).",
+    )
     parser.add_argument("--lr-warmup-steps", "--lr_warmup_steps", dest="lr_warmup_steps", type=int, default=500)
     parser.add_argument("--ema-decay", "--ema_decay", dest="ema_decay", type=float, default=0.999)
     parser.add_argument("--no-ema", "--no_ema", dest="no_ema", action="store_true")
@@ -3568,6 +3729,7 @@ def main(args: Optional[argparse.Namespace] = None) -> None:
         muon_lr=args.muon_lr,
         adamw_lr=args.adamw_lr,
         scale_1d_lr=args.scale_1d_lr,
+        dca_lr=float(getattr(args, "dca_lr", 1.5e-3)),
         orthmuon_sphere_scale=True,
         orthmuon_c_base=float(getattr(args, "orthmuon_c_base", 2.26)),
     )
@@ -3727,6 +3889,8 @@ TRAINING_CONFIG: Dict[str, Any] = {
     "muon_lr": 1e-3,
     "adamw_lr": 3e-4,
     "scale_1d_lr": 1.2e-3,
+    "dca_lr": 1.5e-3,
+    "noise_schedule": "high_noise",
     "lr_warmup_steps": 500,
     "ema_decay": 0.999,
     "log_every": 20,

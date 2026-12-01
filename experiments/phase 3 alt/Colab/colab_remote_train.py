@@ -173,24 +173,30 @@ def sync_datasets(env: Dict[str, str], skip_sync: bool = False) -> None:
     p1_src = phase1_matches[0]
     p2_src = phase2_matches[0]
 
-    # Качаем только необходимые для Phase 3 Alt файлы в каноничные ASCII-пути (~20-30 сек вместо 95 сек)
+    # Качаем только 5 реально нужных для GPU Phase 3 Alt файлов параллельно (~20-25 сек)
+    from concurrent.futures import ThreadPoolExecutor
+
     targets = [
         (f"{p1_src}/data/tekken_stopwords_mask.pt", DATA_ROOT / "phase1" / "data" / "tekken_stopwords_mask.pt", True),
-        (f"{p1_src}/encoder/weights.pt", DATA_ROOT / "phase1" / "encoder" / "weights.pt", False),
-        (f"{p1_src}/encoder/weights_emb_int8_fp16.pt", DATA_ROOT / "phase1" / "encoder" / "weights_emb_int8_fp16.pt", False),
-        (f"{p1_src}/encoder/weights_fp16.pt", DATA_ROOT / "phase1" / "encoder" / "weights_fp16.pt", False),
+        (f"{p1_src}/encoder/weights_emb_int8_fp16.pt", DATA_ROOT / "phase1" / "encoder" / "weights_emb_int8_fp16.pt", True),
         (f"{p2_src}/data/train_phase2.parquet", DATA_ROOT / "phase2" / "data" / "train_phase2.parquet", True),
         (f"{p2_src}/data/val_phase2.parquet", DATA_ROOT / "phase2" / "data" / "val_phase2.parquet", True),
-        (f"{p2_src}/decoder/phase2_decoder_step_25000.pt", DATA_ROOT / "phase2" / "decoder" / "phase2_decoder_step_25000.pt", False),
-        (f"{p2_src}/decoder/weights_fp16.pt", DATA_ROOT / "phase2" / "decoder" / "weights_fp16.pt", False),
+        (f"{p2_src}/decoder/weights_fp16.pt", DATA_ROOT / "phase2" / "decoder" / "weights_fp16.pt", True),
     ]
-    for src_uri, dst_path, required in targets:
+
+    def _download_one(item: tuple) -> None:
+        src_uri, dst_path, required = item
         dst_path.parent.mkdir(parents=True, exist_ok=True)
         if dst_path.exists() and dst_path.stat().st_size > 0:
-            continue
-        rc = _run(["gsutil", "-m", "cp", "-n", src_uri, str(dst_path)], check=False, env=env)
-        if rc != 0 and required:
-            raise RuntimeError(f"Не удалось скачать обязательный файл {src_uri}")
+            return
+        res = subprocess.run(["gsutil", "-q", "cp", "-n", src_uri, str(dst_path)], capture_output=True, text=True, env=env)
+        if res.returncode != 0 and required:
+            raise RuntimeError(f"Не удалось скачать {src_uri}: {res.stderr.strip()}")
+        mb = dst_path.stat().st_size / (1024 * 1024) if dst_path.exists() else 0.0
+        print(f"[Data] OK {dst_path.name} ({mb:.1f} MB)", flush=True)
+
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        list(pool.map(_download_one, targets))
     print(f"[Data] Синхронизация завершена за {time.time() - t0:.1f}s.", flush=True)
 
 
@@ -204,6 +210,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--eval-every", type=int, default=200)
     p.add_argument("--batch-size", type=int, default=16)
     p.add_argument("--grad-accum-steps", type=int, default=4)
+    p.add_argument("--dca-lr", type=float, default=1.5e-3)
+    p.add_argument("--noise-schedule", type=str, default="high_noise", choices=["high_noise", "balanced"])
     p.add_argument("--resume-ckpt", type=str, default="auto")
     p.add_argument("--gcs-dir", type=str, default="")
     p.add_argument("--wandb", type=str, default="auto", choices=["auto", "online", "disabled"])
@@ -240,6 +248,8 @@ def main() -> None:
     cfg["eval_every"] = args.eval_every
     cfg["batch_size"] = args.batch_size
     cfg["grad_accum_steps"] = args.grad_accum_steps
+    cfg["dca_lr"] = args.dca_lr
+    cfg["noise_schedule"] = args.noise_schedule
     cfg["resume_ckpt"] = args.resume_ckpt
     cfg["no_gcs"] = bool(args.no_gcs)
     cfg["smoke_test"] = bool(args.smoke_test)

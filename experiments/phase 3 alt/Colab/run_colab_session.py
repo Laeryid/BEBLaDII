@@ -56,6 +56,9 @@ def _run(cmd: List[str], check: bool = True) -> int:
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Zero-UI Colab CLI launcher for BEBLaDII Phase 3 Alt v2")
     p.add_argument("--gpu", type=str, default="L4", choices=["T4", "L4", "A100", "H100", "G4"])
+    p.add_argument("--fallback-gpu", type=str, default="", choices=["", "T4", "L4", "A100", "H100", "G4"])
+    p.add_argument("--assign-retries", type=int, default=1, help="Сколько раз пробовать выделить основной GPU при 503")
+    p.add_argument("--assign-backoff-sec", type=float, default=30.0, help="Начальная пауза (сек) перед повтором; удваивается каждый раз")
     p.add_argument("--auth", type=str, default="oauth2", choices=["oauth2", "adc"])
     p.add_argument("--session", type=str, default="", help="Имя сессии Colab (по умолчанию генерируется)")
     p.add_argument("--profile", type=str, default="safe", choices=["safe", "control"])
@@ -66,6 +69,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--eval-every", type=int, default=200)
     p.add_argument("--batch-size", type=int, default=16)
     p.add_argument("--grad-accum-steps", type=int, default=4)
+    p.add_argument("--dca-lr", type=float, default=1.5e-3)
+    p.add_argument("--noise-schedule", type=str, default="high_noise", choices=["high_noise", "balanced"])
     p.add_argument("--resume-ckpt", type=str, default="auto")
     p.add_argument("--gcs-dir", type=str, default="")
     p.add_argument("--wandb", type=str, default="auto", choices=["auto", "online", "disabled"])
@@ -93,16 +98,29 @@ def main() -> None:
     try:
         # 1. Выделяем GPU VM (или переиспользуем существующую при --reuse)
         if not args.reuse:
-            for alloc_try in range(1, 3):
-                rc = _run(_colab_cmd(args.auth, "new", "-s", session_name, "--gpu", args.gpu), check=False)
+            retries = max(1, int(args.assign_retries))
+            gpu_plan = [args.gpu] * retries
+            if args.fallback_gpu and args.fallback_gpu != args.gpu:
+                gpu_plan.append(args.fallback_gpu)
+            for idx, target_gpu in enumerate(gpu_plan, start=1):
+                print(f"[Launcher] Попытка выделения GPU {idx}/{len(gpu_plan)}: {target_gpu}", flush=True)
+                rc = _run(_colab_cmd(args.auth, "new", "-s", session_name, "--gpu", target_gpu), check=False)
                 if rc == 0:
                     created = True
+                    if target_gpu != args.gpu:
+                        print(f"[Launcher] Переключились на fallback GPU={target_gpu}.", flush=True)
                     break
-                if alloc_try < 2:
-                    print(f"[Launcher] Не удалось выделить {args.gpu} (код {rc}), повтор через 10 сек...", flush=True)
-                    time.sleep(10)
+                if idx < len(gpu_plan):
+                    next_gpu = gpu_plan[idx]
+                    wait_s = max(5.0, float(args.assign_backoff_sec) * (2 ** (idx - 1)))
+                    print(
+                        f"[Launcher] Не удалось выделить {target_gpu} (код {rc}), "
+                        f"следующая попытка ({next_gpu}) через {wait_s:.0f} сек...",
+                        flush=True,
+                    )
+                    time.sleep(wait_s)
             if not created:
-                raise RuntimeError(f"Не удалось выделить Colab VM с GPU={args.gpu} после 2 попыток.")
+                raise RuntimeError(f"Не удалось выделить Colab VM (пробовали: {gpu_plan}).")
 
         # 2. Загружаем секреты и скрипты на VM (без утечки ключей в аргументы/логи)
         if GCP_SA_LOCAL.exists():
@@ -142,6 +160,10 @@ def main() -> None:
             str(args.batch_size),
             "--grad-accum-steps",
             str(args.grad_accum_steps),
+            "--dca-lr",
+            str(args.dca_lr),
+            "--noise-schedule",
+            args.noise_schedule,
             "--resume-ckpt",
             args.resume_ckpt,
             "--wandb",
@@ -172,21 +194,13 @@ def main() -> None:
             "    raise RuntimeError(f'colab_remote_train.py exited with code {rc}')\n"
         )
         print(f"[Launcher] Запуск обучения в сессии '{session_name}'...", flush=True)
-        last_rc = 1
-        for attempt in range(1, 3):
-            proc = subprocess.run(
-                _colab_cmd(args.auth, "exec", "-s", session_name),
-                input=exec_snippet,
-                text=True,
-            )
-            last_rc = proc.returncode
-            if last_rc == 0:
-                break
-            if attempt < 2:
-                print(f"[Launcher] colab exec завершился с кодом {last_rc}, пробую переподключиться (попытка {attempt + 1}/2)...", flush=True)
-                time.sleep(3)
-        if last_rc != 0:
-            raise RuntimeError(f"Удалённый запуск завершился с кодом {last_rc}")
+        proc = subprocess.run(
+            _colab_cmd(args.auth, "exec", "-s", session_name, "--timeout", "1800"),
+            input=exec_snippet,
+            text=True,
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(f"Удалённый запуск завершился с кодом {proc.returncode}")
         print(f"=== Сессия '{session_name}' успешно завершена ===", flush=True)
     finally:
         if created and not args.keep:

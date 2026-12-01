@@ -1622,6 +1622,15 @@
       ],
       "summary": "ADR 147: Phase 3 Alt: устранение зависания валидации в DDP (SVD в Procrustes заменён на Ньютон–Шульц), порядок save→eval, стартовая валидация, eval_batches=16",
       "status": "accepted"
+    },
+    "decisions/148_phase3_alt_v2_dca_lr_and_high_noise_curriculum.md": {
+      "description": "ADR 148: Phase 3 Alt v2: ускоренный LR для DCA (1.5e-3, миграция AdamW 3->4 групп) и High-Noise Curriculum (accepted)",
+      "covers": [
+        "Architecture Decisions"
+      ],
+      "depends_on": [],
+      "summary": "ADR 148: Phase 3 Alt v2: ускоренный LR для DCA (1.5e-3, миграция AdamW 3->4 групп) и High-Noise Curriculum",
+      "status": "accepted"
     }
   },
   "knowledge_system": {
