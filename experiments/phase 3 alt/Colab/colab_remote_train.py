@@ -210,7 +210,14 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--eval-every", type=int, default=200)
     p.add_argument("--batch-size", type=int, default=16)
     p.add_argument("--grad-accum-steps", type=int, default=4)
+    p.add_argument("--muon-lr", type=float, default=1e-3)
+    p.add_argument("--adamw-lr", type=float, default=3e-4)
     p.add_argument("--dca-lr", type=float, default=1.5e-3)
+    p.add_argument("--lr-schedule", type=str, default="cosine", choices=["cosine", "constant"])
+    p.add_argument("--ce-weight", type=float, default=0.05)
+    p.add_argument("--ce-t-max", type=float, default=0.70)
+    p.add_argument("--ce-batch-fraction", type=float, default=0.5)
+    p.add_argument("--ce-on-rollout", action="store_true")
     p.add_argument("--noise-schedule", type=str, default="high_noise", choices=["high_noise", "balanced"])
     p.add_argument("--resume-ckpt", type=str, default="auto")
     p.add_argument("--gcs-dir", type=str, default="")
@@ -248,7 +255,14 @@ def main() -> None:
     cfg["eval_every"] = args.eval_every
     cfg["batch_size"] = args.batch_size
     cfg["grad_accum_steps"] = args.grad_accum_steps
+    cfg["muon_lr"] = args.muon_lr
+    cfg["adamw_lr"] = args.adamw_lr
     cfg["dca_lr"] = args.dca_lr
+    cfg["lr_schedule"] = args.lr_schedule
+    cfg["ce_weight"] = args.ce_weight
+    cfg["ce_t_max"] = args.ce_t_max
+    cfg["ce_batch_fraction"] = args.ce_batch_fraction
+    cfg["ce_on_rollout"] = bool(args.ce_on_rollout)
     cfg["noise_schedule"] = args.noise_schedule
     cfg["resume_ckpt"] = args.resume_ckpt
     cfg["no_gcs"] = bool(args.no_gcs)

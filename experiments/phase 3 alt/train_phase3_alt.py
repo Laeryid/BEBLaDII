@@ -2853,9 +2853,18 @@ def run_alt_training_loop(
     while step < args.max_steps:
         step += 1
         t0 = time.time()
-        lr_mult = update_optimizers_lr(
-            opt_muon, opt_adamw, step, args.max_steps, args.lr_warmup_steps, args.muon_lr
-        )
+        if str(getattr(args, "lr_schedule", "cosine")) == "constant":
+            lr_mult = min(1.0, float(step) / float(max(1, args.lr_warmup_steps)))
+            if opt_muon is not None:
+                for pg in opt_muon.param_groups:
+                    pg["lr"] = float(args.muon_lr) * lr_mult
+            for pg in opt_adamw.param_groups:
+                base_lr = float(pg.get("base_lr", args.adamw_lr))
+                pg["lr"] = base_lr * lr_mult
+        else:
+            lr_mult = update_optimizers_lr(
+                opt_muon, opt_adamw, step, args.max_steps, args.lr_warmup_steps, args.muon_lr
+            )
         if opt_muon is not None:
             opt_muon.zero_grad(set_to_none=True)
         opt_adamw.zero_grad(set_to_none=True)
@@ -3009,7 +3018,8 @@ def run_alt_training_loop(
                 w_ce = float(args.ce_weight) * min(
                     1.0, float(max(1, step)) / float(max(1, args.ce_warmup_steps))
                 )
-                if decoder is not None and float(args.ce_weight) > 0.0 and (not use_rollout):
+                allow_ce_step = (not use_rollout) or bool(getattr(args, "ce_on_rollout", False))
+                if decoder is not None and float(args.ce_weight) > 0.0 and allow_ce_step:
                     if fast_vocab is not None:
                         l_ce, ce_tok_acc = fast_vocab.compute_decoder_ce_loss(
                             decoder=decoder,
@@ -3374,6 +3384,11 @@ def parse_args() -> argparse.Namespace:
         help="Распределение сэмплирования шума t: high_noise (сдвиг в зону высокого шума) или balanced (исходное).",
     )
     parser.add_argument("--lr-warmup-steps", "--lr_warmup_steps", dest="lr_warmup_steps", type=int, default=500)
+    parser.add_argument(
+        "--lr-schedule", "--lr_schedule", dest="lr_schedule", type=str, default="cosine",
+        choices=["cosine", "constant"],
+        help="Расписание LR: cosine (warmup + cosine decay) или constant (warmup + постоянное плато WSD).",
+    )
     parser.add_argument("--ema-decay", "--ema_decay", dest="ema_decay", type=float, default=0.999)
     parser.add_argument("--no-ema", "--no_ema", dest="no_ema", action="store_true")
 
@@ -3388,6 +3403,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--ce-warmup-steps", "--ce_warmup_steps", dest="ce_warmup_steps", type=int, default=300)
     parser.add_argument("--ce-max-tokens", "--ce_max_tokens", dest="ce_max_tokens", type=int, default=512)
     parser.add_argument("--ce-t-max", "--ce_t_max", dest="ce_t_max", type=float, default=0.70)
+    parser.add_argument("--ce-on-rollout", "--ce_on_rollout", dest="ce_on_rollout", action="store_true", help="Включать токенный CE-лосс также на шагах Two-Step Rollout")
     parser.add_argument("--ce-stopword-weight", "--ce_stopword_weight", dest="ce_stopword_weight", type=float, default=0.25)
     parser.add_argument(
         "--no-fast-vocab", "--no_fast_vocab", dest="no_fast_vocab", action="store_true",
