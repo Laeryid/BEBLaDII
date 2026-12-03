@@ -245,6 +245,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--rollout-t-start-max", type=float, default=0.95)
     p.add_argument("--rollout-pure-noise-prob", type=float, default=0.25)
     p.add_argument("--noise-schedule", type=str, default="high_noise", choices=["high_noise", "balanced"])
+    p.add_argument("--cell-t-jitter", type=float, default=0.55)
+    p.add_argument("--cell-t-crystal-prob", type=float, default=0.04)
     p.add_argument("--resume-ckpt", type=str, default="auto")
     p.add_argument("--gcs-dir", type=str, default="")
     p.add_argument("--wandb", type=str, default="auto", choices=["auto", "online", "disabled"])
@@ -303,6 +305,8 @@ def main() -> None:
     cfg["rollout_t_start_max"] = args.rollout_t_start_max
     cfg["rollout_pure_noise_prob"] = args.rollout_pure_noise_prob
     cfg["noise_schedule"] = args.noise_schedule
+    cfg["cell_t_jitter"] = args.cell_t_jitter
+    cfg["cell_t_crystal_prob"] = args.cell_t_crystal_prob
     cfg["resume_ckpt"] = args.resume_ckpt
     cfg["no_gcs"] = bool(args.no_gcs)
     cfg["smoke_test"] = bool(args.smoke_test)

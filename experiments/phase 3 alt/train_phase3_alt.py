@@ -2442,21 +2442,71 @@ def load_alt_checkpoint(
     return step
 
 
+def sample_per_cell_t(
+    t_base: float,
+    n_cells: int,
+    device: torch.device,
+    jitter_sigma: float = 0.55,
+    delta_max: float = 0.12,
+    crystal_prob: float = 0.04,
+) -> torch.Tensor:
+    """
+    Независимое поячеечное время шума t_i in [0, min(1.0, t_base + delta)]
+    вокруг глобального t_base:
+    - При t_base >= 0.999 (полный шум t=1.0): строго 1.0 для всех ячеек.
+    - При t_base < 1.0:
+      * Основная масса: logit-normal разброс вокруг t_base с верхней границей
+        t_upper = min(0.995, t_base + delta), где delta = min(delta_max, 0.25 * (1 - t_base)).
+      * Редкий левый хвост («ранний кристалл»): с малой вероятностью
+        p = crystal_prob * (1 - t_base) отдельная ячейка попадает в 0.0 (50%)
+        или в почти чистое U(0.0, 0.15 * t_base) (50%).
+    """
+    tb = float(t_base)
+    if tb >= 0.999:
+        return torch.ones(n_cells, device=device, dtype=torch.float32)
+    if float(jitter_sigma) <= 0.0 and float(crystal_prob) <= 0.0:
+        return torch.full((n_cells,), tb, device=device, dtype=torch.float32)
+
+    tb_c = max(1e-3, min(0.995, tb))
+    delta = min(float(delta_max), 0.25 * (1.0 - tb_c))
+    t_upper = min(0.995, tb_c + delta)
+    if float(jitter_sigma) > 0.0:
+        logit_base = math.log(tb_c / (1.0 - tb_c))
+        t_cells = torch.sigmoid(
+            logit_base + torch.randn(n_cells, device=device, dtype=torch.float32) * float(jitter_sigma)
+        ).clamp(min=0.0, max=t_upper)
+    else:
+        t_cells = torch.full((n_cells,), tb_c, device=device, dtype=torch.float32)
+
+    p_cryst = max(0.0, float(crystal_prob)) * (1.0 - tb_c)
+    if p_cryst > 0.0:
+        cryst_mask = torch.rand(n_cells, device=device) < p_cryst
+        if bool(cryst_mask.any().item()):
+            n_cryst = int(cryst_mask.sum().item())
+            exact_zero = torch.rand(n_cryst, device=device) < 0.5
+            near_zero = torch.empty(n_cryst, device=device, dtype=torch.float32).uniform_(0.0, 0.15 * tb_c)
+            t_cells[cryst_mask] = torch.where(exact_zero, torch.zeros_like(near_zero), near_zero)
+    return t_cells
+
+
 def sample_alt_noise_schedule(
     batch_size: int,
     device: torch.device,
     i_last: Optional[torch.Tensor] = None,
     seq_len: int = N_CANVAS,
     mode: str = "high_noise",
+    cell_t_jitter: float = 0.55,
+    cell_t_crystal_prob: float = 0.04,
 ) -> torch.Tensor:
     """
     Расписание сэмплирования шума Phase 3 Alt:
     - mode='balanced': исходный sample_mixed_noise_schedule (25% High-Noise, 20% Flat med~0.73, 20% Prefix, 20% Cloze, 15% Wave).
-    - mode='high_noise': сдвиг распределения в зону высокого шума (t >= 0.75) для ускоренного дообучения hi-метрик:
-      * 40% High-Noise / Pure-Start: 40% ровно t=1.0, 60% U(0.78, 1.0)
-      * 25% High-Shifted Flat Diffusion: t ~ Sigmoid(N(1.5, 0.9)) (медиана ~0.82)
-      * 15% Causal Prefix / Block-AR: чистый префикс 1..cut, хвост в t=1.0 (60%) или U(0.65, 1.0)
-      * 10% Cloze & Crystal Anchors: 15-55% чистых/мягких якорей, остальные в t=1.0 (60%) или U(0.65, 1.0)
+    - mode='high_noise': сдвиг распределения в зону высокого шума (t >= 0.75) для ускоренного дообучения hi-метрик
+      с независимым поячеечным шумом t_i in [0, t + delta] во всех режимах, кроме t = 1.0:
+      * 40% High-Noise / Pure-Start: 40% ровно t=1.0, 60% U(0.78, 1.0) с поячеечным разбросом
+      * 25% High-Shifted Diffusion: t ~ Sigmoid(N(1.5, 0.9)) (медиана ~0.82) с поячеечным разбросом
+      * 15% Causal Prefix / Block-AR: чистый префикс 1..cut, хвост в t=1.0 (60%) или поячеечный U(0.65, 1.0)
+      * 10% Cloze & Crystal Anchors: 15-55% чистых/мягких якорей, остальные в t=1.0 (60%) или поячеечный U(0.65, 1.0)
       * 10% Rolling Wave Gradient: [0.05..0.30] -> [0.85..1.0].
     """
     if mode != "high_noise":
@@ -2472,10 +2522,15 @@ def sample_alt_noise_schedule(
             if float(torch.rand(1, device=device).item()) < 0.40:
                 t_mat[b, 1:] = 1.0
             else:
-                t_mat[b, 1:] = torch.empty(1, device=device).uniform_(0.78, 1.0)
+                t_hi = float(torch.empty(1, device=device).uniform_(0.78, 0.995).item())
+                t_mat[b, 1:] = sample_per_cell_t(
+                    t_hi, n_ans, device, jitter_sigma=cell_t_jitter, crystal_prob=cell_t_crystal_prob
+                )
         elif r < 0.65:
-            t_flat = torch.sigmoid(torch.randn(1, device=device) * 0.9 + 1.5).clamp(0.01, 1.0)
-            t_mat[b, 1:] = t_flat
+            t_flat = float(torch.sigmoid(torch.randn(1, device=device) * 0.9 + 1.5).clamp(0.01, 0.995).item())
+            t_mat[b, 1:] = sample_per_cell_t(
+                t_flat, n_ans, device, jitter_sigma=cell_t_jitter, crystal_prob=cell_t_crystal_prob
+            )
         elif r < 0.80:
             max_cut = int(i_last[b].item()) - 1 if i_last is not None else n_ans - 1
             max_cut = max(0, min(max_cut, n_ans - 1))
@@ -2502,7 +2557,10 @@ def sample_alt_noise_schedule(
                 if float(torch.rand(1, device=device).item()) < 0.60:
                     t_ans[cut:] = 1.0
                 else:
-                    t_ans[cut:] = torch.empty(1, device=device).uniform_(0.65, 1.0)
+                    t_tail = float(torch.empty(1, device=device).uniform_(0.65, 0.995).item())
+                    t_ans[cut:] = sample_per_cell_t(
+                        t_tail, n_ans - cut, device, jitter_sigma=cell_t_jitter, crystal_prob=cell_t_crystal_prob
+                    )
             if cut > 0:
                 t_ans[:cut] = 0.0
             t_mat[b, 1:] = t_ans
@@ -2798,15 +2856,17 @@ def build_multistep_ode_warmup(
     t_start_min: float = 0.60,
     t_start_max: float = 0.95,
     pure_noise_prob: float = 0.25,
-) -> Tuple[torch.Tensor, torch.Tensor, int, int]:
+    cell_t_jitter: float = 0.55,
+    cell_t_crystal_prob: float = 0.04,
+) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, int, int]:
     """
     Многошаговый ODE-прогрев без градиента (Exposure Bias Mitigation):
-    1. Берём случайную точку старта t_start in [t_start_min, t_start_max] (с якорем V_0,
-       чтобы избежать конфликта веток на открытых вопросах) и реальную sd3-сетку
-       total_steps in {8, 12, 16, 20}, масштабированную на t_start.
+    1. Берём случайную точку старта t_start in [t_start_min, t_start_max] (с якорем V_0
+       и независимым поячеечным шумом t_i in [0, t_start + delta]) или чистый шум t=1.0
+       (строго плоский t_i = 1.0), и реальную sd3-сетку total_steps in {8, 12, 16, 20}.
     2. Прогоняем n_warmup in [1..warmup_max] шагов ODE_euler (CFG=1.0, m_prompt=1)
-       с убывающим t_cur -> t_next, воспроизводя реальный дрейф и radar_sigma инференса.
-    3. Возвращаем (V_t, t_grid, n_warmup, n_train) для последующих n_train in [1..train_steps_max]
+       с убывающим поячеечным t_mat_k -> t_mat_next, воспроизводя реальный дрейф и radar_sigma инференса.
+    3. Возвращаем (V_t, t0_mat, t_grid, n_warmup, n_train) для последующих n_train in [1..train_steps_max]
        обучающих шагов с градиентом вдоль той же траектории.
     """
     B, N, _, _ = V_0.shape
@@ -2830,10 +2890,16 @@ def build_multistep_ode_warmup(
     n_train = int(torch.randint(1, max_tr + 1, (1,)).item())
 
     if use_pure_noise:
+        t0_mat = torch.ones((B, N), device=device, dtype=torch.float32)
+        t0_mat[:, 0] = 0.0
         V_t = torch.randn_like(V_0, dtype=torch.float32) * SIGMA_NOISE
     else:
-        t0_mat = torch.full((B, N), float(t_grid[0].item()), device=device, dtype=torch.float32)
-        t0_mat[:, 0] = 0.0
+        t0_mat = torch.zeros((B, N), device=device, dtype=torch.float32)
+        t0_val = float(t_grid[0].item())
+        for b in range(B):
+            t0_mat[b, 1:] = sample_per_cell_t(
+                t0_val, N - 1, device, jitter_sigma=cell_t_jitter, crystal_prob=cell_t_crystal_prob
+            )
         V_t = add_axis_shifted_noise(
             V_0,
             t0_mat,
@@ -2845,12 +2911,15 @@ def build_multistep_ode_warmup(
 
     m_prompt_full = torch.ones(B, device=device, dtype=torch.float32)
     in_dtype = amp_dtype if use_amp else torch.float32
+    t0_ref = max(1e-6, float(t_grid[0].item()))
 
     for k in range(n_warmup):
-        t_cur = float(t_grid[k].item())
-        t_next = float(t_grid[k + 1].item())
-        t_mat_k = torch.full((B, N), t_cur, device=device, dtype=torch.float32)
+        scale_k = float(t_grid[k].item()) / t0_ref
+        scale_next = float(t_grid[k + 1].item()) / t0_ref
+        t_mat_k = t0_mat * scale_k
+        t_mat_next = t0_mat * scale_next
         t_mat_k[:, 0] = 0.0
+        t_mat_next[:, 0] = 0.0
         radar_k = (
             compute_radar_sigma(decoder, V_t, use_amp=use_amp, amp_dtype=amp_dtype)
             if decoder is not None
@@ -2868,17 +2937,19 @@ def build_multistep_ode_warmup(
                 return_sink_weights=False,
             )
         v0_k_f = v0_k.float()
-        tc_ax = compute_axis_t(torch.tensor(t_cur, device=device), delta=delta).view(1, 1, 8, 1).clamp(min=1e-4)
-        tn_ax = compute_axis_t(torch.tensor(t_next, device=device), delta=delta).view(1, 1, 8, 1)
+        tc_ax = compute_axis_t(t_mat_k[:, 1:], delta=delta).unsqueeze(-1).clamp(min=1e-4)
+        tn_ax = compute_axis_t(t_mat_next[:, 1:], delta=delta).unsqueeze(-1)
         ratio_ax = tn_ax / tc_ax
+        v_step = v0_k_f[:, 1:] + ratio_ax * (V_t[:, 1:] - v0_k_f[:, 1:])
+        is_clean = (t_mat_k[:, 1:] <= 1e-5).unsqueeze(-1).unsqueeze(-1)
         V_t = torch.cat(
-            [sep_exp[:, :1].float(), v0_k_f[:, 1:] + ratio_ax * (V_t[:, 1:] - v0_k_f[:, 1:])],
+            [sep_exp[:, :1].float(), torch.where(is_clean, V_t[:, 1:], v_step)],
             dim=1,
         )
 
     if was_training:
         raw_model.train()
-    return V_t, t_grid, n_warmup, n_train
+    return V_t, t0_mat, t_grid, n_warmup, n_train
 
 
 def run_alt_training_loop(
@@ -3066,8 +3137,10 @@ def run_alt_training_loop(
                 )
                 rollout_mode = str(getattr(args, "rollout_mode", "multistep_ode"))
                 is_multistep = use_rollout and (rollout_mode == "multistep_ode")
+                cell_t_jitter = float(getattr(args, "cell_t_jitter", 0.55))
+                cell_t_crystal_prob = float(getattr(args, "cell_t_crystal_prob", 0.04))
                 if is_multistep:
-                    V_t, rollout_t_grid, rollout_k0, n_roll_train = build_multistep_ode_warmup(
+                    V_t, rollout_t0_mat, rollout_t_grid, rollout_k0, n_roll_train = build_multistep_ode_warmup(
                         raw_model=raw_model,
                         decoder=radar_decoder,
                         V_0=V_0,
@@ -3081,6 +3154,8 @@ def run_alt_training_loop(
                         t_start_min=float(getattr(args, "rollout_t_start_min", 0.60)),
                         t_start_max=float(getattr(args, "rollout_t_start_max", 0.95)),
                         pure_noise_prob=float(getattr(args, "rollout_pure_noise_prob", 0.25)),
+                        cell_t_jitter=cell_t_jitter,
+                        cell_t_crystal_prob=cell_t_crystal_prob,
                     )
                     t_mat = None
                     radar_sigma = None
@@ -3097,6 +3172,7 @@ def run_alt_training_loop(
                         use_amp=env.use_amp,
                         amp_dtype=env.amp_dtype,
                     )
+                    rollout_t0_mat = None
                     rollout_t_grid = None
                     rollout_k0 = 0
                     n_roll_train = 1
@@ -3107,6 +3183,8 @@ def run_alt_training_loop(
                         i_last=i_last,
                         seq_len=V_0.shape[1],
                         mode=str(getattr(args, "noise_schedule", "high_noise")),
+                        cell_t_jitter=cell_t_jitter,
+                        cell_t_crystal_prob=cell_t_crystal_prob,
                     )
                     V_t = add_axis_shifted_noise(
                         V_0,
@@ -3121,6 +3199,7 @@ def run_alt_training_loop(
                         if radar_decoder is not None
                         else None
                     )
+                    rollout_t0_mat = None
                     rollout_t_grid = None
                     rollout_k0 = 0
                     n_roll_train = 1
@@ -3130,13 +3209,17 @@ def run_alt_training_loop(
             step_weight_denom = float(args.grad_accum_steps * n_roll_train)
 
             for r_idx in range(n_roll_train):
+                t_mat_next = None
                 if is_multistep:
                     k_step = rollout_k0 + r_idx
+                    t0_ref = max(1e-6, float(rollout_t_grid[0].item()))
                     t_cur = float(rollout_t_grid[k_step].item())
                     t_next = float(rollout_t_grid[k_step + 1].item())
                     with torch.no_grad():
-                        t_mat = torch.full((B, V_0.shape[1]), t_cur, device=env.device, dtype=torch.float32)
+                        t_mat = rollout_t0_mat * (t_cur / t0_ref)
                         t_mat[:, 0] = 0.0
+                        t_mat_next = rollout_t0_mat * (t_next / t0_ref)
+                        t_mat_next[:, 0] = 0.0
                         radar_sigma = (
                             compute_radar_sigma(radar_decoder, V_t, use_amp=env.use_amp, amp_dtype=env.amp_dtype)
                             if radar_decoder is not None
@@ -3242,14 +3325,16 @@ def run_alt_training_loop(
                 for k, v in m_dict.items():
                     accum_metrics[k] = accum_metrics.get(k, 0.0) + v / step_weight_denom
 
-                if is_multistep and (r_idx + 1 < n_roll_train) and (t_next > 1e-6):
+                if is_multistep and (r_idx + 1 < n_roll_train) and (t_next > 1e-6) and (t_mat_next is not None):
                     with torch.no_grad():
                         v0_det = V_0_hat.detach().float()
-                        tc_ax = compute_axis_t(torch.tensor(t_cur, device=env.device), delta=axis_shift_delta).view(1, 1, 8, 1).clamp(min=1e-4)
-                        tn_ax = compute_axis_t(torch.tensor(t_next, device=env.device), delta=axis_shift_delta).view(1, 1, 8, 1)
+                        tc_ax = compute_axis_t(t_mat[:, 1:], delta=axis_shift_delta).unsqueeze(-1).clamp(min=1e-4)
+                        tn_ax = compute_axis_t(t_mat_next[:, 1:], delta=axis_shift_delta).unsqueeze(-1)
                         ratio_ax = tn_ax / tc_ax
+                        v_step = v0_det[:, 1:] + ratio_ax * (V_t[:, 1:] - v0_det[:, 1:])
+                        is_clean = (t_mat[:, 1:] <= 1e-5).unsqueeze(-1).unsqueeze(-1)
                         V_t = torch.cat(
-                            [sep_exp[:, :1].float(), v0_det[:, 1:] + ratio_ax * (V_t[:, 1:] - v0_det[:, 1:])],
+                            [sep_exp[:, :1].float(), torch.where(is_clean, V_t[:, 1:], v_step)],
                             dim=1,
                         )
 
@@ -3757,6 +3842,14 @@ def parse_args() -> argparse.Namespace:
         "--noise-schedule", "--noise_schedule", dest="noise_schedule", type=str, default="high_noise",
         choices=["high_noise", "balanced"],
         help="Распределение сэмплирования шума t: high_noise (сдвиг в зону высокого шума) или balanced (исходное).",
+    )
+    parser.add_argument(
+        "--cell-t-jitter", "--cell_t_jitter", dest="cell_t_jitter", type=float, default=0.55,
+        help="Logit-normal разброс поячеечного t_i в [0, t+delta] при t < 1.0 (0 = отключить).",
+    )
+    parser.add_argument(
+        "--cell-t-crystal-prob", "--cell_t_crystal_prob", dest="cell_t_crystal_prob", type=float, default=0.04,
+        help="Базовая вероятность ранней кристаллизации отдельной ячейки в t_i~0 при t < 1.0 (умножается на 1-t).",
     )
     parser.add_argument("--lr-warmup-steps", "--lr_warmup_steps", dest="lr_warmup_steps", type=int, default=500)
     parser.add_argument(
@@ -4303,6 +4396,8 @@ TRAINING_CONFIG: Dict[str, Any] = {
     "scale_1d_lr": 1.2e-3,
     "dca_lr": 1.5e-3,
     "noise_schedule": "high_noise",
+    "cell_t_jitter": 0.55,
+    "cell_t_crystal_prob": 0.04,
     "lr_warmup_steps": 500,
     "ema_decay": 0.999,
     "log_every": 20,
