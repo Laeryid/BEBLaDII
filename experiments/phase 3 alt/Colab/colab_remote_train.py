@@ -139,15 +139,19 @@ def setup_repo(branch: str = "") -> None:
     else:
         _run(["git", "-C", str(PROJECT_ROOT), "pull"], check=False)
 
-    # Если локальный лаунчер залил свежий train_phase3_alt.py поверх репо — применяем его
-    override_py = Path("/tmp/train_phase3_alt_override.py")
-    target_py = PROJECT_ROOT / "experiments" / "phase 3 alt" / "train_phase3_alt.py"
-    if override_py.exists():
-        shutil.copy2(override_py, target_py)
-        print(f"[Repo] Применён локальный override -> {target_py}", flush=True)
+    # Если локальный лаунчер залил свежие скрипты поверх репо — применяем их
+    overrides = [
+        (Path("/tmp/train_phase3_alt_override.py"), PROJECT_ROOT / "experiments" / "phase 3 alt" / "train_phase3_alt.py"),
+        (Path("/tmp/vocab_optim_override.py"), PROJECT_ROOT / "experiments" / "phase 3 alt" / "vocab_optim.py"),
+        (Path("/tmp/train_phase3_override.py"), PROJECT_ROOT / "experiments" / "phase 3" / "train_phase3.py"),
+    ]
+    for override_py, target_py in overrides:
+        if override_py.exists():
+            shutil.copy2(override_py, target_py)
+            print(f"[Repo] Применён локальный override -> {target_py}", flush=True)
 
 
-def sync_datasets(env: Dict[str, str], skip_sync: bool = False) -> None:
+def sync_datasets(env: Dict[str, str], skip_sync: bool = False, dataset_phase: str = "phase2") -> None:
     if skip_sync:
         print("[Data] Пропуск синхронизации GCS (--skip-data-sync).", flush=True)
         return
@@ -176,11 +180,22 @@ def sync_datasets(env: Dict[str, str], skip_sync: bool = False) -> None:
     # Качаем только 5 реально нужных для GPU Phase 3 Alt файлов параллельно (~20-25 сек)
     from concurrent.futures import ThreadPoolExecutor
 
+    if dataset_phase == "phase3":
+        phase3_matches = [u for u in bucket_entries if u.endswith("Phase3-Data")]
+        if not phase3_matches:
+            raise FileNotFoundError(f"В {GCS_DATASET_BUCKET} не найден *Phase3-Data: {bucket_entries}")
+        p3_src = phase3_matches[0]
+        train_pair = (f"{p3_src}/data/train_phase3.parquet", DATA_ROOT / "phase3" / "data" / "train_phase3.parquet", True)
+        val_pair = (f"{p3_src}/data/val_phase3.parquet", DATA_ROOT / "phase3" / "data" / "val_phase3.parquet", True)
+    else:
+        train_pair = (f"{p2_src}/data/train_phase2.parquet", DATA_ROOT / "phase2" / "data" / "train_phase2.parquet", True)
+        val_pair = (f"{p2_src}/data/val_phase2.parquet", DATA_ROOT / "phase2" / "data" / "val_phase2.parquet", True)
+
     targets = [
         (f"{p1_src}/data/tekken_stopwords_mask.pt", DATA_ROOT / "phase1" / "data" / "tekken_stopwords_mask.pt", True),
         (f"{p1_src}/encoder/weights_emb_int8_fp16.pt", DATA_ROOT / "phase1" / "encoder" / "weights_emb_int8_fp16.pt", True),
-        (f"{p2_src}/data/train_phase2.parquet", DATA_ROOT / "phase2" / "data" / "train_phase2.parquet", True),
-        (f"{p2_src}/data/val_phase2.parquet", DATA_ROOT / "phase2" / "data" / "val_phase2.parquet", True),
+        train_pair,
+        val_pair,
         (f"{p2_src}/decoder/weights_fp16.pt", DATA_ROOT / "phase2" / "decoder" / "weights_fp16.pt", True),
     ]
 
@@ -208,6 +223,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--max-session-minutes", type=float, default=95.0)
     p.add_argument("--save-every", type=int, default=250)
     p.add_argument("--eval-every", type=int, default=200)
+    p.add_argument("--eval-batches", type=int, default=16)
+    p.add_argument("--dataset-phase", type=str, default="phase2", choices=["phase2", "phase3"])
     p.add_argument("--batch-size", type=int, default=16)
     p.add_argument("--grad-accum-steps", type=int, default=4)
     p.add_argument("--muon-lr", type=float, default=1e-3)
@@ -216,8 +233,17 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--lr-schedule", type=str, default="cosine", choices=["cosine", "constant"])
     p.add_argument("--ce-weight", type=float, default=0.05)
     p.add_argument("--ce-t-max", type=float, default=0.70)
+    p.add_argument("--ce-t-power", type=float, default=1.5)
+    p.add_argument("--ce-t-norm-mode", type=str, default="w_sw", choices=["w_sw", "w_tok"])
     p.add_argument("--ce-batch-fraction", type=float, default=0.5)
     p.add_argument("--ce-on-rollout", action="store_true")
+    p.add_argument("--rollout-prob", type=float, default=0.35)
+    p.add_argument("--rollout-mode", type=str, default="multistep_ode", choices=["twostep_radar", "multistep_ode"])
+    p.add_argument("--rollout-warmup-max", type=int, default=5)
+    p.add_argument("--rollout-train-steps-max", type=int, default=4)
+    p.add_argument("--rollout-t-start-min", type=float, default=0.60)
+    p.add_argument("--rollout-t-start-max", type=float, default=0.95)
+    p.add_argument("--rollout-pure-noise-prob", type=float, default=0.25)
     p.add_argument("--noise-schedule", type=str, default="high_noise", choices=["high_noise", "balanced"])
     p.add_argument("--resume-ckpt", type=str, default="auto")
     p.add_argument("--gcs-dir", type=str, default="")
@@ -236,7 +262,7 @@ def main() -> None:
     setup_packages()
     env = setup_auth()
     setup_repo(branch=args.branch)
-    sync_datasets(env=env, skip_sync=args.skip_data_sync)
+    sync_datasets(env=env, skip_sync=args.skip_data_sync, dataset_phase=args.dataset_phase)
 
     if args.check_only:
         print("=== [CHECK ONLY] Проверка содержимого /content/data ===", flush=True)
@@ -253,6 +279,10 @@ def main() -> None:
     cfg["max_session_minutes"] = args.max_session_minutes
     cfg["save_every"] = args.save_every
     cfg["eval_every"] = args.eval_every
+    cfg["eval_batches"] = args.eval_batches
+    if args.dataset_phase == "phase3":
+        cfg["data_path"] = str(DATA_ROOT / "phase3" / "data" / "train_phase3.parquet")
+        cfg["val_data_path"] = str(DATA_ROOT / "phase3" / "data" / "val_phase3.parquet")
     cfg["batch_size"] = args.batch_size
     cfg["grad_accum_steps"] = args.grad_accum_steps
     cfg["muon_lr"] = args.muon_lr
@@ -261,8 +291,17 @@ def main() -> None:
     cfg["lr_schedule"] = args.lr_schedule
     cfg["ce_weight"] = args.ce_weight
     cfg["ce_t_max"] = args.ce_t_max
+    cfg["ce_t_power"] = args.ce_t_power
+    cfg["ce_t_norm_mode"] = args.ce_t_norm_mode
     cfg["ce_batch_fraction"] = args.ce_batch_fraction
     cfg["ce_on_rollout"] = bool(args.ce_on_rollout)
+    cfg["rollout_prob"] = args.rollout_prob
+    cfg["rollout_mode"] = args.rollout_mode
+    cfg["rollout_warmup_max"] = args.rollout_warmup_max
+    cfg["rollout_train_steps_max"] = args.rollout_train_steps_max
+    cfg["rollout_t_start_min"] = args.rollout_t_start_min
+    cfg["rollout_t_start_max"] = args.rollout_t_start_max
+    cfg["rollout_pure_noise_prob"] = args.rollout_pure_noise_prob
     cfg["noise_schedule"] = args.noise_schedule
     cfg["resume_ckpt"] = args.resume_ckpt
     cfg["no_gcs"] = bool(args.no_gcs)

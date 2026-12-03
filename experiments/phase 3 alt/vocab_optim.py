@@ -540,6 +540,8 @@ class FastVocabOptimizer(nn.Module):
         amp_dtype: torch.dtype = torch.float16,
         ce_batch_fraction: Optional[float] = None,
         return_acc_tensor: bool = False,
+        ce_t_power: float = 2.0,
+        ce_t_norm_mode: str = "w_tok",
     ) -> Tuple[torch.Tensor, Union[float, torch.Tensor]]:
         """
         Ускоренный TPU/GPU-совместимый сквозной токенный CE-лосс через замороженный Декодер:
@@ -627,7 +629,8 @@ class FastVocabOptimizer(nn.Module):
             )
 
         with torch.autocast(device_type=device.type, enabled=False):
-            w_t = torch.clamp((ce_t_max - t_sub) / max(ce_t_max, 1e-6), min=0.0, max=1.0) ** 2
+            w_t = torch.clamp((ce_t_max - t_sub) / max(ce_t_max, 1e-6), min=0.0, max=1.0) ** float(ce_t_power)
+            valid_f = valid_sub.to(torch.float32)
             if stopword_mask is not None:
                 sw_idx = tgt_sub.clamp(0, stopword_mask.numel() - 1)
                 w_sw = torch.where(
@@ -635,14 +638,15 @@ class FastVocabOptimizer(nn.Module):
                     torch.full_like(w_t, float(ce_stopword_weight)),
                     torch.ones_like(w_t),
                 )
-                w_tok = w_t * w_sw * valid_sub.to(torch.float32)
+                w_tok = w_t * w_sw * valid_f
+                w_denom = (w_sw * valid_f).sum() if ce_t_norm_mode == "w_sw" else w_tok.sum()
             else:
-                w_tok = w_t * valid_sub.to(torch.float32)
+                w_tok = w_t * valid_f
+                w_denom = valid_f.sum() if ce_t_norm_mode == "w_sw" else w_tok.sum()
 
-            w_sum = w_tok.sum()
-            l_ce = (per_tok_ce * w_tok).sum() / w_sum.clamp(min=1e-6)
+            l_ce = (per_tok_ce * w_tok).sum() / w_denom.clamp(min=1e-6)
             with torch.no_grad():
-                v_cnt = valid_sub.to(torch.float32).sum()
+                v_cnt = valid_f.sum()
                 tok_acc_t = (is_correct & valid_sub).to(torch.float32).sum() / v_cnt.clamp(min=1.0)
                 tok_acc: Union[float, torch.Tensor] = tok_acc_t if return_acc_tensor else float(tok_acc_t.item())
 

@@ -111,6 +111,7 @@ from train_phase3 import (
     apply_prompt_dropout,
     block_ar_sample,
     build_rollout_noisy_canvas,
+    build_t_grid,
     clip_phase3_grads,
     compute_axis_t,
     compute_decoder_ce_loss,
@@ -2696,6 +2697,24 @@ def _run_alt_validation(
                 )
             )
             print(f"  [Alt Eval @ {step}] evaluate_cfg_dsim завершен за {time.time() - t_dsim:.2f}s", flush=True)
+
+        if eval_dec is not None:
+            t_probe = time.time()
+            val_res.update(
+                evaluate_rollout_t90_probe(
+                    model=raw_model,
+                    encoder=encoder,
+                    decoder=eval_dec,
+                    val_dataloader=val_dataloader,
+                    stopword_mask=sw_dev,
+                    sep_concept=sep_cpu,
+                    void_concept=void_cpu,
+                    device=env.device,
+                    use_amp=env.use_amp,
+                    amp_dtype=env.amp_dtype,
+                )
+            )
+            print(f"  [Alt Eval @ {step}] evaluate_rollout_t90_probe завершен за {time.time() - t_probe:.2f}s", flush=True)
     finally:
         raw_model.set_diagnostics_capture(False)
         if ema is not None:
@@ -2723,6 +2742,14 @@ def _run_alt_validation(
         + f" | total={time.time() - t_val_start:.2f}s",
         flush=True,
     )
+    if "val/rollout_t65_sim_gr" in val_res:
+        print(
+            f"  [Alt Probe @ {step}] Rollout(t65->0): SimGr={val_res['val/rollout_t65_sim_gr']:.4f} "
+            f"TokAcc={val_res['val/rollout_t65_tok_acc']:.3f} rad={val_res['val/rollout_t65_rad']:.3f} | "
+            f"t90: SimGr={val_res['val/sim_gr_t90']:.4f} TokAcc={val_res['val/tok_acc_t90']:.3f} CE={val_res['val/ce_t90']:.2f} | "
+            f"Gen(1->0): ent={val_res['val/gen_ent']:.2f} rad={val_res['val/gen_rad']:.3f}",
+            flush=True,
+        )
     for idx_g, gs in enumerate(gen_samples):
         print(
             f"    [Sample {idx_g} Full] Q: {gs['prompt']!r} -> void_start={gs['void_start']} | A: {gs['generated']!r}",
@@ -2754,6 +2781,104 @@ def _run_alt_validation(
             keep_local=True,
         )
     return best_sim_gr
+
+
+@torch.no_grad()
+def build_multistep_ode_warmup(
+    raw_model: nn.Module,
+    decoder: Optional[nn.Module],
+    V_0: torch.Tensor,
+    V_prompt: torch.Tensor,
+    p_valid: torch.Tensor,
+    sep_exp: torch.Tensor,
+    use_amp: bool = False,
+    amp_dtype: torch.dtype = torch.float16,
+    warmup_max: int = 5,
+    train_steps_max: int = 4,
+    t_start_min: float = 0.60,
+    t_start_max: float = 0.95,
+    pure_noise_prob: float = 0.25,
+) -> Tuple[torch.Tensor, torch.Tensor, int, int]:
+    """
+    Многошаговый ODE-прогрев без градиента (Exposure Bias Mitigation):
+    1. Берём случайную точку старта t_start in [t_start_min, t_start_max] (с якорем V_0,
+       чтобы избежать конфликта веток на открытых вопросах) и реальную sd3-сетку
+       total_steps in {8, 12, 16, 20}, масштабированную на t_start.
+    2. Прогоняем n_warmup in [1..warmup_max] шагов ODE_euler (CFG=1.0, m_prompt=1)
+       с убывающим t_cur -> t_next, воспроизводя реальный дрейф и radar_sigma инференса.
+    3. Возвращаем (V_t, t_grid, n_warmup, n_train) для последующих n_train in [1..train_steps_max]
+       обучающих шагов с градиентом вдоль той же траектории.
+    """
+    B, N, _, _ = V_0.shape
+    device = V_0.device
+    was_training = raw_model.training
+    raw_model.eval()
+
+    delta = float(getattr(raw_model, "axis_shift_delta", 0.0))
+    step_choices = (8, 12, 16, 20)
+    total_steps = step_choices[int(torch.randint(0, len(step_choices), (1,)).item())]
+    use_pure_noise = float(torch.rand(1).item()) < float(pure_noise_prob)
+    if use_pure_noise:
+        t_start = 1.0
+    else:
+        t_start = float(t_start_min) + float(torch.rand(1).item()) * max(0.0, float(t_start_max) - float(t_start_min))
+    t_grid = build_t_grid(total_steps, device=device, mode="sd3", shift=0.55) * t_start
+
+    max_w = max(1, min(int(warmup_max), total_steps - 1))
+    n_warmup = int(torch.randint(1, max_w + 1, (1,)).item())
+    max_tr = max(1, min(int(train_steps_max), total_steps - n_warmup))
+    n_train = int(torch.randint(1, max_tr + 1, (1,)).item())
+
+    if use_pure_noise:
+        V_t = torch.randn_like(V_0, dtype=torch.float32) * SIGMA_NOISE
+    else:
+        t0_mat = torch.full((B, N), float(t_grid[0].item()), device=device, dtype=torch.float32)
+        t0_mat[:, 0] = 0.0
+        V_t = add_axis_shifted_noise(
+            V_0,
+            t0_mat,
+            torch.randn_like(V_0, dtype=torch.float32),
+            delta=delta,
+            sigma_noise=SIGMA_NOISE,
+        )
+    V_t[:, 0] = sep_exp[:, 0].float()
+
+    m_prompt_full = torch.ones(B, device=device, dtype=torch.float32)
+    in_dtype = amp_dtype if use_amp else torch.float32
+
+    for k in range(n_warmup):
+        t_cur = float(t_grid[k].item())
+        t_next = float(t_grid[k + 1].item())
+        t_mat_k = torch.full((B, N), t_cur, device=device, dtype=torch.float32)
+        t_mat_k[:, 0] = 0.0
+        radar_k = (
+            compute_radar_sigma(decoder, V_t, use_amp=use_amp, amp_dtype=amp_dtype)
+            if decoder is not None
+            else None
+        )
+        with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
+            v0_k, _, _ = raw_model(
+                V_t=V_t.to(in_dtype),
+                t_mat=t_mat_k,
+                V_prompt=V_prompt.to(in_dtype),
+                prompt_valid_mask=p_valid,
+                prompt_attn_mask=p_valid,
+                m_prompt=m_prompt_full,
+                radar_sigma=radar_k,
+                return_sink_weights=False,
+            )
+        v0_k_f = v0_k.float()
+        tc_ax = compute_axis_t(torch.tensor(t_cur, device=device), delta=delta).view(1, 1, 8, 1).clamp(min=1e-4)
+        tn_ax = compute_axis_t(torch.tensor(t_next, device=device), delta=delta).view(1, 1, 8, 1)
+        ratio_ax = tn_ax / tc_ax
+        V_t = torch.cat(
+            [sep_exp[:, :1].float(), v0_k_f[:, 1:] + ratio_ax * (V_t[:, 1:] - v0_k_f[:, 1:])],
+            dim=1,
+        )
+
+    if was_training:
+        raw_model.train()
+    return V_t, t_grid, n_warmup, n_train
 
 
 def run_alt_training_loop(
@@ -2939,7 +3064,27 @@ def run_alt_training_loop(
                     and float(args.rollout_prob) > 0.0
                     and float(torch.rand(1, device=env.device).item()) < float(args.rollout_prob)
                 )
-                if use_rollout:
+                rollout_mode = str(getattr(args, "rollout_mode", "multistep_ode"))
+                is_multistep = use_rollout and (rollout_mode == "multistep_ode")
+                if is_multistep:
+                    V_t, rollout_t_grid, rollout_k0, n_roll_train = build_multistep_ode_warmup(
+                        raw_model=raw_model,
+                        decoder=radar_decoder,
+                        V_0=V_0,
+                        V_prompt=V_prompt,
+                        p_valid=p_valid,
+                        sep_exp=sep_exp,
+                        use_amp=env.use_amp,
+                        amp_dtype=env.amp_dtype,
+                        warmup_max=int(getattr(args, "rollout_warmup_max", 5)),
+                        train_steps_max=int(getattr(args, "rollout_train_steps_max", 4)),
+                        t_start_min=float(getattr(args, "rollout_t_start_min", 0.60)),
+                        t_start_max=float(getattr(args, "rollout_t_start_max", 0.95)),
+                        pure_noise_prob=float(getattr(args, "rollout_pure_noise_prob", 0.25)),
+                    )
+                    t_mat = None
+                    radar_sigma = None
+                elif use_rollout:
                     V_t, t_mat, radar_sigma = build_rollout_noisy_canvas(
                         raw_model=raw_model,
                         decoder=radar_decoder,
@@ -2952,6 +3097,9 @@ def run_alt_training_loop(
                         use_amp=env.use_amp,
                         amp_dtype=env.amp_dtype,
                     )
+                    rollout_t_grid = None
+                    rollout_k0 = 0
+                    n_roll_train = 1
                 else:
                     t_mat = sample_alt_noise_schedule(
                         B,
@@ -2973,101 +3121,137 @@ def run_alt_training_loop(
                         if radar_decoder is not None
                         else None
                     )
+                    rollout_t_grid = None
+                    rollout_k0 = 0
+                    n_roll_train = 1
 
-            ddp_sync = micro_idx == args.grad_accum_steps - 1
-            no_sync_ctx = model.no_sync() if (isinstance(model, DDP) and not ddp_sync) else None
-            if no_sync_ctx is not None:
-                no_sync_ctx.__enter__()
+            ce_t_power = float(getattr(args, "ce_t_power", 1.5))
+            ce_t_norm_mode = str(getattr(args, "ce_t_norm_mode", "w_sw"))
+            step_weight_denom = float(args.grad_accum_steps * n_roll_train)
 
-            try:
-                in_dtype = env.amp_dtype if env.use_amp else torch.float32
-                with torch.autocast(device_type=env.device.type, dtype=env.amp_dtype, enabled=env.use_amp):
-                    V_0_hat, adaln_stats, sink_weights = model(
-                        V_t=V_t.to(in_dtype),
+            for r_idx in range(n_roll_train):
+                if is_multistep:
+                    k_step = rollout_k0 + r_idx
+                    t_cur = float(rollout_t_grid[k_step].item())
+                    t_next = float(rollout_t_grid[k_step + 1].item())
+                    with torch.no_grad():
+                        t_mat = torch.full((B, V_0.shape[1]), t_cur, device=env.device, dtype=torch.float32)
+                        t_mat[:, 0] = 0.0
+                        radar_sigma = (
+                            compute_radar_sigma(radar_decoder, V_t, use_amp=env.use_amp, amp_dtype=env.amp_dtype)
+                            if radar_decoder is not None
+                            else None
+                        )
+
+                ddp_sync = (micro_idx == args.grad_accum_steps - 1) and (r_idx == n_roll_train - 1)
+                no_sync_ctx = model.no_sync() if (isinstance(model, DDP) and not ddp_sync) else None
+                if no_sync_ctx is not None:
+                    no_sync_ctx.__enter__()
+
+                try:
+                    in_dtype = env.amp_dtype if env.use_amp else torch.float32
+                    with torch.autocast(device_type=env.device.type, dtype=env.amp_dtype, enabled=env.use_amp):
+                        V_0_hat, adaln_stats, sink_weights = model(
+                            V_t=V_t.to(in_dtype),
+                            t_mat=t_mat,
+                            V_prompt=V_prompt.to(in_dtype),
+                            prompt_valid_mask=p_valid,
+                            prompt_attn_mask=p_attn_mask,
+                            m_prompt=m_prompt,
+                            radar_sigma=radar_sigma,
+                            return_sink_weights=True,
+                        )
+
+                    # Гибридный лосс строго в float32 снаружи DataParallel
+                    loss, m_dict = compute_phase3_loss(
+                        V_0_hat=V_0_hat,
+                        V_0=V_0,
                         t_mat=t_mat,
-                        V_prompt=V_prompt.to(in_dtype),
-                        prompt_valid_mask=p_valid,
-                        prompt_attn_mask=p_attn_mask,
+                        w_cell=w_cell,
+                        i_last=i_last,
+                        adaln_stats=adaln_stats,
+                        step=step,
                         m_prompt=m_prompt,
-                        radar_sigma=radar_sigma,
-                        return_sink_weights=True,
+                        sink_weights=sink_weights,
+                        is_content_word_cell=is_cw_cell,
+                        spec_diag_weight=float(getattr(args, "spec_diag_weight", 0.05)),
+                        orth_offdiag_weight=float(getattr(args, "orth_offdiag_weight", 0.05)),
+                        anchor_weight=float(getattr(args, "anchor_weight", 0.15 if raw_model.arch_version == "v2" else 0.0)),
+                        axis_shift_delta=axis_shift_delta,
+                        basis_high_t_mode=str(getattr(args, "basis_high_t_mode", "sign_only" if raw_model.arch_version == "v2" else "none")),
+                        static_xla_bary=True,
+                        world_size=world_size,
                     )
 
-                # Гибридный лосс строго в float32 снаружи DataParallel
-                loss, m_dict = compute_phase3_loss(
-                    V_0_hat=V_0_hat,
-                    V_0=V_0,
-                    t_mat=t_mat,
-                    w_cell=w_cell,
-                    i_last=i_last,
-                    adaln_stats=adaln_stats,
-                    step=step,
-                    m_prompt=m_prompt,
-                    sink_weights=sink_weights,
-                    is_content_word_cell=is_cw_cell,
-                    spec_diag_weight=float(getattr(args, "spec_diag_weight", 0.05)),
-                    orth_offdiag_weight=float(getattr(args, "orth_offdiag_weight", 0.05)),
-                    anchor_weight=float(getattr(args, "anchor_weight", 0.15 if raw_model.arch_version == "v2" else 0.0)),
-                    axis_shift_delta=axis_shift_delta,
-                    basis_high_t_mode=str(getattr(args, "basis_high_t_mode", "sign_only" if raw_model.arch_version == "v2" else "none")),
-                    static_xla_bary=True,
-                    world_size=world_size,
-                )
-
-                # Сквозной токенный CE через замороженный Декодер (если включен)
-                w_ce = float(args.ce_weight) * min(
-                    1.0, float(max(1, step)) / float(max(1, args.ce_warmup_steps))
-                )
-                allow_ce_step = (not use_rollout) or bool(getattr(args, "ce_on_rollout", False))
-                if decoder is not None and float(args.ce_weight) > 0.0 and allow_ce_step:
-                    if fast_vocab is not None:
-                        l_ce, ce_tok_acc = fast_vocab.compute_decoder_ce_loss(
-                            decoder=decoder,
-                            V_0_hat=V_0_hat,
-                            t_mat=t_mat,
-                            ans_targets=ans_targets,
-                            ce_max_tokens=args.ce_max_tokens,
-                            ce_t_max=args.ce_t_max,
-                            stopword_mask=sw_dev,
-                            ce_stopword_weight=args.ce_stopword_weight,
-                            use_amp=env.use_amp,
-                            amp_dtype=env.amp_dtype,
-                            ce_batch_fraction=args.ce_batch_fraction,
-                        )
+                    # Сквозной токенный CE через замороженный Декодер (если включен)
+                    w_ce = float(args.ce_weight) * min(
+                        1.0, float(max(1, step)) / float(max(1, args.ce_warmup_steps))
+                    )
+                    allow_ce_step = (not use_rollout) or bool(getattr(args, "ce_on_rollout", False))
+                    if decoder is not None and float(args.ce_weight) > 0.0 and allow_ce_step:
+                        if fast_vocab is not None:
+                            l_ce, ce_tok_acc = fast_vocab.compute_decoder_ce_loss(
+                                decoder=decoder,
+                                V_0_hat=V_0_hat,
+                                t_mat=t_mat,
+                                ans_targets=ans_targets,
+                                ce_max_tokens=args.ce_max_tokens,
+                                ce_t_max=args.ce_t_max,
+                                stopword_mask=sw_dev,
+                                ce_stopword_weight=args.ce_stopword_weight,
+                                use_amp=env.use_amp,
+                                amp_dtype=env.amp_dtype,
+                                ce_batch_fraction=args.ce_batch_fraction,
+                                ce_t_power=ce_t_power,
+                                ce_t_norm_mode=ce_t_norm_mode,
+                            )
+                        else:
+                            l_ce, ce_tok_acc = compute_decoder_ce_loss(
+                                decoder=decoder,
+                                V_0_hat=V_0_hat,
+                                t_mat=t_mat,
+                                ans_targets=ans_targets,
+                                ce_max_tokens=args.ce_max_tokens,
+                                ce_t_max=args.ce_t_max,
+                                stopword_mask=sw_dev,
+                                ce_stopword_weight=args.ce_stopword_weight,
+                                use_amp=env.use_amp,
+                                amp_dtype=env.amp_dtype,
+                                ce_t_power=ce_t_power,
+                                ce_t_norm_mode=ce_t_norm_mode,
+                            )
+                        loss = loss + w_ce * l_ce
+                        m_dict["loss/ce"] = float(l_ce.item())
+                        m_dict["loss/w_ce"] = float(w_ce)
+                        m_dict["train/ce_tok_acc"] = float(ce_tok_acc)
+                        m_dict["loss/total"] = float(loss.item())
                     else:
-                        l_ce, ce_tok_acc = compute_decoder_ce_loss(
-                            decoder=decoder,
-                            V_0_hat=V_0_hat,
-                            t_mat=t_mat,
-                            ans_targets=ans_targets,
-                            ce_max_tokens=args.ce_max_tokens,
-                            ce_t_max=args.ce_t_max,
-                            stopword_mask=sw_dev,
-                            ce_stopword_weight=args.ce_stopword_weight,
-                            use_amp=env.use_amp,
-                            amp_dtype=env.amp_dtype,
+                        m_dict["loss/ce"] = 0.0
+                        m_dict["loss/w_ce"] = 0.0
+                        m_dict["train/ce_tok_acc"] = 0.0
+
+                    scaled_loss = loss / step_weight_denom
+                    if scaler is not None:
+                        scaler.scale(scaled_loss).backward()
+                    else:
+                        scaled_loss.backward()
+                finally:
+                    if no_sync_ctx is not None:
+                        no_sync_ctx.__exit__(None, None, None)
+
+                for k, v in m_dict.items():
+                    accum_metrics[k] = accum_metrics.get(k, 0.0) + v / step_weight_denom
+
+                if is_multistep and (r_idx + 1 < n_roll_train) and (t_next > 1e-6):
+                    with torch.no_grad():
+                        v0_det = V_0_hat.detach().float()
+                        tc_ax = compute_axis_t(torch.tensor(t_cur, device=env.device), delta=axis_shift_delta).view(1, 1, 8, 1).clamp(min=1e-4)
+                        tn_ax = compute_axis_t(torch.tensor(t_next, device=env.device), delta=axis_shift_delta).view(1, 1, 8, 1)
+                        ratio_ax = tn_ax / tc_ax
+                        V_t = torch.cat(
+                            [sep_exp[:, :1].float(), v0_det[:, 1:] + ratio_ax * (V_t[:, 1:] - v0_det[:, 1:])],
+                            dim=1,
                         )
-                    loss = loss + w_ce * l_ce
-                    m_dict["loss/ce"] = float(l_ce.item())
-                    m_dict["loss/w_ce"] = float(w_ce)
-                    m_dict["train/ce_tok_acc"] = float(ce_tok_acc)
-                    m_dict["loss/total"] = float(loss.item())
-                else:
-                    m_dict["loss/ce"] = 0.0
-                    m_dict["loss/w_ce"] = 0.0
-                    m_dict["train/ce_tok_acc"] = 0.0
-
-                scaled_loss = loss / float(args.grad_accum_steps)
-                if scaler is not None:
-                    scaler.scale(scaled_loss).backward()
-                else:
-                    scaled_loss.backward()
-            finally:
-                if no_sync_ctx is not None:
-                    no_sync_ctx.__exit__(None, None, None)
-
-            for k, v in m_dict.items():
-                accum_metrics[k] = accum_metrics.get(k, 0.0) + v / float(args.grad_accum_steps)
 
         # Шаг оптимизаторов с раздельным grad_clip (AdamW=1.0, Sphere=10.0, §5.1)
         if scaler is not None:
@@ -3222,6 +3406,196 @@ def run_alt_training_loop(
 
 
 # %% 8. CLI и точка входа
+@torch.no_grad()
+def evaluate_rollout_t90_probe(
+    model: nn.Module,
+    encoder: nn.Module,
+    decoder: nn.Module,
+    val_dataloader: DataLoader,
+    stopword_mask: torch.Tensor,
+    sep_concept: torch.Tensor,
+    void_concept: torch.Tensor,
+    device: torch.device,
+    use_amp: bool,
+    amp_dtype: torch.dtype,
+    num_steps: int = 12,
+    seed: int = 2026,
+) -> Dict[str, float]:
+    """
+    Быстрый диагностический зонд (1 батч валидации, ~1.5s на L4):
+    1. Partial ODE_euler rollout t=0.65 -> 0 (12 шагов): val/rollout_t65_sim_gr, tok_acc, rad.
+    2. Single-step на t=0.90 (зона нового CE): val/sim_gr_t90, tok_acc_t90, ce_t90.
+    3. Полный ODE_euler t=1.0 -> 0 (12 шагов, 2 примера): val/gen_ent, val/gen_rad.
+    """
+    raw_model = getattr(model, "module", model)
+    was_training = raw_model.training
+    raw_model.eval()
+
+    try:
+        batch = next(iter(val_dataloader))
+    except StopIteration:
+        if was_training:
+            raw_model.train()
+        return {}
+
+    sw_dev = stopword_mask.to(device)
+    sep_c, _ = canonicalize_cell_basis(sep_concept.float())
+    void_dev = void_concept.to(device=device, dtype=torch.float32)
+    delta = float(getattr(raw_model, "axis_shift_delta", 0.0))
+    in_dtype = amp_dtype if use_amp else torch.float32
+    dec_dtype = next(decoder.parameters()).dtype
+
+    prompt_ids = batch["prompt_ids"].to(device)
+    ans_ids = batch["ans_ids"].to(device)
+    n_real_prompt = batch["n_real_prompt"].to(device)
+    n_real_ans = batch["n_real_ans"].to(device)
+    B = int(prompt_ids.shape[0])
+
+    w_p = batch["prompt_weights"].to(device) if "prompt_weights" in batch else make_pooling_weights(prompt_ids, sw_dev)
+    w_a = batch["ans_weights"].to(device) if "ans_weights" in batch else make_pooling_weights(ans_ids, sw_dev)
+    with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
+        V_prompt_raw = encoder(prompt_ids, w_p).float()
+        V_ans_raw = encoder(ans_ids, w_a).float()
+    V_prompt, _ = canonicalize_cell_basis(V_prompt_raw)
+    V_ans_0, _ = canonicalize_cell_basis(V_ans_raw)
+
+    sep_exp = sep_c.to(device=device, dtype=torch.float32).view(1, 1, 8, 128).expand(B, 1, 8, 128)
+    V_0 = torch.cat([sep_exp, V_ans_0], dim=1)
+    N = V_0.shape[1]
+    p_valid = torch.arange(V_prompt.shape[1], device=device).unsqueeze(0) < n_real_prompt.unsqueeze(1)
+    ans_content = torch.arange(N - 1, device=device).unsqueeze(0) < n_real_ans.unsqueeze(1)
+    ans_tok_4 = ans_ids.view(B, N - 1, 4).long()
+    m_full = torch.ones(B, device=device, dtype=torch.float32)
+
+    gen = torch.Generator(device="cpu").manual_seed(seed)
+    eps = torch.randn(V_0.shape, generator=gen, dtype=torch.float32).to(device)
+
+    def _dec_metrics(V_ans_pred: torch.Tensor) -> Tuple[float, float]:
+        tot_corr, tot_cnt, tot_ce = 0.0, 0.0, 0.0
+        for b in range(B):
+            n_k = int(n_real_ans[b].item())
+            if n_k <= 0:
+                continue
+            with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
+                logits_b = decoder(V_ans_pred[b : b + 1, :n_k].to(dec_dtype))[0].float().view(n_k, 4, -1)
+            tgt_b = ans_tok_4[b, :n_k]
+            valid_b = tgt_b != PAD_TOKEN_ID
+            if not valid_b.any():
+                continue
+            l_v = logits_b[valid_b]
+            t_v = tgt_b[valid_b]
+            tot_corr += float((l_v.argmax(dim=-1) == t_v).float().sum().item())
+            tot_ce += float(F.cross_entropy(l_v, t_v, reduction="sum").item())
+            tot_cnt += float(t_v.numel())
+        if tot_cnt <= 0:
+            return 0.0, 0.0
+        return tot_corr / tot_cnt, tot_ce / tot_cnt
+
+    # 1. Single-step на t = 0.90
+    t90_mat = torch.full((B, N), 0.90, device=device, dtype=torch.float32)
+    t90_mat[:, 0] = 0.0
+    V_t90 = add_axis_shifted_noise(V_0, t90_mat, eps, delta=delta, sigma_noise=SIGMA_NOISE)
+    V_t90[:, 0] = sep_exp[:, 0]
+    rad90 = compute_radar_sigma(decoder, V_t90, use_amp=use_amp, amp_dtype=amp_dtype)
+    with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
+        v0_90, _, _ = raw_model(
+            V_t=V_t90.to(in_dtype), t_mat=t90_mat, V_prompt=V_prompt.to(in_dtype),
+            prompt_valid_mask=p_valid, prompt_attn_mask=p_valid, m_prompt=m_full,
+            radar_sigma=rad90, return_sink_weights=False,
+        )
+    v0_90_ans = v0_90.float()[:, 1:]
+    sim_t90 = float(sim_gr(v0_90_ans[ans_content], V_ans_0[ans_content]).mean().item()) if ans_content.any() else 0.0
+    acc_t90, ce_t90 = _dec_metrics(v0_90_ans)
+
+    # 2. Partial ODE_euler rollout t = 0.65 -> 0
+    t_grid_65 = build_t_grid(num_steps, device=device, mode="sd3", shift=0.55) * 0.65
+    t65_0 = torch.full((B, N), float(t_grid_65[0].item()), device=device, dtype=torch.float32)
+    t65_0[:, 0] = 0.0
+    V_r = add_axis_shifted_noise(V_0, t65_0, eps, delta=delta, sigma_noise=SIGMA_NOISE)
+    V_r[:, 0] = sep_exp[:, 0]
+    for k in range(num_steps):
+        tc = float(t_grid_65[k].item())
+        tn = float(t_grid_65[k + 1].item())
+        tm = torch.full((B, N), tc, device=device, dtype=torch.float32)
+        tm[:, 0] = 0.0
+        rk = compute_radar_sigma(decoder, V_r, use_amp=use_amp, amp_dtype=amp_dtype)
+        with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
+            v0_k, _, _ = raw_model(
+                V_t=V_r.to(in_dtype), t_mat=tm, V_prompt=V_prompt.to(in_dtype),
+                prompt_valid_mask=p_valid, prompt_attn_mask=p_valid, m_prompt=m_full,
+                radar_sigma=rk, return_sink_weights=False,
+            )
+        v0_kf = v0_k.float()
+        if tn <= 1e-6:
+            V_r = torch.cat([sep_exp, v0_kf[:, 1:]], dim=1)
+            break
+        tc_ax = compute_axis_t(torch.tensor(tc, device=device), delta=delta).view(1, 1, 8, 1).clamp(min=1e-4)
+        tn_ax = compute_axis_t(torch.tensor(tn, device=device), delta=delta).view(1, 1, 8, 1)
+        V_r = torch.cat([sep_exp, v0_kf[:, 1:] + (tn_ax / tc_ax) * (V_r[:, 1:] - v0_kf[:, 1:])], dim=1)
+    V_r_ans = V_r[:, 1:]
+    sim_r65 = float(sim_gr(V_r_ans[ans_content], V_ans_0[ans_content]).mean().item()) if ans_content.any() else 0.0
+    acc_r65, _ = _dec_metrics(V_r_ans)
+    rad_r65_all = compute_radar_sigma(decoder, V_r, use_amp=use_amp, amp_dtype=amp_dtype)
+    rad_r65 = float(rad_r65_all[:, 1:][ans_content].mean().item()) if (rad_r65_all is not None and ans_content.any()) else 0.0
+
+    # 3. Полный ODE_euler t = 1.0 -> 0 на 2 примерах: gen_ent и gen_rad
+    Bg = min(2, B)
+    t_grid_1 = build_t_grid(num_steps, device=device, mode="sd3", shift=0.55)
+    V_g = torch.cat([sep_exp[:Bg], eps[:Bg, 1:] * SIGMA_NOISE], dim=1)
+    Vp_g = V_prompt[:Bg].to(in_dtype)
+    pv_g = p_valid[:Bg]
+    mf_g = m_full[:Bg]
+    for k in range(num_steps):
+        tc = float(t_grid_1[k].item())
+        tn = float(t_grid_1[k + 1].item())
+        tm = torch.full((Bg, N), tc, device=device, dtype=torch.float32)
+        tm[:, 0] = 0.0
+        rk = compute_radar_sigma(decoder, V_g, use_amp=use_amp, amp_dtype=amp_dtype)
+        with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
+            v0_k, _, _ = raw_model(
+                V_t=V_g.to(in_dtype), t_mat=tm, V_prompt=Vp_g,
+                prompt_valid_mask=pv_g, prompt_attn_mask=pv_g, m_prompt=mf_g,
+                radar_sigma=rk, return_sink_weights=False,
+            )
+        v0_kf = v0_k.float()
+        if tn <= 1e-6:
+            V_g = torch.cat([sep_exp[:Bg], v0_kf[:, 1:]], dim=1)
+            break
+        tc_ax = compute_axis_t(torch.tensor(tc, device=device), delta=delta).view(1, 1, 8, 1).clamp(min=1e-4)
+        tn_ax = compute_axis_t(torch.tensor(tn, device=device), delta=delta).view(1, 1, 8, 1)
+        V_g = torch.cat([sep_exp[:Bg], v0_kf[:, 1:] + (tn_ax / tc_ax) * (V_g[:, 1:] - v0_kf[:, 1:])], dim=1)
+
+    V_g_ans = V_g[:, 1:]
+    is_v = detect_void_mask(V_g_ans, void_dev)
+    rad_g_all = compute_radar_sigma(decoder, V_g, use_amp=use_amp, amp_dtype=amp_dtype)
+    gen_rad = float(rad_g_all[:, 1:][~is_v].mean().item()) if (rad_g_all is not None and (~is_v).any()) else 0.0
+    ent_vals: List[float] = []
+    for b in range(Bg):
+        v_idx = torch.where(is_v[b])[0]
+        n_k = int(v_idx[0].item()) if v_idx.numel() > 0 else (N - 1)
+        if n_k <= 0:
+            continue
+        with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
+            lb = decoder(V_g_ans[b : b + 1, :n_k].to(dec_dtype))[0].float()
+        pb = F.softmax(lb, dim=-1)
+        lpb = F.log_softmax(lb, dim=-1)
+        ent_vals.append(float((-(pb * lpb).sum(dim=-1)).mean().item()))
+    gen_ent = float(sum(ent_vals) / len(ent_vals)) if ent_vals else 0.0
+
+    if was_training:
+        raw_model.train()
+    return {
+        "val/rollout_t65_sim_gr": sim_r65,
+        "val/rollout_t65_tok_acc": acc_r65,
+        "val/rollout_t65_rad": rad_r65,
+        "val/sim_gr_t90": sim_t90,
+        "val/tok_acc_t90": acc_t90,
+        "val/ce_t90": ce_t90,
+        "val/gen_ent": gen_ent,
+        "val/gen_rad": gen_rad,
+    }
+
+
 @torch.no_grad()
 def evaluate_cfg_dsim(
     model: nn.Module,
@@ -3399,11 +3773,27 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--elastic-drop-prob", "--elastic_drop_prob", dest="elastic_drop_prob", type=float, default=0.0)
     parser.add_argument("--rollout-prob", "--rollout_prob", dest="rollout_prob", type=float, default=0.35)
     parser.add_argument("--rollout-start-step", "--rollout_start_step", dest="rollout_start_step", type=int, default=1000)
+    parser.add_argument(
+        "--rollout-mode", "--rollout_mode", dest="rollout_mode", type=str, default="multistep_ode",
+        choices=["twostep_radar", "multistep_ode"],
+        help="Режим rollout-обучения: multistep_ode (прогрев 1..K без градиента + 1..M шагов с градиентом) или twostep_radar (legacy).",
+    )
+    parser.add_argument("--rollout-warmup-max", "--rollout_warmup_max", dest="rollout_warmup_max", type=int, default=5)
+    parser.add_argument("--rollout-train-steps-max", "--rollout_train_steps_max", dest="rollout_train_steps_max", type=int, default=4)
+    parser.add_argument("--rollout-t-start-min", "--rollout_t_start_min", dest="rollout_t_start_min", type=float, default=0.60)
+    parser.add_argument("--rollout-t-start-max", "--rollout_t_start_max", dest="rollout_t_start_max", type=float, default=0.95)
+    parser.add_argument("--rollout-pure-noise-prob", "--rollout_pure_noise_prob", dest="rollout_pure_noise_prob", type=float, default=0.25)
     parser.add_argument("--ce-weight", "--ce_weight", dest="ce_weight", type=float, default=0.05)
     parser.add_argument("--ce-warmup-steps", "--ce_warmup_steps", dest="ce_warmup_steps", type=int, default=300)
     parser.add_argument("--ce-max-tokens", "--ce_max_tokens", dest="ce_max_tokens", type=int, default=512)
     parser.add_argument("--ce-t-max", "--ce_t_max", dest="ce_t_max", type=float, default=0.70)
-    parser.add_argument("--ce-on-rollout", "--ce_on_rollout", dest="ce_on_rollout", action="store_true", help="Включать токенный CE-лосс также на шагах Two-Step Rollout")
+    parser.add_argument("--ce-t-power", "--ce_t_power", dest="ce_t_power", type=float, default=1.5)
+    parser.add_argument(
+        "--ce-t-norm-mode", "--ce_t_norm_mode", dest="ce_t_norm_mode", type=str, default="w_sw",
+        choices=["w_sw", "w_tok"],
+        help="Знаменатель CE-лосса: w_sw (честное затухание w_t->0 при t->ce_t_max) или w_tok (legacy).",
+    )
+    parser.add_argument("--ce-on-rollout", "--ce_on_rollout", dest="ce_on_rollout", action="store_true", help="Включать токенный CE-лосс также на шагах Rollout")
     parser.add_argument("--ce-stopword-weight", "--ce_stopword_weight", dest="ce_stopword_weight", type=float, default=0.25)
     parser.add_argument(
         "--no-fast-vocab", "--no_fast_vocab", dest="no_fast_vocab", action="store_true",
@@ -3812,7 +4202,7 @@ def main(args: Optional[argparse.Namespace] = None) -> None:
             parquet_path=val_path,
             tokenizer=tokenizer,
             stopword_mask=stopword_mask,
-            max_rows=16 if args.smoke_test else 256,
+            max_rows=16 if args.smoke_test else max(256, int(args.eval_batches) * min(args.batch_size, 8)),
             is_validation=True,
         )
         val_loader = DataLoader(
@@ -3929,10 +4319,18 @@ TRAINING_CONFIG: Dict[str, Any] = {
     "elastic_drop_prob": 0.0,
     "rollout_prob": 0.35,
     "rollout_start_step": 1000,
+    "rollout_mode": "multistep_ode",
+    "rollout_warmup_max": 5,
+    "rollout_train_steps_max": 4,
+    "rollout_t_start_min": 0.60,
+    "rollout_t_start_max": 0.95,
+    "rollout_pure_noise_prob": 0.25,
     "ce_weight": 0.05,
     "ce_warmup_steps": 300,
     "ce_max_tokens": 512,
     "ce_t_max": 0.70,
+    "ce_t_power": 1.5,
+    "ce_t_norm_mode": "w_sw",
     "ce_stopword_weight": 0.25,
     "ce_mode": "exact_chunked",
     "ce_vocab_chunk_size": 16384,

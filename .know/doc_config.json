@@ -1631,6 +1631,21 @@
       "depends_on": [],
       "summary": "ADR 148: Phase 3 Alt v2: ускоренный LR для DCA (1.5e-3, миграция AdamW 3->4 групп) и High-Noise Curriculum",
       "status": "accepted"
+    },
+    "decisions/149_phase3_alt_v2_multistep_ode_rollout_ce_wsw_and_phase3_data.md": {
+      "description": "ADR 149: Phase 3 Alt v2: Многошаговое ODE-Rollout обучение против Exposure Bias, нормировка CE (w_sw, ce_t_max=1.0), датасет Phase 3 и зонд Rollout/t90 (accepted)",
+      "covers": [
+        "Architecture Decisions"
+      ],
+      "depends_on": [
+        "KI_experiments.md",
+        "decisions/034_angular_loss_for_output_projector.md",
+        "decisions/035_centered_cosine_and_contrastive_neighbor_loss.md",
+        "decisions/036_replacing_infonce_with_rkd.md",
+        "decisions/037_phase3_failure_and_plan_b_skip_connections.md"
+      ],
+      "summary": "ADR 149: Phase 3 Alt v2: Многошаговое ODE-Rollout обучение против Exposure Bias, нормировка CE (w_sw, ce_t_max=1.0), датасет Phase 3 и зонд Rollout/t90",
+      "status": "accepted"
     }
   },
   "knowledge_system": {

@@ -33,6 +33,8 @@ PROJECT_ROOT = ALT_DIR.parents[1]
 COLAB_EXE = PROJECT_ROOT / ".venv" / "Scripts" / "colab.exe"
 REMOTE_RUNNER = COLAB_DIR / "colab_remote_train.py"
 LOCAL_TRAIN_SCRIPT = ALT_DIR / "train_phase3_alt.py"
+LOCAL_VOCAB_SCRIPT = ALT_DIR / "vocab_optim.py"
+LOCAL_PHASE3_SCRIPT = PROJECT_ROOT / "experiments" / "phase 3" / "train_phase3.py"
 GCP_SA_LOCAL = PROJECT_ROOT / ".keys" / "gcp_sa.json"
 WANDB_KEY_CANDIDATES = [
     PROJECT_ROOT / ".keys" / "wandb_key.txt",
@@ -67,6 +69,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--max-session-minutes", type=float, default=95.0)
     p.add_argument("--save-every", type=int, default=250)
     p.add_argument("--eval-every", type=int, default=200)
+    p.add_argument("--eval-batches", type=int, default=16)
+    p.add_argument("--dataset-phase", type=str, default="phase2", choices=["phase2", "phase3"])
     p.add_argument("--batch-size", type=int, default=16)
     p.add_argument("--grad-accum-steps", type=int, default=4)
     p.add_argument("--muon-lr", type=float, default=1e-3)
@@ -75,8 +79,17 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--lr-schedule", type=str, default="cosine", choices=["cosine", "constant"])
     p.add_argument("--ce-weight", type=float, default=0.05)
     p.add_argument("--ce-t-max", type=float, default=0.70)
+    p.add_argument("--ce-t-power", type=float, default=1.5)
+    p.add_argument("--ce-t-norm-mode", type=str, default="w_sw", choices=["w_sw", "w_tok"])
     p.add_argument("--ce-batch-fraction", type=float, default=0.5)
     p.add_argument("--ce-on-rollout", action="store_true")
+    p.add_argument("--rollout-prob", type=float, default=0.35)
+    p.add_argument("--rollout-mode", type=str, default="multistep_ode", choices=["twostep_radar", "multistep_ode"])
+    p.add_argument("--rollout-warmup-max", type=int, default=5)
+    p.add_argument("--rollout-train-steps-max", type=int, default=4)
+    p.add_argument("--rollout-t-start-min", type=float, default=0.60)
+    p.add_argument("--rollout-t-start-max", type=float, default=0.95)
+    p.add_argument("--rollout-pure-noise-prob", type=float, default=0.25)
     p.add_argument("--noise-schedule", type=str, default="high_noise", choices=["high_noise", "balanced"])
     p.add_argument("--resume-ckpt", type=str, default="auto")
     p.add_argument("--gcs-dir", type=str, default="")
@@ -137,17 +150,14 @@ def main() -> None:
             if wandb_file is not None:
                 _run(_colab_cmd(args.auth, "upload", "-s", session_name, str(wandb_file), "/tmp/wandb_key.txt"))
         _run(_colab_cmd(args.auth, "upload", "-s", session_name, str(REMOTE_RUNNER), "/content/colab_remote_train.py"))
-        if (not args.no_sync_local_script) and LOCAL_TRAIN_SCRIPT.exists():
-            _run(
-                _colab_cmd(
-                    args.auth,
-                    "upload",
-                    "-s",
-                    session_name,
-                    str(LOCAL_TRAIN_SCRIPT),
-                    "/tmp/train_phase3_alt_override.py",
-                )
-            )
+        if not args.no_sync_local_script:
+            for local_py, remote_tmp in (
+                (LOCAL_TRAIN_SCRIPT, "/tmp/train_phase3_alt_override.py"),
+                (LOCAL_VOCAB_SCRIPT, "/tmp/vocab_optim_override.py"),
+                (LOCAL_PHASE3_SCRIPT, "/tmp/train_phase3_override.py"),
+            ):
+                if local_py.exists():
+                    _run(_colab_cmd(args.auth, "upload", "-s", session_name, str(local_py), remote_tmp))
 
         # 3. Формируем аргументы удалённого запуска
         remote_argv: List[str] = [
@@ -179,10 +189,32 @@ def main() -> None:
             str(args.ce_weight),
             "--ce-t-max",
             str(args.ce_t_max),
+            "--ce-t-power",
+            str(args.ce_t_power),
+            "--ce-t-norm-mode",
+            args.ce_t_norm_mode,
             "--ce-batch-fraction",
             str(args.ce_batch_fraction),
+            "--rollout-prob",
+            str(args.rollout_prob),
+            "--rollout-mode",
+            args.rollout_mode,
+            "--rollout-warmup-max",
+            str(args.rollout_warmup_max),
+            "--rollout-train-steps-max",
+            str(args.rollout_train_steps_max),
+            "--rollout-t-start-min",
+            str(args.rollout_t_start_min),
+            "--rollout-t-start-max",
+            str(args.rollout_t_start_max),
+            "--rollout-pure-noise-prob",
+            str(args.rollout_pure_noise_prob),
             "--noise-schedule",
             args.noise_schedule,
+            "--eval-batches",
+            str(args.eval_batches),
+            "--dataset-phase",
+            args.dataset_phase,
             "--resume-ckpt",
             args.resume_ckpt,
             "--wandb",

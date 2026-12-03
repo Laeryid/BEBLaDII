@@ -2047,6 +2047,8 @@ def compute_decoder_ce_loss(
     ce_stopword_weight: float = 0.25,
     use_amp: bool = False,
     amp_dtype: torch.dtype = torch.float16,
+    ce_t_power: float = 2.0,
+    ce_t_norm_mode: str = "w_tok",
 ) -> Tuple[torch.Tensor, float]:
     """
     Сквозной токенный Cross-Entropy лосс через замороженный GrassmannianDecoder (eval, requires_grad=False):
@@ -2088,7 +2090,7 @@ def compute_decoder_ce_loss(
     logits_sub = decoder.get_tied_head_logits(h_sub)  # float32 (M, vocab_size)
     with torch.autocast(device_type=device.type, enabled=False):
         per_tok_ce = F.cross_entropy(logits_sub.float(), tgt_sub, reduction="none")
-        w_t = torch.clamp((ce_t_max - t_sub) / max(ce_t_max, 1e-6), min=0.0, max=1.0) ** 2
+        w_t = torch.clamp((ce_t_max - t_sub) / max(ce_t_max, 1e-6), min=0.0, max=1.0) ** float(ce_t_power)
         if stopword_mask is not None:
             sw_idx = tgt_sub.clamp(0, stopword_mask.numel() - 1)
             w_sw = torch.where(
@@ -2097,9 +2099,11 @@ def compute_decoder_ce_loss(
                 torch.ones_like(w_t),
             )
             w_tok = w_t * w_sw
+            w_denom = w_sw.sum() if ce_t_norm_mode == "w_sw" else w_tok.sum()
         else:
             w_tok = w_t
-        l_ce = (per_tok_ce * w_tok).sum() / w_tok.sum().clamp(min=1e-6)
+            w_denom = torch.tensor(float(w_t.numel()), device=device, dtype=torch.float32) if ce_t_norm_mode == "w_sw" else w_tok.sum()
+        l_ce = (per_tok_ce * w_tok).sum() / w_denom.clamp(min=1e-6)
         with torch.no_grad():
             tok_acc = float((logits_sub.argmax(dim=-1) == tgt_sub).float().mean().item())
     return l_ce, tok_acc
