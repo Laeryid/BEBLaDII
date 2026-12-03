@@ -3462,8 +3462,8 @@ def evaluate_rollout_t90_probe(
     sep_exp = sep_c.to(device=device, dtype=torch.float32).view(1, 1, 8, 128).expand(B, 1, 8, 128)
     V_0 = torch.cat([sep_exp, V_ans_0], dim=1)
     N = V_0.shape[1]
-    p_valid = torch.arange(V_prompt.shape[1], device=device).unsqueeze(0) < n_real_prompt.unsqueeze(1)
-    ans_content = torch.arange(N - 1, device=device).unsqueeze(0) < n_real_ans.unsqueeze(1)
+    p_valid = n_real_prompt > 0
+    ans_content = n_real_ans > 0
     ans_tok_4 = ans_ids.view(B, N - 1, 4).long()
     m_full = torch.ones(B, device=device, dtype=torch.float32)
 
@@ -3473,9 +3473,10 @@ def evaluate_rollout_t90_probe(
     def _dec_metrics(V_ans_pred: torch.Tensor) -> Tuple[float, float]:
         tot_corr, tot_cnt, tot_ce = 0.0, 0.0, 0.0
         for b in range(B):
-            n_k = int(n_real_ans[b].item())
-            if n_k <= 0:
+            idx_c = torch.where(ans_content[b])[0]
+            if idx_c.numel() == 0:
                 continue
+            n_k = int(idx_c.max().item()) + 1
             with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
                 logits_b = decoder(V_ans_pred[b : b + 1, :n_k].to(dec_dtype))[0].float().view(n_k, 4, -1)
             tgt_b = ans_tok_4[b, :n_k]
