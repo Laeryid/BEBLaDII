@@ -56,6 +56,61 @@ def _run(cmd: List[str], check: bool = True) -> int:
     return res.returncode
 
 
+def _attach_existing_session(session_name: str, target_gpu: str, auth: str) -> str:
+    """Привязывает уже открытую в браузере активную Colab-сессию нужного GPU к colab-cli store."""
+    from colab_cli.auth import AuthProvider
+    from colab_cli.client import Shape
+    from colab_cli.common import state
+    from colab_cli.state import SessionState
+
+    state.auth_provider = AuthProvider.OAUTH2 if auth == "oauth2" else AuthProvider.ADC
+    sessions, assignments = state.sync_sessions()
+    if not assignments:
+        raise RuntimeError("На сервере Colab не найдено ни одной активной сессии для --attach-existing.")
+
+    want = target_gpu.strip().upper()
+    matches = [a for a in assignments if str(getattr(a.accelerator, "value", a.accelerator)).upper() == want]
+    if not matches:
+        avail = [
+            f"{a.endpoint}({getattr(a.accelerator, 'value', a.accelerator)})"
+            for a in assignments
+        ]
+        raise RuntimeError(
+            f"На сервере Colab нет активной сессии с GPU={want}. Найдены: {avail}"
+        )
+
+    target = matches[0]
+    for existing_name, s in sessions.items():
+        if s.endpoint == target.endpoint:
+            print(
+                f"[Launcher] Найдена уже привязанная сессия '{existing_name}' "
+                f"({target.endpoint}, GPU={want}).",
+                flush=True,
+            )
+            return existing_name
+
+    machine_shape = (
+        Shape.HIGH_RAM.name if target.machine_shape == Shape.HIGH_RAM else Shape.STANDARD.name
+    )
+    new_state = SessionState(
+        name=session_name,
+        token=target.runtime_proxy_info.token,
+        url=target.runtime_proxy_info.url,
+        endpoint=target.endpoint,
+        token_expires_at=target.runtime_proxy_info.expires_at(),
+        variant=target.variant.name,
+        accelerator=str(getattr(target.accelerator, "value", target.accelerator)),
+        machine_shape=machine_shape,
+    )
+    state.store.add(new_state)
+    print(
+        f"[Launcher] Привязана активная браузерная сессия Colab '{session_name}' -> "
+        f"endpoint={target.endpoint} (GPU={want}, shape={machine_shape}).",
+        flush=True,
+    )
+    return session_name
+
+
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Zero-UI Colab CLI launcher for BEBLaDII Phase 3 Alt v2")
     p.add_argument("--gpu", type=str, default="L4", choices=["T4", "L4", "A100", "H100", "G4"])
@@ -114,6 +169,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--check-only", action="store_true")
     p.add_argument("--no-sync-local-script", action="store_true", help="Не заливать локальный train_phase3_alt.py поверх git")
     p.add_argument("--reuse", action="store_true", help="Подключиться к уже существующей сессии --session без colab new")
+    p.add_argument("--attach-existing", action="store_true", help="Прицепиться к уже открытой в браузере Colab-сессии с нужным --gpu")
     p.add_argument("--keep", action="store_true", help="НЕ останавливать Colab VM после завершения (осторожно: жжёт CU!)")
     return p.parse_args()
 
@@ -130,8 +186,11 @@ def main() -> None:
     print(f"=== Старт Colab-сессии '{session_name}' (GPU={args.gpu}, profile={args.profile}) ===", flush=True)
     created = bool(args.reuse)
     try:
-        # 1. Выделяем GPU VM (или переиспользуем существующую при --reuse)
-        if not args.reuse:
+        # 1. Выделяем GPU VM (или привязываем активную / переиспользуем при --attach-existing / --reuse)
+        if args.attach_existing:
+            session_name = _attach_existing_session(session_name, args.gpu, args.auth)
+            created = True
+        elif not args.reuse:
             retries = max(1, int(args.assign_retries))
             gpu_plan = [args.gpu] * retries
             if args.fallback_gpu and args.fallback_gpu != args.gpu:
