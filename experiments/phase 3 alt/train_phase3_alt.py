@@ -137,8 +137,14 @@ from train_phase3 import (
 )
 from latent_discriminator import (
     LatentPatchDiscriminator,
+    ProjectedTokenDiscriminator,
+    build_token_mix_negative,
+    build_token_shuffle_negative,
     compute_gen_geo_reg,
+    compute_projected_r1_r2_penalty,
     compute_r1_r2_penalty,
+    extract_decoder_token_features,
+    extract_prompt_token_features,
     r3gan_disc_loss,
     r3gan_gen_loss,
     rollout_pure_noise_ode_diff,
@@ -2311,6 +2317,7 @@ def build_or_load_latent_cache(
             item_dict: Dict[str, torch.Tensor] = {
                 "V_prompt": vp_cpu[i],
                 "V_ans": va_cpu[i],
+                "prompt_ids": batch["prompt_ids"][i].cpu(),
                 "ans_targets": batch["ans_targets"][i],
                 "n_real_prompt": batch["n_real_prompt"][i],
                 "i_last": batch["i_last"][i],
@@ -2493,22 +2500,40 @@ def load_alt_checkpoint(
             print(f"[Resume Warning] GradScaler state не загружен: {e}", flush=True)
     if disc is not None:
         raw_disc = getattr(disc, "module", disc)
+        disc_loaded = False
         if "disc_state_dict" in ckpt and ckpt["disc_state_dict"] is not None:
-            try:
-                raw_disc.load_state_dict(ckpt["disc_state_dict"], strict=True)
+            dsd = ckpt["disc_state_dict"]
+            cur_sd = raw_disc.state_dict()
+            keys_match = set(dsd.keys()) == set(cur_sd.keys())
+            shapes_match = keys_match and all(
+                (not torch.is_tensor(cur_sd[k])) or (torch.is_tensor(dsd[k]) and dsd[k].shape == cur_sd[k].shape)
+                for k in cur_sd
+            )
+            if not shapes_match:
                 print(
-                    f"[Resume] Загружен LatentPatchDiscriminator (steps_trained={int(raw_disc.steps_trained.item())}).",
+                    f"[Resume] Пропуск disc_state_dict: архитектура дискриминатора в чекпоинте не совпадает с "
+                    f"{type(raw_disc).__name__} — старт с нуля (steps_trained={int(raw_disc.steps_trained.item())}).",
                     flush=True,
                 )
-            except Exception as e:
-                print(f"[Resume Warning] disc_state_dict не загружен: {e}", flush=True)
+            else:
+                try:
+                    raw_disc.load_state_dict(dsd, strict=True)
+                    disc_loaded = True
+                    print(
+                        f"[Resume] Загружен {type(raw_disc).__name__} (steps_trained={int(raw_disc.steps_trained.item())}).",
+                        flush=True,
+                    )
+                except Exception as e:
+                    print(f"[Resume Warning] disc_state_dict не загружен: {e}", flush=True)
         else:
-            print("[Resume] Чекпоинт без disc_state_dict — LatentPatchDiscriminator стартует с нуля.", flush=True)
-    if opt_disc is not None and ckpt.get("opt_disc_state_dict") is not None:
-        try:
-            opt_disc.load_state_dict(ckpt["opt_disc_state_dict"])
-        except Exception as e:
-            print(f"[Resume Warning] opt_disc state не загружен: {e}", flush=True)
+            print(f"[Resume] Чекпоинт без disc_state_dict — {type(raw_disc).__name__} стартует с нуля.", flush=True)
+        if opt_disc is not None and disc_loaded and ckpt.get("opt_disc_state_dict") is not None:
+            try:
+                opt_disc.load_state_dict(ckpt["opt_disc_state_dict"])
+            except Exception as e:
+                print(f"[Resume Warning] opt_disc state не загружен: {e}", flush=True)
+        elif opt_disc is not None and not disc_loaded and ckpt.get("opt_disc_state_dict") is not None:
+            print("[Resume] Пропуск opt_disc_state_dict из-за смены архитектуры дискриминатора — opt_disc стартует с нуля.", flush=True)
 
     step = int(ckpt.get("step", 0))
     print(f"[Resume] Восстановлено состояние Phase 3 Alt с шага {step} ({path}).", flush=True)
@@ -3184,8 +3209,9 @@ def run_alt_training_loop(
         muon_p = sum(p.numel() for g in opt_muon.param_groups for p in g["params"]) if opt_muon else 0
         adam_p = sum(p.numel() for g in opt_adamw.param_groups for p in g["params"])
         disc_p = sum(p.numel() for p in raw_disc.parameters()) if raw_disc is not None else 0
+        disc_type_str = getattr(args, "gan_disc_type", "projected_token") if disc is not None else "none"
         gan_info = (
-            f"ON(p={args.gan_prob},start={args.gan_start_step},w={args.gan_disc_warmup},g={args.gan_g_weight},d={disc_p/1e6:.2f}M)"
+            f"ON({disc_type_str},p={args.gan_prob},dp={getattr(args, 'gan_disc_prob', 1.0)},start={args.gan_start_step},w={args.gan_disc_warmup},g={args.gan_g_weight},d={disc_p/1e6:.2f}M)"
             if (disc is not None and float(args.gan_prob) > 0.0)
             else "OFF"
         )
@@ -3259,7 +3285,7 @@ def run_alt_training_loop(
         opt_adamw.zero_grad(set_to_none=True)
 
         accum_metrics: Dict[str, float] = {}
-        last_gan_batch: Optional[Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]] = None
+        last_gan_batch: Optional[Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, Optional[torch.Tensor], torch.Tensor]] = None
         for micro_idx in range(args.grad_accum_steps):
             try:
                 batch = next(data_iter)
@@ -3283,12 +3309,16 @@ def run_alt_training_loop(
             axis_shift_delta = float(getattr(raw_model, "axis_shift_delta", 0.0))
 
             # 1. Получаем канонизированные латенты (из кэша RAM или on-the-fly через Encoder)
+            prompt_ids_cur: Optional[torch.Tensor] = None
             with torch.no_grad():
                 if "V_prompt" in batch and "V_ans" in batch:
                     V_prompt = batch["V_prompt"].to(env.device, dtype=torch.float32, non_blocking=True)
                     V_ans = batch["V_ans"].to(env.device, dtype=torch.float32, non_blocking=True)
+                    if "prompt_ids" in batch:
+                        prompt_ids_cur = batch["prompt_ids"].to(env.device, non_blocking=True)
                 else:
                     prompt_ids = batch["prompt_ids"].to(env.device, non_blocking=True)
+                    prompt_ids_cur = prompt_ids
                     ans_ids = batch["ans_ids"].to(env.device, non_blocking=True)
                     w_p = (
                         batch["prompt_weights"].to(env.device, non_blocking=True)
@@ -3321,8 +3351,10 @@ def run_alt_training_loop(
                         is_cw_cell=is_cw_cell,
                         full_prob=float(getattr(args, "gpu_dynamic_crop_full_prob", 0.25)),
                     )
+                    if prompt_ids_cur is not None:
+                        prompt_ids_cur = prompt_ids_cur[:, : V_prompt.shape[1] * 4]
 
-                last_gan_batch = (V_prompt, V_0, p_valid, sep_exp)
+                last_gan_batch = (V_prompt, V_0, p_valid, sep_exp, prompt_ids_cur, i_last)
                 p_attn_mask, m_prompt = apply_prompt_dropout(p_valid)
 
                 use_rollout = (
@@ -3542,128 +3574,305 @@ def run_alt_training_loop(
             and step >= int(getattr(args, "gan_start_step", 0))
         ):
             assert raw_disc is not None
+            is_projected_disc = isinstance(raw_disc, ProjectedTokenDiscriminator)
             disc_steps = int(raw_disc.steps_trained.item())
             in_disc_warmup = disc_steps < int(getattr(args, "gan_disc_warmup", 200))
+            gan_disc_prob = float(getattr(args, "gan_disc_prob", 1.0))
+
             if is_main_process:
-                do_gan_flag = 1 if (in_disc_warmup or (float(torch.rand(1).item()) < float(args.gan_prob))) else 0
+                do_gen_flag = 1 if (in_disc_warmup or (float(torch.rand(1).item()) < float(args.gan_prob))) else 0
+                if is_projected_disc:
+                    do_disc_flag = 1 if (do_gen_flag == 1 or (float(torch.rand(1).item()) < gan_disc_prob)) else 0
+                else:
+                    do_disc_flag = do_gen_flag
                 k_ode = gan_ode_choices[int(torch.randint(0, len(gan_ode_choices), (1,)).item())]
             else:
-                do_gan_flag = 0
+                do_gen_flag = 0
+                do_disc_flag = 0
                 k_ode = gan_ode_choices[0]
             if world_size > 1 and dist.is_initialized():
-                _gan_sync = torch.tensor([do_gan_flag, k_ode], device=env.device, dtype=torch.int32)
+                _gan_sync = torch.tensor([do_disc_flag, do_gen_flag, k_ode], device=env.device, dtype=torch.int32)
                 dist.broadcast(_gan_sync, src=0)
-                do_gan_flag = int(_gan_sync[0].item())
-                k_ode = int(_gan_sync[1].item())
+                do_disc_flag = int(_gan_sync[0].item())
+                do_gen_flag = int(_gan_sync[1].item())
+                k_ode = int(_gan_sync[2].item())
 
-            if do_gan_flag == 1:
-                Vp_full, V0_full, pv_full, sep_full = last_gan_batch
-                B_g = min(int(V0_full.shape[0]), max(1, int(getattr(args, "gan_batch_size", 4))))
+            if do_disc_flag == 1:
+                Vp_full, V0_full, pv_full, sep_full, p_ids_full, i_last_full = last_gan_batch
+                B_real = int(V0_full.shape[0])
+                B_g = min(B_real, max(1, int(getattr(args, "gan_batch_size", 4))))
                 Vp_g = Vp_full[:B_g]
-                V_real_ans = V0_full[:B_g, 1:]
+                V_real_ans_g = V0_full[:B_g, 1:]
                 pv_g = pv_full[:B_g]
                 sep_g = sep_full[:B_g]
                 n_canvas_g = int(V0_full.shape[1])
-
-                V_gen = rollout_pure_noise_ode_diff(
-                    model=model,
-                    V_prompt=Vp_g,
-                    p_valid=pv_g,
-                    sep_exp=sep_g,
-                    n_canvas=n_canvas_g,
-                    num_steps=k_ode,
-                    axis_shift_delta=axis_shift_delta,
-                    sigma_noise=SIGMA_NOISE,
-                    build_t_grid_fn=build_t_grid,
-                    compute_axis_t_fn=compute_axis_t,
-                    radar_decoder=radar_decoder,
-                    compute_radar_fn=compute_radar_sigma,
-                    use_amp=env.use_amp,
-                    amp_dtype=env.amp_dtype,
-                    with_grad=(not in_disc_warmup),
-                )
-                V_gen_ans = V_gen[:, 1:]
-
-                # 1) Шаг Дискриминатора (R3GAN + wrong-prompt + lazy R1/R2)
-                opt_disc.zero_grad(set_to_none=True)
                 disc_use_amp = env.use_amp and (env.amp_dtype == torch.bfloat16)
-                with torch.autocast(device_type=env.device.type, dtype=torch.bfloat16, enabled=disc_use_amp):
-                    d_in_dtype = torch.bfloat16 if disc_use_amp else torch.float32
-                    d_real_p, d_real_g = disc(V_real_ans.to(d_in_dtype), Vp_g.to(d_in_dtype), pv_g, add_noise=True)
-                    d_fake_p, d_fake_g = disc(V_gen_ans.detach().to(d_in_dtype), Vp_g.to(d_in_dtype), pv_g, add_noise=True)
-                    if B_g >= 2:
-                        Vp_wrong = torch.roll(Vp_g, shifts=1, dims=0)
-                        pv_wrong = torch.roll(pv_g, shifts=1, dims=0)
-                        d_wrong_p, d_wrong_g = disc(
-                            V_real_ans.to(d_in_dtype), Vp_wrong.to(d_in_dtype), pv_wrong, add_noise=True
-                        )
-                    else:
-                        d_wrong_p, d_wrong_g = None, None
+                d_in_dtype = torch.bfloat16 if disc_use_amp else torch.float32
 
-                l_d, d_m = r3gan_disc_loss(d_real_p, d_real_g, d_fake_p, d_fake_g, d_wrong_p, d_wrong_g)
-                r12_scalar = 0.0
-                r1_interval = max(1, int(getattr(args, "gan_r1_interval", 8)))
-                r1_gamma = float(getattr(args, "gan_r1_gamma", 0.5))
-                if r1_gamma > 0.0 and (disc_steps % r1_interval == 0):
-                    r12_val, r1_f, r2_f = compute_r1_r2_penalty(raw_disc, V_real_ans, V_gen_ans.detach(), Vp_g, pv_g)
-                    l_d_total = l_d + 0.5 * r1_gamma * r12_val
-                    r12_scalar = r1_f + r2_f
-                else:
-                    l_d_total = l_d
-                l_d_total.backward()
-                torch.nn.utils.clip_grad_norm_(disc.parameters(), 1.0)
-                opt_disc.step()
-                raw_disc.steps_trained += 1
-                gan_steps_done += 1
+                V_gen_ans: Optional[torch.Tensor] = None
+                if do_gen_flag == 1:
+                    V_gen = rollout_pure_noise_ode_diff(
+                        model=model,
+                        V_prompt=Vp_g,
+                        p_valid=pv_g,
+                        sep_exp=sep_g,
+                        n_canvas=n_canvas_g,
+                        num_steps=k_ode,
+                        axis_shift_delta=axis_shift_delta,
+                        sigma_noise=SIGMA_NOISE,
+                        build_t_grid_fn=build_t_grid,
+                        compute_axis_t_fn=compute_axis_t,
+                        radar_decoder=radar_decoder,
+                        compute_radar_fn=compute_radar_sigma,
+                        use_amp=env.use_amp,
+                        amp_dtype=env.amp_dtype,
+                        with_grad=(not in_disc_warmup),
+                    )
+                    V_gen_ans = V_gen[:, 1:]
 
-                # 2) Шаг Генератора (после disc_warmup), без GT SimGr/CE
-                g_loss_scalar = 0.0
-                orth_g_scalar = 0.0
-                spec_g_scalar = 0.0
-                if not in_disc_warmup:
-                    disc_req_prev = [p.requires_grad for p in raw_disc.parameters()]
-                    for p in raw_disc.parameters():
-                        p.requires_grad_(False)
-                    try:
-                        with torch.no_grad():
-                            with torch.autocast(device_type=env.device.type, dtype=torch.bfloat16, enabled=disc_use_amp):
-                                d_in_dtype = torch.bfloat16 if disc_use_amp else torch.float32
-                                d_real_p_det, d_real_g_det = raw_disc(
-                                    V_real_ans.to(d_in_dtype), Vp_g.to(d_in_dtype), pv_g, add_noise=False
-                                )
+                if is_projected_disc:
+                    if decoder is None:
+                        raise RuntimeError("ProjectedTokenDiscriminator требует активный decoder (System 1).")
+                    with torch.no_grad():
                         with torch.autocast(device_type=env.device.type, dtype=torch.bfloat16, enabled=disc_use_amp):
-                            d_in_dtype = torch.bfloat16 if disc_use_amp else torch.float32
-                            d_fake_p_g, d_fake_g_g = raw_disc(
-                                V_gen_ans.to(d_in_dtype), Vp_g.to(d_in_dtype), pv_g, add_noise=False
+                            if p_ids_full is not None:
+                                h_prompt_full, p_tok_mask_full = extract_prompt_token_features(
+                                    encoder, p_ids_full, pad_token_id=PAD_TOKEN_ID
+                                )
+                                h_prompt_full = h_prompt_full.to(d_in_dtype)
+                            else:
+                                h_prompt_full = extract_decoder_token_features(
+                                    decoder, Vp_full, use_checkpoint=False
+                                ).to(d_in_dtype)
+                                p_tok_mask_full = pv_full.repeat_interleave(4, dim=1)
+                            h_real_full = extract_decoder_token_features(
+                                decoder, V0_full[:, 1:], use_checkpoint=False
+                            ).to(d_in_dtype)
+                            h_fake_det = (
+                                extract_decoder_token_features(
+                                    decoder, V_gen_ans.detach(), use_checkpoint=False
+                                ).to(d_in_dtype)
+                                if V_gen_ans is not None
+                                else None
                             )
-                        l_g_adv = r3gan_gen_loss(d_fake_p_g, d_fake_g_g, d_real_p_det.detach(), d_real_g_det.detach())
-                        l_orth_g, l_spec_g = compute_gen_geo_reg(V_gen_ans, V_real_ans, void_dev, detect_void_mask)
-                        l_g_total = (
-                            float(getattr(args, "gan_g_weight", 0.15)) * l_g_adv
-                            + float(getattr(args, "gan_geo_weight", 0.05)) * (l_orth_g + l_spec_g)
-                        )
-                        if scaler is not None:
-                            scaler.scale(l_g_total).backward()
-                        else:
-                            l_g_total.backward()
-                        g_loss_scalar = float(l_g_adv.detach().item())
-                        orth_g_scalar = float(l_orth_g.detach().item())
-                        spec_g_scalar = float(l_spec_g.detach().item())
-                    finally:
-                        for p, req in zip(raw_disc.parameters(), disc_req_prev):
-                            p.requires_grad_(req)
 
-                last_gan_metrics = {
-                    "gan/d_loss": float(l_d.detach().item()),
-                    "gan/g_loss": g_loss_scalar,
-                    "gan/d_acc": d_m["d_acc"],
-                    "gan/d_gap": d_m["d_gap"],
-                    "gan/d_wrong_acc": d_m.get("d_wrong_acc", 0.0),
-                    "gan/r12": r12_scalar,
-                    "gan/orth": orth_g_scalar,
-                    "gan/spec": spec_g_scalar,
-                    "gan/disc_steps": float(raw_disc.steps_trained.item()),
-                }
+                    # 1) Шаг ProjectedTokenDiscriminator (полный батч real + структурные негативы + lazy Projected R1/R2)
+                    opt_disc.zero_grad(set_to_none=True)
+                    with torch.autocast(device_type=env.device.type, dtype=torch.bfloat16, enabled=disc_use_amp):
+                        d_real_full_p, d_real_full_g = disc(
+                            h_real_full, h_prompt_full, p_tok_mask_full, add_noise=True
+                        )
+                        if h_fake_det is not None:
+                            d_fake_p, d_fake_g = disc(
+                                h_fake_det, h_prompt_full[:B_g], p_tok_mask_full[:B_g], add_noise=True
+                            )
+                        else:
+                            d_fake_p, d_fake_g = None, None
+
+                        if B_real >= 2:
+                            hp_wrong = torch.roll(h_prompt_full, shifts=1, dims=0)
+                            pm_wrong = torch.roll(p_tok_mask_full, shifts=1, dims=0)
+                            d_wrong_p, d_wrong_g = disc(h_real_full, hp_wrong, pm_wrong, add_noise=True)
+
+                            h_mix, mix_valid = build_token_mix_negative(h_real_full, i_last_full)
+                            if bool(mix_valid.any().item()):
+                                d_mix_p, d_mix_g = disc(h_mix, h_prompt_full, p_tok_mask_full, add_noise=True)
+                            else:
+                                d_mix_p, d_mix_g = None, None
+                        else:
+                            d_wrong_p, d_wrong_g = None, None
+                            d_mix_p, d_mix_g, mix_valid = None, None, None
+
+                        h_shuf, shuf_valid = build_token_shuffle_negative(h_real_full, i_last_full)
+                        if bool(shuf_valid.any().item()):
+                            d_shuf_p, d_shuf_g = disc(h_shuf, h_prompt_full, p_tok_mask_full, add_noise=True)
+                        else:
+                            d_shuf_p, d_shuf_g = None, None
+
+                    l_d, d_m = r3gan_disc_loss(
+                        d_real_p=d_real_full_p[:B_g],
+                        d_real_g=d_real_full_g[:B_g],
+                        d_fake_p=d_fake_p,
+                        d_fake_g=d_fake_g,
+                        d_wrong_p=d_wrong_p,
+                        d_wrong_g=d_wrong_g,
+                        d_real_full_p=d_real_full_p,
+                        d_real_full_g=d_real_full_g,
+                        d_mix_p=d_mix_p,
+                        d_mix_g=d_mix_g,
+                        mix_valid=mix_valid,
+                        d_shuf_p=d_shuf_p,
+                        d_shuf_g=d_shuf_g,
+                        shuf_valid=shuf_valid,
+                    )
+                    r12_scalar = 0.0
+                    r1_interval = max(1, int(getattr(args, "gan_r1_interval", 8)))
+                    r1_gamma = float(getattr(args, "gan_r1_gamma", 0.5))
+                    if r1_gamma > 0.0 and (disc_steps % r1_interval == 0):
+                        r12_val, r1_f, r2_f = compute_projected_r1_r2_penalty(
+                            raw_disc, h_real_full, h_fake_det, h_prompt_full, p_tok_mask_full, max_batch=4
+                        )
+                        l_d_total = l_d + 0.5 * r1_gamma * r12_val
+                        r12_scalar = r1_f + r2_f
+                    else:
+                        l_d_total = l_d
+                    l_d_total.backward()
+                    torch.nn.utils.clip_grad_norm_(disc.parameters(), 1.0)
+                    opt_disc.step()
+                    raw_disc.steps_trained += 1
+                    gan_steps_done += 1
+
+                    # 2) Шаг Генератора сквозь замороженный декодер (use_checkpoint=True)
+                    g_loss_scalar = last_gan_metrics.get("gan/g_loss", 0.0)
+                    orth_g_scalar = last_gan_metrics.get("gan/orth", 0.0)
+                    spec_g_scalar = last_gan_metrics.get("gan/spec", 0.0)
+                    if V_gen_ans is not None and (not in_disc_warmup):
+                        disc_req_prev = [p.requires_grad for p in raw_disc.parameters()]
+                        for p in raw_disc.parameters():
+                            p.requires_grad_(False)
+                        try:
+                            with torch.no_grad():
+                                with torch.autocast(
+                                    device_type=env.device.type, dtype=torch.bfloat16, enabled=disc_use_amp
+                                ):
+                                    d_real_p_det, d_real_g_det = raw_disc(
+                                        h_real_full[:B_g], h_prompt_full[:B_g], p_tok_mask_full[:B_g], add_noise=False
+                                    )
+                            with torch.autocast(
+                                device_type=env.device.type, dtype=torch.bfloat16, enabled=disc_use_amp
+                            ):
+                                h_fake_g = extract_decoder_token_features(
+                                    decoder, V_gen_ans, use_checkpoint=True
+                                ).to(d_in_dtype)
+                                d_fake_p_g, d_fake_g_g = raw_disc(
+                                    h_fake_g, h_prompt_full[:B_g], p_tok_mask_full[:B_g], add_noise=False
+                                )
+                            l_g_adv = r3gan_gen_loss(
+                                d_fake_p_g, d_fake_g_g, d_real_p_det.detach(), d_real_g_det.detach()
+                            )
+                            l_orth_g, l_spec_g = compute_gen_geo_reg(
+                                V_gen_ans, V_real_ans_g, void_dev, detect_void_mask
+                            )
+                            l_g_total = (
+                                float(getattr(args, "gan_g_weight", 0.15)) * l_g_adv
+                                + float(getattr(args, "gan_geo_weight", 0.05)) * (l_orth_g + l_spec_g)
+                            )
+                            if scaler is not None:
+                                scaler.scale(l_g_total).backward()
+                            else:
+                                l_g_total.backward()
+                            g_loss_scalar = float(l_g_adv.detach().item())
+                            orth_g_scalar = float(l_orth_g.detach().item())
+                            spec_g_scalar = float(l_spec_g.detach().item())
+                        finally:
+                            for p, req in zip(raw_disc.parameters(), disc_req_prev):
+                                p.requires_grad_(req)
+
+                    last_gan_metrics = {
+                        "gan/d_loss": float(l_d.detach().item()),
+                        "gan/g_loss": g_loss_scalar,
+                        "gan/d_acc": d_m.get("d_acc", last_gan_metrics.get("gan/d_acc", 0.0)),
+                        "gan/d_gap": d_m.get("d_gap", last_gan_metrics.get("gan/d_gap", 0.0)),
+                        "gan/d_wrong_acc": d_m.get("d_wrong_acc", last_gan_metrics.get("gan/d_wrong_acc", 0.0)),
+                        "gan/d_mix_acc": d_m.get("d_mix_acc", last_gan_metrics.get("gan/d_mix_acc", 0.0)),
+                        "gan/d_shuf_acc": d_m.get("d_shuf_acc", last_gan_metrics.get("gan/d_shuf_acc", 0.0)),
+                        "gan/r12": r12_scalar,
+                        "gan/orth": orth_g_scalar,
+                        "gan/spec": spec_g_scalar,
+                        "gan/disc_steps": float(raw_disc.steps_trained.item()),
+                    }
+                else:
+                    assert V_gen_ans is not None
+                    # 1) Шаг LatentPatchDiscriminator (обратная совместимость)
+                    opt_disc.zero_grad(set_to_none=True)
+                    with torch.autocast(device_type=env.device.type, dtype=torch.bfloat16, enabled=disc_use_amp):
+                        d_real_p, d_real_g = disc(V_real_ans_g.to(d_in_dtype), Vp_g.to(d_in_dtype), pv_g, add_noise=True)
+                        d_fake_p, d_fake_g = disc(
+                            V_gen_ans.detach().to(d_in_dtype), Vp_g.to(d_in_dtype), pv_g, add_noise=True
+                        )
+                        if B_g >= 2:
+                            Vp_wrong = torch.roll(Vp_g, shifts=1, dims=0)
+                            pv_wrong = torch.roll(pv_g, shifts=1, dims=0)
+                            d_wrong_p, d_wrong_g = disc(
+                                V_real_ans_g.to(d_in_dtype), Vp_wrong.to(d_in_dtype), pv_wrong, add_noise=True
+                            )
+                        else:
+                            d_wrong_p, d_wrong_g = None, None
+
+                    l_d, d_m = r3gan_disc_loss(d_real_p, d_real_g, d_fake_p, d_fake_g, d_wrong_p, d_wrong_g)
+                    r12_scalar = 0.0
+                    r1_interval = max(1, int(getattr(args, "gan_r1_interval", 8)))
+                    r1_gamma = float(getattr(args, "gan_r1_gamma", 0.5))
+                    if r1_gamma > 0.0 and (disc_steps % r1_interval == 0):
+                        r12_val, r1_f, r2_f = compute_r1_r2_penalty(
+                            raw_disc, V_real_ans_g, V_gen_ans.detach(), Vp_g, pv_g
+                        )
+                        l_d_total = l_d + 0.5 * r1_gamma * r12_val
+                        r12_scalar = r1_f + r2_f
+                    else:
+                        l_d_total = l_d
+                    l_d_total.backward()
+                    torch.nn.utils.clip_grad_norm_(disc.parameters(), 1.0)
+                    opt_disc.step()
+                    raw_disc.steps_trained += 1
+                    gan_steps_done += 1
+
+                    # 2) Шаг Генератора (после disc_warmup), без GT SimGr/CE
+                    g_loss_scalar = 0.0
+                    orth_g_scalar = 0.0
+                    spec_g_scalar = 0.0
+                    if not in_disc_warmup:
+                        disc_req_prev = [p.requires_grad for p in raw_disc.parameters()]
+                        for p in raw_disc.parameters():
+                            p.requires_grad_(False)
+                        try:
+                            with torch.no_grad():
+                                with torch.autocast(
+                                    device_type=env.device.type, dtype=torch.bfloat16, enabled=disc_use_amp
+                                ):
+                                    d_real_p_det, d_real_g_det = raw_disc(
+                                        V_real_ans_g.to(d_in_dtype), Vp_g.to(d_in_dtype), pv_g, add_noise=False
+                                    )
+                            with torch.autocast(
+                                device_type=env.device.type, dtype=torch.bfloat16, enabled=disc_use_amp
+                            ):
+                                d_fake_p_g, d_fake_g_g = raw_disc(
+                                    V_gen_ans.to(d_in_dtype), Vp_g.to(d_in_dtype), pv_g, add_noise=False
+                                )
+                            l_g_adv = r3gan_gen_loss(
+                                d_fake_p_g, d_fake_g_g, d_real_p_det.detach(), d_real_g_det.detach()
+                            )
+                            l_orth_g, l_spec_g = compute_gen_geo_reg(
+                                V_gen_ans, V_real_ans_g, void_dev, detect_void_mask
+                            )
+                            l_g_total = (
+                                float(getattr(args, "gan_g_weight", 0.15)) * l_g_adv
+                                + float(getattr(args, "gan_geo_weight", 0.05)) * (l_orth_g + l_spec_g)
+                            )
+                            if scaler is not None:
+                                scaler.scale(l_g_total).backward()
+                            else:
+                                l_g_total.backward()
+                            g_loss_scalar = float(l_g_adv.detach().item())
+                            orth_g_scalar = float(l_orth_g.detach().item())
+                            spec_g_scalar = float(l_spec_g.detach().item())
+                        finally:
+                            for p, req in zip(raw_disc.parameters(), disc_req_prev):
+                                p.requires_grad_(req)
+
+                    last_gan_metrics = {
+                        "gan/d_loss": float(l_d.detach().item()),
+                        "gan/g_loss": g_loss_scalar,
+                        "gan/d_acc": d_m["d_acc"],
+                        "gan/d_gap": d_m["d_gap"],
+                        "gan/d_wrong_acc": d_m.get("d_wrong_acc", 0.0),
+                        "gan/d_mix_acc": 0.0,
+                        "gan/d_shuf_acc": 0.0,
+                        "gan/r12": r12_scalar,
+                        "gan/orth": orth_g_scalar,
+                        "gan/spec": spec_g_scalar,
+                        "gan/disc_steps": float(raw_disc.steps_trained.item()),
+                    }
 
         # Шаг оптимизаторов с раздельным grad_clip (AdamW=1.0, Sphere=10.0, §5.1)
         if scaler is not None:
@@ -3700,9 +3909,12 @@ def run_alt_training_loop(
             gan_log_str = ""
             if disc is not None and gan_steps_done > 0 and last_gan_metrics:
                 gan_log_str = (
-                    f"gan(D={last_gan_metrics['gan/d_loss']:.3f},G={last_gan_metrics['gan/g_loss']:.3f},"
-                    f"acc={last_gan_metrics['gan/d_acc']:.2f},gap={last_gan_metrics['gan/d_gap']:.2f},"
-                    f"ds={int(last_gan_metrics['gan/disc_steps'])}) | "
+                    f"gan(D={last_gan_metrics.get('gan/d_loss', 0.0):.3f},G={last_gan_metrics.get('gan/g_loss', 0.0):.3f},"
+                    f"acc={last_gan_metrics.get('gan/d_acc', 0.0):.2f},"
+                    f"w={last_gan_metrics.get('gan/d_wrong_acc', 0.0):.2f},"
+                    f"m={last_gan_metrics.get('gan/d_mix_acc', 0.0):.2f},"
+                    f"s={last_gan_metrics.get('gan/d_shuf_acc', 0.0):.2f},"
+                    f"ds={int(last_gan_metrics.get('gan/disc_steps', 0))}) | "
                 )
             print(
                 f"[Alt Step {step:6d}/{args.max_steps}] "
@@ -4269,8 +4481,10 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--vocab-svd-rank", "--vocab_svd_rank", dest="vocab_svd_rank", type=int, default=64)
 
-    # Латентный R3GAN-критик на полном шуме (t=1.0 -> 0)
+    # Латентный / Projected R3GAN-критик на полном шуме (t=1.0 -> 0)
+    parser.add_argument("--gan-disc-type", "--gan_disc_type", dest="gan_disc_type", type=str, default="projected_token", choices=["projected_token", "latent_patch"])
     parser.add_argument("--gan-prob", "--gan_prob", dest="gan_prob", type=float, default=0.0)
+    parser.add_argument("--gan-disc-prob", "--gan_disc_prob", dest="gan_disc_prob", type=float, default=1.0)
     parser.add_argument("--gan-start-step", "--gan_start_step", dest="gan_start_step", type=int, default=0)
     parser.add_argument("--gan-disc-warmup", "--gan_disc_warmup", dest="gan_disc_warmup", type=int, default=200)
     parser.add_argument("--gan-g-weight", "--gan_g_weight", dest="gan_g_weight", type=float, default=0.15)
@@ -4617,9 +4831,15 @@ def main(args: Optional[argparse.Namespace] = None) -> None:
     disc: Optional[nn.Module] = None
     opt_disc: Optional[torch.optim.Optimizer] = None
     if float(getattr(args, "gan_prob", 0.0)) > 0.0:
-        disc = LatentPatchDiscriminator(
-            input_noise_std=float(getattr(args, "gan_input_noise", 0.02)),
-        ).to(env.device)
+        disc_type = str(getattr(args, "gan_disc_type", "projected_token"))
+        if disc_type == "projected_token":
+            disc = ProjectedTokenDiscriminator(
+                input_noise_std=float(getattr(args, "gan_input_noise", 0.02)),
+            ).to(env.device)
+        else:
+            disc = LatentPatchDiscriminator(
+                input_noise_std=float(getattr(args, "gan_input_noise", 0.02)),
+            ).to(env.device)
         opt_disc = torch.optim.AdamW(
             disc.parameters(),
             lr=float(getattr(args, "gan_disc_lr", 2e-4)),
@@ -4826,7 +5046,9 @@ TRAINING_CONFIG: Dict[str, Any] = {
     "ce_vocab_chunk_size": 16384,
     "ce_batch_fraction": 0.5,
     "ce_batch_select": "random",
+    "gan_disc_type": "projected_token",
     "gan_prob": 0.0,
+    "gan_disc_prob": 1.0,
     "gan_start_step": 0,
     "gan_disc_warmup": 200,
     "gan_g_weight": 0.15,

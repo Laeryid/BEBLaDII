@@ -1655,6 +1655,15 @@
       "depends_on": [],
       "summary": "ADR 150: Phase 3 Alt v2: удаление плоского шума (structured schedule) и латентный R3GAN-критик (LatentPatchDiscriminator) на t=1.0->0",
       "status": "accepted"
+    },
+    "decisions/151_projected_token_cross_encoder_r3gan_critic.md": {
+      "description": "ADR 151: Projected Token Cross-Encoder R3GAN с TokenDepthDCA для Phase 3 Alt v2 (accepted)",
+      "covers": [
+        "Architecture Decisions"
+      ],
+      "depends_on": [],
+      "summary": "ADR 151: Projected Token Cross-Encoder R3GAN с TokenDepthDCA для Phase 3 Alt v2",
+      "status": "accepted"
     }
   },
   "knowledge_system": {

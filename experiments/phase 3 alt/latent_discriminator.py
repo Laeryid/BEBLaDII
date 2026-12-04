@@ -12,7 +12,7 @@
 from __future__ import annotations
 
 import math
-from typing import Callable, Dict, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 import torch
 import torch.nn as nn
@@ -294,29 +294,87 @@ class LatentPatchDiscriminator(nn.Module):
 def r3gan_disc_loss(
     d_real_p: torch.Tensor,
     d_real_g: torch.Tensor,
-    d_fake_p: torch.Tensor,
-    d_fake_g: torch.Tensor,
+    d_fake_p: Optional[torch.Tensor] = None,
+    d_fake_g: Optional[torch.Tensor] = None,
     d_wrong_p: Optional[torch.Tensor] = None,
     d_wrong_g: Optional[torch.Tensor] = None,
+    d_real_full_p: Optional[torch.Tensor] = None,
+    d_real_full_g: Optional[torch.Tensor] = None,
+    d_mix_p: Optional[torch.Tensor] = None,
+    d_mix_g: Optional[torch.Tensor] = None,
+    mix_valid: Optional[torch.Tensor] = None,
+    d_shuf_p: Optional[torch.Tensor] = None,
+    d_shuf_g: Optional[torch.Tensor] = None,
+    shuf_valid: Optional[torch.Tensor] = None,
 ) -> Tuple[torch.Tensor, Dict[str, float]]:
-    """Релятивистский GAN-лосс дискриминатора (RpGAN / R3GAN) с опциональными wrong-prompt негативами."""
-    l_fake = 0.5 * F.softplus(-(d_real_p - d_fake_p)).mean() + 0.5 * F.softplus(-(d_real_g - d_fake_g)).mean()
-    metrics: Dict[str, float] = {}
-    if d_wrong_p is not None and d_wrong_g is not None:
-        l_wrong = 0.5 * F.softplus(-(d_real_p - d_wrong_p)).mean() + 0.5 * F.softplus(-(d_real_g - d_wrong_g)).mean()
-        loss = 0.7 * l_fake + 0.3 * l_wrong
-        with torch.no_grad():
-            metrics["d_wrong_acc"] = float((d_real_g > d_wrong_g).float().mean().item())
-    else:
-        loss = l_fake
+    """
+    Релятивистский GAN-лосс дискриминатора (RpGAN / R3GAN) с поддержкой:
+      - fake (генератор)
+      - wrong_prompt (чужой промпт)
+      - mix (подмена фрагментов от другого примера батча — чистота языка/темы)
+      - shuf (перестановка контентных блоков — локальный синтаксис)
+    """
+    rp_full = d_real_full_p if d_real_full_p is not None else d_real_p
+    rg_full = d_real_full_g if d_real_full_g is not None else d_real_g
 
-    with torch.no_grad():
-        acc_g = (d_real_g > d_fake_g).float().mean()
-        acc_p = (d_real_p.mean(dim=-1) > d_fake_p.mean(dim=-1)).float().mean()
-        metrics["d_acc"] = float((0.5 * (acc_g + acc_p)).item())
-        gap_g = (d_real_g - d_fake_g).mean()
-        gap_p = (d_real_p - d_fake_p).mean()
-        metrics["d_gap"] = float((0.5 * (gap_g + gap_p)).item())
+    def _rp_pair(
+        rp: torch.Tensor,
+        rg: torch.Tensor,
+        np_: torch.Tensor,
+        ng: torch.Tensor,
+        valid: Optional[torch.Tensor] = None,
+    ) -> Tuple[torch.Tensor, float]:
+        per_p = F.softplus(-(rp - np_)).mean(dim=-1)
+        per_g = F.softplus(-(rg - ng))
+        per_ex = 0.5 * per_p + 0.5 * per_g
+        with torch.no_grad():
+            score_r = 0.5 * rp.mean(dim=-1) + 0.5 * rg
+            score_n = 0.5 * np_.mean(dim=-1) + 0.5 * ng
+            acc_vec = (score_r > score_n).float()
+        if valid is not None:
+            v = valid.bool()
+            if bool(v.any().item()):
+                return per_ex[v].mean(), float(acc_vec[v].mean().item())
+            return per_ex.sum() * 0.0, 0.0
+        return per_ex.mean(), float(acc_vec.mean().item())
+
+    terms: List[Tuple[float, torch.Tensor]] = []
+    metrics: Dict[str, float] = {}
+
+    if d_fake_p is not None and d_fake_g is not None:
+        l_fake, _ = _rp_pair(d_real_p, d_real_g, d_fake_p, d_fake_g)
+        terms.append((0.55, l_fake))
+        with torch.no_grad():
+            acc_g = (d_real_g > d_fake_g).float().mean()
+            acc_p = (d_real_p.mean(dim=-1) > d_fake_p.mean(dim=-1)).float().mean()
+            metrics["d_acc"] = float((0.5 * (acc_g + acc_p)).item())
+            gap_g = (d_real_g - d_fake_g).mean()
+            gap_p = (d_real_p - d_fake_p).mean()
+            metrics["d_gap"] = float((0.5 * (gap_g + gap_p)).item())
+
+    if d_wrong_p is not None and d_wrong_g is not None:
+        l_wrong, w_acc = _rp_pair(rp_full, rg_full, d_wrong_p, d_wrong_g)
+        terms.append((0.20, l_wrong))
+        metrics["d_wrong_acc"] = w_acc
+
+    if d_mix_p is not None and d_mix_g is not None:
+        if mix_valid is None or bool(mix_valid.any().item()):
+            l_mix, m_acc = _rp_pair(rp_full, rg_full, d_mix_p, d_mix_g, valid=mix_valid)
+            terms.append((0.15, l_mix))
+            metrics["d_mix_acc"] = m_acc
+
+    if d_shuf_p is not None and d_shuf_g is not None:
+        if shuf_valid is None or bool(shuf_valid.any().item()):
+            l_shuf, s_acc = _rp_pair(rp_full, rg_full, d_shuf_p, d_shuf_g, valid=shuf_valid)
+            terms.append((0.10, l_shuf))
+            metrics["d_shuf_acc"] = s_acc
+
+    if not terms:
+        zero = rp_full.sum() * 0.0
+        return zero, metrics
+
+    total_w = sum(w for w, _ in terms)
+    loss = sum((w / total_w) * t for w, t in terms)
     return loss, metrics
 
 
@@ -493,3 +551,394 @@ def rollout_pure_noise_ode_diff(
                 V_cur = _ode_step_fn(V_cur, tm, rk, ratio_ax, is_final)
 
     return V_cur
+
+
+# ==============================================================================
+# Projected Token Cross-Encoder R3GAN с TokenDepthDCA (ADR 151)
+# ==============================================================================
+
+@torch.no_grad()
+def extract_prompt_token_features(
+    encoder: nn.Module,
+    prompt_ids: torch.Tensor,
+    pad_token_id: int = 10,
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """
+    Извлекает чистые эмбеддинги токенов промпта из encoder.embeddings (tied space R^1024)
+    без искажений цикла Encoder->Decoder. Возвращает (h_prompt (B, L_p, 1024), prompt_tok_mask (B, L_p)).
+    """
+    raw_enc = getattr(encoder, "module", encoder)
+    ids = prompt_ids
+    if ids.ndim == 3:
+        ids = ids.reshape(ids.shape[0], -1)
+    safe_ids = torch.where(ids < 0, torch.full_like(ids, int(pad_token_id)), ids)
+    h_p = raw_enc.embeddings(safe_ids)
+    prompt_tok_mask = (ids >= 0) & (ids != int(pad_token_id))
+    return h_p, prompt_tok_mask
+
+
+def extract_decoder_token_features(
+    decoder: nn.Module,
+    V_ans: torch.Tensor,
+    use_checkpoint: bool = False,
+) -> torch.Tensor:
+    """
+    Проекция ячеек ответа V_ans (B, N_a, 8, 128) -> токенные состояния h_ans (B, 4*N_a, 1024)
+    через замороженный GrassmannianDecoder (decode_stage1 + zero-noise cond bias + dec_smooth_layers
+    + dec_final_norm), но БЕЗ NoiseRadarHead (131K dict_stats) и БЕЗ lm_head.
+    """
+    raw_dec = getattr(decoder, "module", decoder)
+    dec_dtype = next(raw_dec.parameters()).dtype
+
+    def _forward_dec_fast(v_in: torch.Tensor) -> torch.Tensor:
+        v_work_in = v_in.to(dec_dtype)
+        stage1 = raw_dec.decode_stage1(v_work_in)
+        x = stage1["h_unpacked"]
+
+        noise_cond_proj = getattr(raw_dec, "noise_cond_proj", None)
+        if getattr(raw_dec, "enable_noise_radar", False) and noise_cond_proj is not None:
+            cond_w_dtype = noise_cond_proj[0].weight.dtype
+            zeros_sig = torch.zeros((1, 1, 1), device=x.device, dtype=cond_w_dtype)
+            if cond_w_dtype == torch.float32:
+                with torch.autocast(device_type=x.device.type, enabled=False):
+                    cond0 = noise_cond_proj(zeros_sig.float()).to(x.dtype)
+            else:
+                cond0 = noise_cond_proj(zeros_sig).to(x.dtype)
+            x = x + cond0
+
+        cos_full, sin_full = raw_dec.rope(x, x.shape[1])
+        for layer in raw_dec.dec_smooth_layers:
+            x = layer(x, cos_full, sin_full)
+        return raw_dec.dec_final_norm(x)
+
+    if use_checkpoint and torch.is_grad_enabled() and V_ans.requires_grad:
+        return torch.utils.checkpoint.checkpoint(_forward_dec_fast, V_ans, use_reentrant=False)
+    return _forward_dec_fast(V_ans)
+
+
+class MultiScaleConvStem1D(nn.Module):
+    """Параллельные depthwise-separable 1D свёртки (k=3,5,9) для детекции n-грамм и стыков ячеек."""
+
+    def __init__(self, d_model: int = 384):
+        super().__init__()
+        self.norm = DiscRMSNorm(d_model)
+        self.conv3 = nn.Conv1d(d_model, d_model, kernel_size=3, padding=1, groups=d_model, bias=False)
+        self.conv5 = nn.Conv1d(d_model, d_model, kernel_size=5, padding=2, groups=d_model, bias=False)
+        self.conv9 = nn.Conv1d(d_model, d_model, kernel_size=9, padding=4, groups=d_model, bias=False)
+        self.out_proj = nn.Linear(3 * d_model, d_model, bias=False)
+
+    def forward(self, x: torch.Tensor, valid_mask: Optional[torch.Tensor] = None) -> torch.Tensor:
+        if valid_mask is not None:
+            m = valid_mask.unsqueeze(-1).to(x.dtype)
+            x_in = x * m
+        else:
+            m = None
+            x_in = x
+
+        xt = self.norm(x_in).transpose(1, 2)  # (B, D, L)
+        cat = torch.cat([self.conv3(xt), self.conv5(xt), self.conv9(xt)], dim=1).transpose(1, 2)
+        delta = self.out_proj(F.silu(cat))
+        if m is not None:
+            delta = delta * m
+        return x_in + delta
+
+
+class TokenDepthDCA(nn.Module):
+    """Выпуклый межслойный Depth-wise Attention (Attention Residuals) по стеку предыдущих слоёв."""
+
+    def __init__(self, d_model: int, num_sources: int):
+        super().__init__()
+        self.d_model = int(d_model)
+        self.num_sources = int(num_sources)
+        self.norm = DiscRMSNorm(self.d_model)
+        self.query = nn.Parameter(torch.zeros(self.d_model))
+        init_b = torch.zeros(self.num_sources, dtype=torch.float32)
+        init_b[-1] = 2.0
+        self.source_bias = nn.Parameter(init_b)
+
+    def forward(self, layers: List[torch.Tensor]) -> torch.Tensor:
+        H = torch.stack(layers, dim=2)  # (B, L, S, D)
+        Hn = self.norm(H)
+        scores = (
+            torch.einsum("blsd,d->bls", Hn.float(), self.query.float()) / math.sqrt(float(self.d_model))
+            + self.source_bias.float().view(1, 1, -1)
+        )
+        weights = F.softmax(scores, dim=-1).to(H.dtype)
+        return (H * weights.unsqueeze(-1)).sum(dim=2)
+
+
+class CrossEncoderBlock(nn.Module):
+    """Bidirectional Transformer-блок с 1D RoPE, QK-Norm, SwiGLU и переключением SDPA / math_attention."""
+
+    def __init__(self, d_model: int = 384, n_heads: int = 6, d_ff: int = 1024):
+        super().__init__()
+        self.n_heads = int(n_heads)
+        self.head_dim = d_model // self.n_heads
+
+        self.norm1 = DiscRMSNorm(d_model)
+        self.qkv = nn.Linear(d_model, 3 * d_model, bias=False)
+        self.q_norm = DiscRMSNorm(self.head_dim)
+        self.k_norm = DiscRMSNorm(self.head_dim)
+        self.o_proj = nn.Linear(d_model, d_model, bias=False)
+
+        self.norm2 = DiscRMSNorm(d_model)
+        self.ffn = DiscSwiGLU(d_model, d_ff)
+
+    def forward(
+        self,
+        x: torch.Tensor,
+        cos: torch.Tensor,
+        sin: torch.Tensor,
+        attn_mask: Optional[torch.Tensor] = None,
+        use_math_attn: bool = False,
+    ) -> torch.Tensor:
+        B, L, D = x.shape
+        H, dh = self.n_heads, self.head_dim
+
+        h = self.norm1(x)
+        qkv = self.qkv(h).view(B, L, 3, H, dh).permute(2, 0, 3, 1, 4)
+        q, k, v = qkv[0], qkv[1], qkv[2]
+        q = _apply_rope_1d(self.q_norm(q), cos, sin)
+        k = _apply_rope_1d(self.k_norm(k), cos, sin)
+
+        if use_math_attn:
+            attn = _math_attention(q, k, v, attn_mask=attn_mask)
+        else:
+            sdpa_mask = attn_mask.to(q.dtype) if attn_mask is not None else None
+            attn = F.scaled_dot_product_attention(q, k, v, attn_mask=sdpa_mask)
+
+        attn = attn.permute(0, 2, 1, 3).reshape(B, L, D)
+        x = x + self.o_proj(attn)
+        x = x + self.ffn(self.norm2(x))
+        return x
+
+
+class AttentionPool1D(nn.Module):
+    """Обучаемый Attention Pooling по последовательности (устойчив к длине VOID-хвоста)."""
+
+    def __init__(self, d_model: int):
+        super().__init__()
+        self.norm = DiscRMSNorm(d_model)
+        self.score_proj = nn.Linear(d_model, 1, bias=False)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        logits = self.score_proj(self.norm(x)).float().squeeze(-1)  # (B, L)
+        weights = F.softmax(logits, dim=-1).to(x.dtype)
+        return (x * weights.unsqueeze(-1)).sum(dim=1)
+
+
+class ProjectedTokenDiscriminator(nn.Module):
+    """
+    Projected Token Cross-Encoder R3GAN-дискриминатор поверх общего tied-пространства R^1024:
+      - h_prompt: encoder.embeddings(prompt_ids)
+      - h_ans:    decoder без lm_head и без 131K NoiseRadarHead
+      - Общая входная проекция + Multi-Scale 1D Conv Stem (k=3,5,9)
+      - 4 слоя Bidirectional Cross-Encoder с TokenDepthDCA и двумя специализированными головами.
+    """
+
+    def __init__(
+        self,
+        in_dim: int = 1024,
+        d_model: int = 384,
+        n_heads: int = 6,
+        d_ff: int = 1024,
+        num_layers: int = 4,
+        input_noise_std: float = 0.02,
+    ):
+        super().__init__()
+        self.in_dim = int(in_dim)
+        self.d_model = int(d_model)
+        self.n_heads = int(n_heads)
+        self.head_dim = self.d_model // self.n_heads
+        self.num_layers = int(num_layers)
+        self.input_noise_std = float(input_noise_std)
+
+        self.register_buffer("steps_trained", torch.tensor(0, dtype=torch.long))
+
+        self.prompt_in_norm = DiscRMSNorm(self.in_dim)
+        self.ans_in_norm = DiscRMSNorm(self.in_dim)
+        self.shared_in = nn.Linear(self.in_dim, self.d_model, bias=True)
+        self.shared_in_norm = DiscRMSNorm(self.d_model)
+        self.segment_emb = nn.Parameter(torch.randn(2, self.d_model) * 0.02)
+
+        self.conv_stem = MultiScaleConvStem1D(self.d_model)
+        self.rope = RotaryEmbedding1D(head_dim=self.head_dim, max_seq_len=1024)
+
+        self.blocks = nn.ModuleList(
+            [CrossEncoderBlock(self.d_model, self.n_heads, d_ff) for _ in range(self.num_layers)]
+        )
+        self.block_dcas = nn.ModuleList(
+            [TokenDepthDCA(self.d_model, num_sources=i + 1) if i > 0 else nn.Identity() for i in range(self.num_layers)]
+        )
+
+        self.final_dca_token = TokenDepthDCA(self.d_model, num_sources=self.num_layers + 1)
+        self.final_norm_token = DiscRMSNorm(self.d_model)
+        self.token_head = nn.Linear(self.d_model, 1, bias=True)
+
+        self.final_dca_global = TokenDepthDCA(self.d_model, num_sources=self.num_layers + 1)
+        self.final_norm_global = DiscRMSNorm(self.d_model)
+        self.global_pool = AttentionPool1D(self.d_model)
+        self.global_head = nn.Linear(self.d_model, 1, bias=True)
+
+    def forward(
+        self,
+        h_ans: torch.Tensor,
+        h_prompt: torch.Tensor,
+        prompt_tok_mask: Optional[torch.Tensor] = None,
+        add_noise: bool = False,
+        use_math_attn: bool = False,
+    ) -> Tuple[torch.Tensor, torch.Tensor]:
+        B, L_a, _ = h_ans.shape
+        L_p = h_prompt.shape[1]
+
+        if add_noise and self.training and self.input_noise_std > 0.0:
+            h_ans = h_ans + torch.randn_like(h_ans) * self.input_noise_std
+
+        hp = self.shared_in_norm(self.shared_in(self.prompt_in_norm(h_prompt)))
+        ha = self.shared_in_norm(self.shared_in(self.ans_in_norm(h_ans)))
+
+        hp = self.conv_stem(hp, valid_mask=prompt_tok_mask)
+        ha = self.conv_stem(ha, valid_mask=None)
+
+        hp = hp + self.segment_emb[0].to(hp.dtype).view(1, 1, -1)
+        ha = ha + self.segment_emb[1].to(ha.dtype).view(1, 1, -1)
+        x = torch.cat([hp, ha], dim=1)  # (B, L_p + L_a, D)
+        L_tot = L_p + L_a
+
+        attn_mask: Optional[torch.Tensor] = None
+        if prompt_tok_mask is not None:
+            safe_p = prompt_tok_mask.bool().clone()
+            empty_rows = ~safe_p.any(dim=-1)
+            if empty_rows.any():
+                safe_p[empty_rows, 0] = True
+            ans_valid = torch.ones((B, L_a), device=x.device, dtype=torch.bool)
+            full_valid = torch.cat([safe_p, ans_valid], dim=1)  # (B, L_tot)
+            attn_mask = torch.zeros((B, 1, 1, L_tot), device=x.device, dtype=x.dtype)
+            attn_mask = attn_mask.masked_fill(~full_valid[:, None, None, :], -10000.0)
+
+        cos, sin = self.rope(L_tot, x.device)
+        layer_states: List[torch.Tensor] = [x]
+        for idx, (blk, dca) in enumerate(zip(self.blocks, self.block_dcas)):
+            x_in = x if idx == 0 else dca(layer_states)
+            x = blk(x_in, cos, sin, attn_mask=attn_mask, use_math_attn=use_math_attn)
+            layer_states.append(x)
+
+        ans_states = [s[:, L_p:] for s in layer_states]
+
+        h_tok = self.final_norm_token(self.final_dca_token(ans_states))
+        token_logits = self.token_head(h_tok).squeeze(-1)  # (B, L_a)
+
+        h_glob = self.final_norm_global(self.final_dca_global(ans_states))
+        pooled = self.global_pool(h_glob)
+        global_logit = self.global_head(pooled).squeeze(-1)  # (B,)
+
+        return token_logits.float(), global_logit.float()
+
+
+@torch.no_grad()
+def build_token_mix_negative(
+    h_real: torch.Tensor,
+    i_last: torch.Tensor,
+    chunk_size: int = 4,
+    mix_ratio_range: Tuple[float, float] = (0.35, 0.55),
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """
+    Контрастивный негатив для детектора смешения языков/тем:
+    подменяет 35-55% 4-слотовых блоков из другого примера батча строго внутри контентной области
+    [0 : min(i_last_b, i_last_donor) * chunk_size], не затрагивая границу VOID.
+    """
+    B, L_a, _ = h_real.shape
+    n_cells = L_a // chunk_size
+    h_mix = h_real.clone()
+    valid = torch.zeros(B, device=h_real.device, dtype=torch.bool)
+    if B < 2 or n_cells < 4:
+        return h_mix, valid
+
+    for b in range(B):
+        shift = int(torch.randint(1, B, (1,), device=h_real.device).item()) if B > 2 else 1
+        donor = (b + shift) % B
+        c_lim = min(n_cells, int(i_last[b].item()), int(i_last[donor].item()))
+        if c_lim < 4:
+            continue
+        ratio = float(mix_ratio_range[0]) + float(torch.rand(1, device=h_real.device).item()) * (
+            float(mix_ratio_range[1]) - float(mix_ratio_range[0])
+        )
+        k_swap = max(1, min(c_lim - 1, int(round(c_lim * ratio))))
+        perm = torch.randperm(c_lim, device=h_real.device)[:k_swap]
+        src_view = h_real[donor, : c_lim * chunk_size].view(c_lim, chunk_size, -1)
+        dst_view = h_mix[b, : c_lim * chunk_size].view(c_lim, chunk_size, -1)
+        dst_view[perm] = src_view[perm]
+        valid[b] = True
+    return h_mix, valid
+
+
+@torch.no_grad()
+def build_token_shuffle_negative(
+    h_real: torch.Tensor,
+    i_last: torch.Tensor,
+    chunk_size: int = 4,
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """
+    Контрастивный негатив для детектора межъячеечного синтаксиса:
+    переставляет 4-слотовые блоки строго внутри контентной области [0 : i_last_b * chunk_size],
+    оставляя VOID-хвост нетронутым.
+    """
+    B, L_a, _ = h_real.shape
+    n_cells = L_a // chunk_size
+    h_shuf = h_real.clone()
+    valid = torch.zeros(B, device=h_real.device, dtype=torch.bool)
+    if n_cells < 4:
+        return h_shuf, valid
+
+    for b in range(B):
+        c_lim = min(n_cells, int(i_last[b].item()))
+        if c_lim < 4:
+            continue
+        ref = torch.arange(c_lim, device=h_real.device)
+        perm = torch.randperm(c_lim, device=h_real.device)
+        if torch.equal(perm, ref):
+            perm = torch.roll(ref, shifts=1, dims=0)
+        src_view = h_real[b, : c_lim * chunk_size].view(c_lim, chunk_size, -1)
+        h_shuf[b, : c_lim * chunk_size] = src_view[perm].reshape(c_lim * chunk_size, -1)
+        valid[b] = True
+    return h_shuf, valid
+
+
+def compute_projected_r1_r2_penalty(
+    disc: nn.Module,
+    h_real: torch.Tensor,
+    h_fake: Optional[torch.Tensor],
+    h_prompt: torch.Tensor,
+    prompt_tok_mask: Optional[torch.Tensor] = None,
+    max_batch: int = 4,
+) -> Tuple[torch.Tensor, float, float]:
+    """
+    Projected R1 + R2 градиентный штраф по токенному входу h_ans (в строгом float32 и math attention),
+    без двойного дифференцирования через GrassmannianDecoder / eigh.
+    """
+    device_type = h_real.device.type
+    B_r = min(int(max_batch), int(h_real.shape[0]))
+    with torch.autocast(device_type=device_type, enabled=False):
+        xr = h_real[:B_r].detach().float().requires_grad_(True)
+        hp_r = h_prompt[:B_r].detach().float()
+        pm_r = prompt_tok_mask[:B_r] if prompt_tok_mask is not None else None
+
+        rp, rg = disc(xr, hp_r, pm_r, add_noise=False, use_math_attn=True)
+        sr = 0.5 * rp.mean(dim=-1) + 0.5 * rg
+        gr = torch.autograd.grad(outputs=sr.sum(), inputs=xr, create_graph=True, retain_graph=True)[0]
+        r1 = gr.pow(2).reshape(B_r, -1).sum(dim=-1).mean()
+
+        if h_fake is not None and int(h_fake.shape[0]) > 0:
+            B_f = min(B_r, int(h_fake.shape[0]))
+            xf = h_fake[:B_f].detach().float().requires_grad_(True)
+            hp_f = h_prompt[:B_f].detach().float()
+            pm_f = prompt_tok_mask[:B_f] if prompt_tok_mask is not None else None
+
+            fp, fg = disc(xf, hp_f, pm_f, add_noise=False, use_math_attn=True)
+            sf = 0.5 * fp.mean(dim=-1) + 0.5 * fg
+            gf = torch.autograd.grad(outputs=sf.sum(), inputs=xf, create_graph=True, retain_graph=True)[0]
+            r2 = gf.pow(2).reshape(B_f, -1).sum(dim=-1).mean()
+        else:
+            r2 = r1.sum() * 0.0
+
+    return r1 + r2, float(r1.detach().item()), float(r2.detach().item())

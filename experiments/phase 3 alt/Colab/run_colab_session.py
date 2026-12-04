@@ -150,7 +150,9 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--noise-schedule", type=str, default="high_noise", choices=["high_noise", "balanced", "structured"])
     p.add_argument("--cell-t-jitter", type=float, default=0.55)
     p.add_argument("--cell-t-crystal-prob", type=float, default=0.04)
+    p.add_argument("--gan-disc-type", type=str, default="projected_token", choices=["projected_token", "latent_patch"])
     p.add_argument("--gan-prob", type=float, default=0.0)
+    p.add_argument("--gan-disc-prob", type=float, default=1.0)
     p.add_argument("--gan-start-step", type=int, default=0)
     p.add_argument("--gan-disc-warmup", type=int, default=200)
     p.add_argument("--gan-g-weight", type=float, default=0.15)
@@ -292,8 +294,12 @@ def main() -> None:
             str(args.cell_t_jitter),
             "--cell-t-crystal-prob",
             str(args.cell_t_crystal_prob),
+            "--gan-disc-type",
+            args.gan_disc_type,
             "--gan-prob",
             str(args.gan_prob),
+            "--gan-disc-prob",
+            str(args.gan_disc_prob),
             "--gan-start-step",
             str(args.gan_start_step),
             "--gan-disc-warmup",
