@@ -1646,6 +1646,15 @@
       ],
       "summary": "ADR 149: Phase 3 Alt v2: Многошаговое ODE-Rollout обучение против Exposure Bias, нормировка CE (w_sw, ce_t_max=1.0), датасет Phase 3 и зонд Rollout/t90",
       "status": "accepted"
+    },
+    "decisions/150_phase3_alt_v2_structured_noise_and_latent_r3gan_critic.md": {
+      "description": "ADR 150: Phase 3 Alt v2: удаление плоского шума (structured schedule) и латентный R3GAN-критик (LatentPatchDiscriminator) на t=1.0->0 (accepted)",
+      "covers": [
+        "Architecture Decisions"
+      ],
+      "depends_on": [],
+      "summary": "ADR 150: Phase 3 Alt v2: удаление плоского шума (structured schedule) и латентный R3GAN-критик (LatentPatchDiscriminator) на t=1.0->0",
+      "status": "accepted"
     }
   },
   "knowledge_system": {

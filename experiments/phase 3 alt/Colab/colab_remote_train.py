@@ -142,6 +142,7 @@ def setup_repo(branch: str = "") -> None:
     # Если локальный лаунчер залил свежие скрипты поверх репо — применяем их
     overrides = [
         (Path("/tmp/train_phase3_alt_override.py"), PROJECT_ROOT / "experiments" / "phase 3 alt" / "train_phase3_alt.py"),
+        (Path("/tmp/latent_discriminator_override.py"), PROJECT_ROOT / "experiments" / "phase 3 alt" / "latent_discriminator.py"),
         (Path("/tmp/vocab_optim_override.py"), PROJECT_ROOT / "experiments" / "phase 3 alt" / "vocab_optim.py"),
         (Path("/tmp/train_phase3_override.py"), PROJECT_ROOT / "experiments" / "phase 3" / "train_phase3.py"),
     ]
@@ -244,9 +245,20 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--rollout-t-start-min", type=float, default=0.60)
     p.add_argument("--rollout-t-start-max", type=float, default=0.95)
     p.add_argument("--rollout-pure-noise-prob", type=float, default=0.25)
-    p.add_argument("--noise-schedule", type=str, default="high_noise", choices=["high_noise", "balanced"])
+    p.add_argument("--noise-schedule", type=str, default="high_noise", choices=["high_noise", "balanced", "structured"])
     p.add_argument("--cell-t-jitter", type=float, default=0.55)
     p.add_argument("--cell-t-crystal-prob", type=float, default=0.04)
+    p.add_argument("--gan-prob", type=float, default=0.0)
+    p.add_argument("--gan-start-step", type=int, default=0)
+    p.add_argument("--gan-disc-warmup", type=int, default=200)
+    p.add_argument("--gan-g-weight", type=float, default=0.15)
+    p.add_argument("--gan-geo-weight", type=float, default=0.05)
+    p.add_argument("--gan-batch-size", type=int, default=4)
+    p.add_argument("--gan-ode-steps", type=str, default="4,6")
+    p.add_argument("--gan-disc-lr", type=float, default=2e-4)
+    p.add_argument("--gan-r1-gamma", type=float, default=0.5)
+    p.add_argument("--gan-r1-interval", type=int, default=8)
+    p.add_argument("--gan-input-noise", type=float, default=0.02)
     p.add_argument("--resume-ckpt", type=str, default="auto")
     p.add_argument("--gcs-dir", type=str, default="")
     p.add_argument("--wandb", type=str, default="auto", choices=["auto", "online", "disabled"])
@@ -307,6 +319,17 @@ def main() -> None:
     cfg["noise_schedule"] = args.noise_schedule
     cfg["cell_t_jitter"] = args.cell_t_jitter
     cfg["cell_t_crystal_prob"] = args.cell_t_crystal_prob
+    cfg["gan_prob"] = args.gan_prob
+    cfg["gan_start_step"] = args.gan_start_step
+    cfg["gan_disc_warmup"] = args.gan_disc_warmup
+    cfg["gan_g_weight"] = args.gan_g_weight
+    cfg["gan_geo_weight"] = args.gan_geo_weight
+    cfg["gan_batch_size"] = args.gan_batch_size
+    cfg["gan_ode_steps"] = args.gan_ode_steps
+    cfg["gan_disc_lr"] = args.gan_disc_lr
+    cfg["gan_r1_gamma"] = args.gan_r1_gamma
+    cfg["gan_r1_interval"] = args.gan_r1_interval
+    cfg["gan_input_noise"] = args.gan_input_noise
     cfg["resume_ckpt"] = args.resume_ckpt
     cfg["no_gcs"] = bool(args.no_gcs)
     cfg["smoke_test"] = bool(args.smoke_test)

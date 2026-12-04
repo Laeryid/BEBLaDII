@@ -130,9 +130,18 @@ from train_phase3 import (
     save_checkpoint,
     setup_kaggle_secrets,
     sim_gr,
+    sync_to_gcs,
     update_optimizers_lr,
     verify_gcs_write_access,
     warmup_linalg_backends,
+)
+from latent_discriminator import (
+    LatentPatchDiscriminator,
+    compute_gen_geo_reg,
+    compute_r1_r2_penalty,
+    r3gan_disc_loss,
+    r3gan_gen_loss,
+    rollout_pure_noise_ode_diff,
 )
 from vocab_optim import FastVocabOptimizer
 
@@ -2354,6 +2363,50 @@ def find_latest_alt_checkpoint(checkpoint_dir: str, gcs_dir: Optional[str] = Non
     return local_latest
 
 
+def save_alt_checkpoint(
+    model: nn.Module,
+    opt_muon: Optional[OrthMuon],
+    opt_adamw: torch.optim.AdamW,
+    scaler: Optional[torch.amp.GradScaler],
+    step: int,
+    metrics: Dict[str, float],
+    path: str,
+    ema: Optional[EMAModel] = None,
+    disc: Optional[nn.Module] = None,
+    opt_disc: Optional[torch.optim.Optimizer] = None,
+    sync_gcs_flag: bool = False,
+    gcs_dir: str = "",
+    keep_local: bool = False,
+) -> None:
+    raw_model = getattr(model, "module", model)
+    payload: Dict[str, Any] = {
+        "step": step,
+        "model_state_dict": raw_model.state_dict(),
+        "opt_adamw_state_dict": opt_adamw.state_dict(),
+        "metrics": metrics,
+        "ema_state_dict": ema.state_dict() if ema is not None else None,
+    }
+    if opt_muon is not None:
+        payload["opt_muon_state_dict"] = opt_muon.state_dict()
+    if scaler is not None:
+        payload["scaler_state_dict"] = scaler.state_dict()
+    if disc is not None:
+        raw_disc = getattr(disc, "module", disc)
+        payload["disc_state_dict"] = raw_disc.state_dict()
+    if opt_disc is not None:
+        payload["opt_disc_state_dict"] = opt_disc.state_dict()
+    torch.save(payload, path)
+    print(f"[Checkpoint] Шаг {step} сохранен: {path}", flush=True)
+
+    if sync_gcs_flag and gcs_dir:
+        ok = sync_to_gcs(path, gcs_dir)
+        if ok and not keep_local:
+            try:
+                os.remove(path)
+            except Exception:
+                pass
+
+
 def load_alt_checkpoint(
     path: str,
     model: nn.Module,
@@ -2362,6 +2415,8 @@ def load_alt_checkpoint(
     device: torch.device,
     ema: Optional[EMAModel] = None,
     scaler: Optional[torch.amp.GradScaler] = None,
+    disc: Optional[nn.Module] = None,
+    opt_disc: Optional[torch.optim.Optimizer] = None,
 ) -> int:
     ckpt = torch.load(path, map_location=device, weights_only=False)
     raw_model = getattr(model, "module", model)
@@ -2436,6 +2491,24 @@ def load_alt_checkpoint(
             scaler.load_state_dict(ckpt["scaler_state_dict"])
         except Exception as e:
             print(f"[Resume Warning] GradScaler state не загружен: {e}", flush=True)
+    if disc is not None:
+        raw_disc = getattr(disc, "module", disc)
+        if "disc_state_dict" in ckpt and ckpt["disc_state_dict"] is not None:
+            try:
+                raw_disc.load_state_dict(ckpt["disc_state_dict"], strict=True)
+                print(
+                    f"[Resume] Загружен LatentPatchDiscriminator (steps_trained={int(raw_disc.steps_trained.item())}).",
+                    flush=True,
+                )
+            except Exception as e:
+                print(f"[Resume Warning] disc_state_dict не загружен: {e}", flush=True)
+        else:
+            print("[Resume] Чекпоинт без disc_state_dict — LatentPatchDiscriminator стартует с нуля.", flush=True)
+    if opt_disc is not None and ckpt.get("opt_disc_state_dict") is not None:
+        try:
+            opt_disc.load_state_dict(ckpt["opt_disc_state_dict"])
+        except Exception as e:
+            print(f"[Resume Warning] opt_disc state не загружен: {e}", flush=True)
 
     step = int(ckpt.get("step", 0))
     print(f"[Resume] Восстановлено состояние Phase 3 Alt с шага {step} ({path}).", flush=True)
@@ -2501,6 +2574,11 @@ def sample_alt_noise_schedule(
     """
     Расписание сэмплирования шума Phase 3 Alt:
     - mode='balanced': исходный sample_mixed_noise_schedule (25% High-Noise, 20% Flat med~0.73, 20% Prefix, 20% Cloze, 15% Wave).
+    - mode='structured': без плоского шума в GT-ветке:
+      * 35% Cloze & Crystal Anchors
+      * 30% Prefix / Bidirectional Block-Infill
+      * 20% Rolling Wave Gradient (forward / reverse / center-out)
+      * 15% Wide Per-Cell Diffusion Forcing (минимум 1 ранняя ячейка)
     - mode='high_noise': сдвиг распределения в зону высокого шума (t >= 0.75) для ускоренного дообучения hi-метрик
       с независимым поячеечным шумом t_i in [0, t + delta] во всех режимах, кроме t = 1.0:
       * 40% High-Noise / Pure-Start: 40% ровно t=1.0, 60% U(0.78, 1.0) с поячеечным разбросом
@@ -2509,6 +2587,99 @@ def sample_alt_noise_schedule(
       * 10% Cloze & Crystal Anchors: 15-55% чистых/мягких якорей, остальные в t=1.0 (60%) или поячеечный U(0.65, 1.0)
       * 10% Rolling Wave Gradient: [0.05..0.30] -> [0.85..1.0].
     """
+    if mode == "structured":
+        n_ans = int(seq_len) - 1
+        t_mat = torch.zeros(batch_size, int(seq_len), device=device, dtype=torch.float32)
+        regimes = torch.rand(batch_size, device=device)
+
+        for b in range(batch_size):
+            r = float(regimes[b].item())
+            n_c = int(i_last[b].item()) if i_last is not None else n_ans
+            n_c = max(2, min(n_c, n_ans))
+
+            if r < 0.35:
+                # 35% Cloze & Crystal Anchors
+                t_ans = torch.empty(n_ans, device=device, dtype=torch.float32).uniform_(0.55, 0.995)
+                keep_frac = 0.15 + 0.40 * float(torch.rand(1, device=device).item())
+                n_anchors = max(1, min(n_c - 1, int(round(n_c * keep_frac))))
+                anchor_idx = torch.randperm(n_c, device=device)[:n_anchors]
+                if float(torch.rand(1, device=device).item()) < 0.65:
+                    t_ans[anchor_idx] = 0.0
+                else:
+                    t_ans[anchor_idx] = torch.empty(n_anchors, device=device, dtype=torch.float32).uniform_(0.01, 0.15)
+            elif r < 0.65:
+                # 30% Prefix / Bidirectional Block-Infill
+                max_cut = int(i_last[b].item()) - 1 if i_last is not None else n_ans - 1
+                max_cut = max(1, min(max_cut, n_ans - 1))
+                if float(torch.rand(1, device=device).item()) < 0.5 and max_cut >= 8:
+                    step_blk = 16 if (max_cut >= 16 and float(torch.rand(1, device=device).item()) < 0.5) else 8
+                    choices = [c for c in range(step_blk, max_cut + 1, step_blk)]
+                    cut = choices[int(torch.randint(0, len(choices), (1,)).item())] if choices else max_cut
+                else:
+                    cut = int(torch.randint(1, max_cut + 1, (1,)).item())
+
+                t_ans = torch.empty(n_ans, device=device, dtype=torch.float32).uniform_(0.65, 0.995)
+                if float(torch.rand(1, device=device).item()) < 0.80:
+                    t_ans[:cut] = 0.0
+                else:
+                    t_ans[:cut] = torch.empty(cut, device=device, dtype=torch.float32).uniform_(0.01, 0.12)
+
+                if float(torch.rand(1, device=device).item()) < 0.50:
+                    blk_len = int(torch.randint(8, 25, (1,)).item())
+                    blk_end = min(n_ans, cut + blk_len)
+                    if blk_end > cut:
+                        t_blk_base = float(torch.empty(1, device=device).uniform_(0.60, 0.98).item())
+                        t_ans[cut:blk_end] = sample_per_cell_t(
+                            t_blk_base, blk_end - cut, device, jitter_sigma=cell_t_jitter, crystal_prob=cell_t_crystal_prob
+                        )
+                    if blk_end < n_ans:
+                        if float(torch.rand(1, device=device).item()) < 0.35:
+                            if float(torch.rand(1, device=device).item()) < 0.5:
+                                t_ans[blk_end:] = 0.0
+                            else:
+                                t_ans[blk_end:] = torch.empty(n_ans - blk_end, device=device, dtype=torch.float32).uniform_(0.01, 0.12)
+                        else:
+                            t_suf = float(torch.empty(1, device=device).uniform_(0.75, 0.995).item())
+                            t_ans[blk_end:] = sample_per_cell_t(
+                                t_suf, n_ans - blk_end, device, jitter_sigma=cell_t_jitter, crystal_prob=cell_t_crystal_prob
+                            )
+                else:
+                    t_tail = float(torch.empty(1, device=device).uniform_(0.65, 0.99).item())
+                    t_ans[cut:] = sample_per_cell_t(
+                        t_tail, n_ans - cut, device, jitter_sigma=cell_t_jitter, crystal_prob=cell_t_crystal_prob
+                    )
+            elif r < 0.85:
+                # 20% Rolling Wave Gradient (forward / reverse / center-out)
+                t_start = float(torch.empty(1, device=device).uniform_(0.02, 0.25).item())
+                t_end = float(torch.empty(1, device=device).uniform_(0.80, 0.995).item())
+                w_mode = float(torch.rand(1, device=device).item())
+                if w_mode < 0.60:
+                    grad_t = torch.linspace(t_start, t_end, n_ans, device=device)
+                elif w_mode < 0.85:
+                    grad_t = torch.linspace(t_end, t_start, n_ans, device=device)
+                else:
+                    center_u = torch.abs(torch.linspace(-1.0, 1.0, n_ans, device=device))
+                    grad_t = t_start + (t_end - t_start) * center_u
+                jitter = torch.empty(n_ans, device=device).uniform_(-0.08, 0.08)
+                t_ans = (grad_t + jitter).clamp(0.0, 0.995)
+            else:
+                # 15% Wide Per-Cell Diffusion Forcing
+                t_base = float(torch.sigmoid(torch.randn(1, device=device) * 1.1 + 0.8).clamp(0.15, 0.95).item())
+                t_ans = sample_per_cell_t(
+                    t_base,
+                    n_ans,
+                    device,
+                    jitter_sigma=max(0.85, float(cell_t_jitter)),
+                    crystal_prob=max(0.08, float(cell_t_crystal_prob)),
+                )
+                if float(t_ans.min().item()) > 0.25:
+                    pos0 = int(torch.randint(0, n_c, (1,), device=device).item())
+                    t_ans[pos0] = float(torch.empty(1, device=device).uniform_(0.0, 0.20).item())
+
+            t_mat[b, 1:] = t_ans
+        t_mat[:, 0] = 0.0
+        return t_mat
+
     if mode != "high_noise":
         return sample_mixed_noise_schedule(batch_size, device, i_last=i_last, seq_len=seq_len)
 
@@ -2705,6 +2876,8 @@ def _run_alt_validation(
     sync_gcs_flag: bool,
     use_wandb: bool,
     save_best: bool = True,
+    disc: Optional[nn.Module] = None,
+    opt_disc: Optional[torch.optim.Optimizer] = None,
 ) -> float:
     """Выполняет полный цикл валидации на EMA-весах с поэтапным логированием времени."""
     t_val_start = time.time()
@@ -2805,7 +2978,7 @@ def _run_alt_validation(
             f"  [Alt Probe @ {step}] Rollout(t65->0): SimGr={val_res['val/rollout_t65_sim_gr']:.4f} "
             f"TokAcc={val_res['val/rollout_t65_tok_acc']:.3f} rad={val_res['val/rollout_t65_rad']:.3f} | "
             f"t90: SimGr={val_res['val/sim_gr_t90']:.4f} TokAcc={val_res['val/tok_acc_t90']:.3f} CE={val_res['val/ce_t90']:.2f} | "
-            f"Gen(1->0): ent={val_res['val/gen_ent']:.2f} rad={val_res['val/gen_rad']:.3f}",
+            f"Gen(1->0): ent={val_res['val/gen_ent']:.2f} div={val_res.get('val/gen_div', 0.0):.3f} rad={val_res['val/gen_rad']:.3f}",
             flush=True,
         )
     for idx_g, gs in enumerate(gen_samples):
@@ -2825,7 +2998,7 @@ def _run_alt_validation(
     if save_best and val_res["val/sim_gr_denoising"] > best_sim_gr:
         best_sim_gr = val_res["val/sim_gr_denoising"]
         best_path = os.path.join(env.checkpoint_dir, "phase3_alt_best_model.pt")
-        save_checkpoint(
+        save_alt_checkpoint(
             model=raw_model,
             opt_muon=opt_muon,
             opt_adamw=opt_adamw,
@@ -2834,6 +3007,8 @@ def _run_alt_validation(
             metrics=val_res,
             path=best_path,
             ema=ema,
+            disc=disc,
+            opt_disc=opt_disc,
             sync_gcs_flag=sync_gcs_flag,
             gcs_dir=env.gcs_checkpoints_dir,
             keep_local=True,
@@ -2975,17 +3150,28 @@ def run_alt_training_loop(
     use_wandb: bool,
     fast_vocab: Optional[FastVocabOptimizer] = None,
     scaler: Optional[torch.amp.GradScaler] = None,
+    disc: Optional[nn.Module] = None,
+    opt_disc: Optional[torch.optim.Optimizer] = None,
 ) -> None:
     raw_model = getattr(model, "module", model)
+    raw_disc = getattr(disc, "module", disc) if disc is not None else None
     if scaler is None and env.use_grad_scaler:
         scaler = torch.amp.GradScaler("cuda", init_scale=16384.0, growth_interval=1000)
 
     sw_dev = stopword_mask.to(env.device)
     sep_cpu, _ = canonicalize_cell_basis(sep_concept.float())
     void_cpu = void_concept.float()
+    void_dev = void_cpu.to(env.device)
     radar_decoder = None if args.no_radar else decoder
+    gan_ode_choices = [max(2, int(s.strip())) for s in str(getattr(args, "gan_ode_steps", "4,6")).split(",") if s.strip()]
+    if not gan_ode_choices:
+        gan_ode_choices = [4, 6]
+    last_gan_metrics: Dict[str, float] = {}
+    gan_steps_done = 0
 
     model.train()
+    if disc is not None:
+        disc.train()
     step = start_step
     epoch = 0
     best_sim_gr = -1.0
@@ -2997,6 +3183,12 @@ def run_alt_training_loop(
         n_params = sum(p.numel() for p in raw_model.parameters() if p.requires_grad)
         muon_p = sum(p.numel() for g in opt_muon.param_groups for p in g["params"]) if opt_muon else 0
         adam_p = sum(p.numel() for g in opt_adamw.param_groups for p in g["params"])
+        disc_p = sum(p.numel() for p in raw_disc.parameters()) if raw_disc is not None else 0
+        gan_info = (
+            f"ON(p={args.gan_prob},start={args.gan_start_step},w={args.gan_disc_warmup},g={args.gan_g_weight},d={disc_p/1e6:.2f}M)"
+            if (disc is not None and float(args.gan_prob) > 0.0)
+            else "OFF"
+        )
         print(
             f"=== Старт обучения Phase 3 Alt (preset={args.arch_preset}, matrix={args.matrix_mode}, "
             f"init={args.init_mode}(damp={args.wiener_damp}), device={env.device}, "
@@ -3006,8 +3198,9 @@ def run_alt_training_loop(
             f"eff_batch={args.batch_size * args.grad_accum_steps * world_size}, "
             f"radar={'OFF' if args.no_radar else 'ON'}, ce_w={args.ce_weight}, "
             f"fast_vocab={'ON' if fast_vocab is not None else 'OFF'}, "
-            f"rollout={args.rollout_prob}, dca_lr={getattr(args, 'dca_lr', 1.5e-3):.1e}, "
-            f"noise={getattr(args, 'noise_schedule', 'high_noise')}) ===",
+            f"rollout={args.rollout_prob}(pure={getattr(args, 'rollout_pure_noise_prob', 0.25)}), "
+            f"dca_lr={getattr(args, 'dca_lr', 1.5e-3):.1e}, "
+            f"noise={getattr(args, 'noise_schedule', 'high_noise')}, gan={gan_info}) ===",
             flush=True,
         )
         print(f"    Стек слоев ({len(raw_model.stack_spec)}): {raw_model.stack_spec}", flush=True)
@@ -3066,6 +3259,7 @@ def run_alt_training_loop(
         opt_adamw.zero_grad(set_to_none=True)
 
         accum_metrics: Dict[str, float] = {}
+        last_gan_batch: Optional[Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]] = None
         for micro_idx in range(args.grad_accum_steps):
             try:
                 batch = next(data_iter)
@@ -3128,6 +3322,7 @@ def run_alt_training_loop(
                         full_prob=float(getattr(args, "gpu_dynamic_crop_full_prob", 0.25)),
                     )
 
+                last_gan_batch = (V_prompt, V_0, p_valid, sep_exp)
                 p_attn_mask, m_prompt = apply_prompt_dropout(p_valid)
 
                 use_rollout = (
@@ -3338,6 +3533,138 @@ def run_alt_training_loop(
                             dim=1,
                         )
 
+        # Состязательный критик на полном шуме (t=1.0 -> 0) — единственное место с плоским t=1.0
+        if (
+            disc is not None
+            and opt_disc is not None
+            and last_gan_batch is not None
+            and float(getattr(args, "gan_prob", 0.0)) > 0.0
+            and step >= int(getattr(args, "gan_start_step", 0))
+        ):
+            assert raw_disc is not None
+            disc_steps = int(raw_disc.steps_trained.item())
+            in_disc_warmup = disc_steps < int(getattr(args, "gan_disc_warmup", 200))
+            if is_main_process:
+                do_gan_flag = 1 if (in_disc_warmup or (float(torch.rand(1).item()) < float(args.gan_prob))) else 0
+                k_ode = gan_ode_choices[int(torch.randint(0, len(gan_ode_choices), (1,)).item())]
+            else:
+                do_gan_flag = 0
+                k_ode = gan_ode_choices[0]
+            if world_size > 1 and dist.is_initialized():
+                _gan_sync = torch.tensor([do_gan_flag, k_ode], device=env.device, dtype=torch.int32)
+                dist.broadcast(_gan_sync, src=0)
+                do_gan_flag = int(_gan_sync[0].item())
+                k_ode = int(_gan_sync[1].item())
+
+            if do_gan_flag == 1:
+                Vp_full, V0_full, pv_full, sep_full = last_gan_batch
+                B_g = min(int(V0_full.shape[0]), max(1, int(getattr(args, "gan_batch_size", 4))))
+                Vp_g = Vp_full[:B_g]
+                V_real_ans = V0_full[:B_g, 1:]
+                pv_g = pv_full[:B_g]
+                sep_g = sep_full[:B_g]
+                n_canvas_g = int(V0_full.shape[1])
+
+                V_gen = rollout_pure_noise_ode_diff(
+                    model=model,
+                    V_prompt=Vp_g,
+                    p_valid=pv_g,
+                    sep_exp=sep_g,
+                    n_canvas=n_canvas_g,
+                    num_steps=k_ode,
+                    axis_shift_delta=axis_shift_delta,
+                    sigma_noise=SIGMA_NOISE,
+                    build_t_grid_fn=build_t_grid,
+                    compute_axis_t_fn=compute_axis_t,
+                    radar_decoder=radar_decoder,
+                    compute_radar_fn=compute_radar_sigma,
+                    use_amp=env.use_amp,
+                    amp_dtype=env.amp_dtype,
+                    with_grad=(not in_disc_warmup),
+                )
+                V_gen_ans = V_gen[:, 1:]
+
+                # 1) Шаг Дискриминатора (R3GAN + wrong-prompt + lazy R1/R2)
+                opt_disc.zero_grad(set_to_none=True)
+                disc_use_amp = env.use_amp and (env.amp_dtype == torch.bfloat16)
+                with torch.autocast(device_type=env.device.type, dtype=torch.bfloat16, enabled=disc_use_amp):
+                    d_in_dtype = torch.bfloat16 if disc_use_amp else torch.float32
+                    d_real_p, d_real_g = disc(V_real_ans.to(d_in_dtype), Vp_g.to(d_in_dtype), pv_g, add_noise=True)
+                    d_fake_p, d_fake_g = disc(V_gen_ans.detach().to(d_in_dtype), Vp_g.to(d_in_dtype), pv_g, add_noise=True)
+                    if B_g >= 2:
+                        Vp_wrong = torch.roll(Vp_g, shifts=1, dims=0)
+                        pv_wrong = torch.roll(pv_g, shifts=1, dims=0)
+                        d_wrong_p, d_wrong_g = disc(
+                            V_real_ans.to(d_in_dtype), Vp_wrong.to(d_in_dtype), pv_wrong, add_noise=True
+                        )
+                    else:
+                        d_wrong_p, d_wrong_g = None, None
+
+                l_d, d_m = r3gan_disc_loss(d_real_p, d_real_g, d_fake_p, d_fake_g, d_wrong_p, d_wrong_g)
+                r12_scalar = 0.0
+                r1_interval = max(1, int(getattr(args, "gan_r1_interval", 8)))
+                r1_gamma = float(getattr(args, "gan_r1_gamma", 0.5))
+                if r1_gamma > 0.0 and (disc_steps % r1_interval == 0):
+                    r12_val, r1_f, r2_f = compute_r1_r2_penalty(raw_disc, V_real_ans, V_gen_ans.detach(), Vp_g, pv_g)
+                    l_d_total = l_d + 0.5 * r1_gamma * r12_val
+                    r12_scalar = r1_f + r2_f
+                else:
+                    l_d_total = l_d
+                l_d_total.backward()
+                torch.nn.utils.clip_grad_norm_(disc.parameters(), 1.0)
+                opt_disc.step()
+                raw_disc.steps_trained += 1
+                gan_steps_done += 1
+
+                # 2) Шаг Генератора (после disc_warmup), без GT SimGr/CE
+                g_loss_scalar = 0.0
+                orth_g_scalar = 0.0
+                spec_g_scalar = 0.0
+                if not in_disc_warmup:
+                    disc_req_prev = [p.requires_grad for p in raw_disc.parameters()]
+                    for p in raw_disc.parameters():
+                        p.requires_grad_(False)
+                    try:
+                        with torch.no_grad():
+                            with torch.autocast(device_type=env.device.type, dtype=torch.bfloat16, enabled=disc_use_amp):
+                                d_in_dtype = torch.bfloat16 if disc_use_amp else torch.float32
+                                d_real_p_det, d_real_g_det = raw_disc(
+                                    V_real_ans.to(d_in_dtype), Vp_g.to(d_in_dtype), pv_g, add_noise=False
+                                )
+                        with torch.autocast(device_type=env.device.type, dtype=torch.bfloat16, enabled=disc_use_amp):
+                            d_in_dtype = torch.bfloat16 if disc_use_amp else torch.float32
+                            d_fake_p_g, d_fake_g_g = raw_disc(
+                                V_gen_ans.to(d_in_dtype), Vp_g.to(d_in_dtype), pv_g, add_noise=False
+                            )
+                        l_g_adv = r3gan_gen_loss(d_fake_p_g, d_fake_g_g, d_real_p_det.detach(), d_real_g_det.detach())
+                        l_orth_g, l_spec_g = compute_gen_geo_reg(V_gen_ans, V_real_ans, void_dev, detect_void_mask)
+                        l_g_total = (
+                            float(getattr(args, "gan_g_weight", 0.15)) * l_g_adv
+                            + float(getattr(args, "gan_geo_weight", 0.05)) * (l_orth_g + l_spec_g)
+                        )
+                        if scaler is not None:
+                            scaler.scale(l_g_total).backward()
+                        else:
+                            l_g_total.backward()
+                        g_loss_scalar = float(l_g_adv.detach().item())
+                        orth_g_scalar = float(l_orth_g.detach().item())
+                        spec_g_scalar = float(l_spec_g.detach().item())
+                    finally:
+                        for p, req in zip(raw_disc.parameters(), disc_req_prev):
+                            p.requires_grad_(req)
+
+                last_gan_metrics = {
+                    "gan/d_loss": float(l_d.detach().item()),
+                    "gan/g_loss": g_loss_scalar,
+                    "gan/d_acc": d_m["d_acc"],
+                    "gan/d_gap": d_m["d_gap"],
+                    "gan/d_wrong_acc": d_m.get("d_wrong_acc", 0.0),
+                    "gan/r12": r12_scalar,
+                    "gan/orth": orth_g_scalar,
+                    "gan/spec": spec_g_scalar,
+                    "gan/disc_steps": float(raw_disc.steps_trained.item()),
+                }
+
         # Шаг оптимизаторов с раздельным grad_clip (AdamW=1.0, Sphere=10.0, §5.1)
         if scaler is not None:
             if opt_muon is not None:
@@ -3370,6 +3697,13 @@ def run_alt_training_loop(
         dt = time.time() - t0
         if is_main_process and (step % args.log_every == 0 or step == 1):
             dca_stat = raw_model.get_dca_summary()
+            gan_log_str = ""
+            if disc is not None and gan_steps_done > 0 and last_gan_metrics:
+                gan_log_str = (
+                    f"gan(D={last_gan_metrics['gan/d_loss']:.3f},G={last_gan_metrics['gan/g_loss']:.3f},"
+                    f"acc={last_gan_metrics['gan/d_acc']:.2f},gap={last_gan_metrics['gan/d_gap']:.2f},"
+                    f"ds={int(last_gan_metrics['gan/disc_steps'])}) | "
+                )
             print(
                 f"[Alt Step {step:6d}/{args.max_steps}] "
                 f"tot={accum_metrics['loss/total']:.4f} | "
@@ -3379,6 +3713,7 @@ def run_alt_training_loop(
                 f"en={accum_metrics['loss/energy']:.4f} | "
                 f"adj={accum_metrics['loss/adj']:.4f} | "
                 f"sink={accum_metrics['loss/sink']:.4f} | "
+                f"{gan_log_str}"
                 f"dca(in={dca_stat['dca/b_in_abs']:.3f},ca={dca_stat['dca/b_ca_abs']:.3f},"
                 f"prev={dca_stat['dca/b_prev_mean']:.3f},w={dca_stat['dca/w_abs']:.3f}) | "
                 f"adaln={accum_metrics['adaln/sigma_mean']:.2e} | "
@@ -3387,12 +3722,15 @@ def run_alt_training_loop(
             )
             if use_wandb:
                 import wandb
-                wandb.log({**accum_metrics, **dca_stat, "lr/mult": lr_mult, "time/step_sec": dt}, step=step)
+                wb_payload = {**accum_metrics, **dca_stat, "lr/mult": lr_mult, "time/step_sec": dt}
+                if last_gan_metrics:
+                    wb_payload.update(last_gan_metrics)
+                wandb.log(wb_payload, step=step)
 
         # Регулярный чекпоинт (до валидации, чтобы прогресс не терялся при таймауте/сбое eval)
         if is_main_process and (step % args.save_every == 0):
             ckpt_path = os.path.join(env.checkpoint_dir, f"phase3_alt_step_{step}.pt")
-            save_checkpoint(
+            save_alt_checkpoint(
                 model=raw_model,
                 opt_muon=opt_muon,
                 opt_adamw=opt_adamw,
@@ -3401,6 +3739,8 @@ def run_alt_training_loop(
                 metrics=accum_metrics,
                 path=ckpt_path,
                 ema=ema,
+                disc=disc,
+                opt_disc=opt_disc,
                 sync_gcs_flag=sync_gcs_flag,
                 gcs_dir=env.gcs_checkpoints_dir,
                 keep_local=not (env.is_kaggle or env.is_colab),
@@ -3428,6 +3768,8 @@ def run_alt_training_loop(
                 sync_gcs_flag=sync_gcs_flag,
                 use_wandb=use_wandb,
                 save_best=True,
+                disc=disc,
+                opt_disc=opt_disc,
             )
 
         if world_size > 1 and dist.is_initialized() and ((step % args.eval_every == 0) or (step % args.save_every == 0)):
@@ -3469,7 +3811,7 @@ def run_alt_training_loop(
                         )
                         if step % args.save_every != 0:
                             ckpt_path = os.path.join(env.checkpoint_dir, f"phase3_alt_step_{step}.pt")
-                            save_checkpoint(
+                            save_alt_checkpoint(
                                 model=raw_model,
                                 opt_muon=opt_muon,
                                 opt_adamw=opt_adamw,
@@ -3478,6 +3820,8 @@ def run_alt_training_loop(
                                 metrics=accum_metrics,
                                 path=ckpt_path,
                                 ema=ema,
+                                disc=disc,
+                                opt_disc=opt_disc,
                                 sync_gcs_flag=sync_gcs_flag,
                                 gcs_dir=env.gcs_checkpoints_dir,
                                 keep_local=not (env.is_kaggle or env.is_colab),
@@ -3656,17 +4000,28 @@ def evaluate_rollout_t90_probe(
     rad_g_all = compute_radar_sigma(decoder, V_g, use_amp=use_amp, amp_dtype=amp_dtype)
     gen_rad = float(rad_g_all[:, 1:][~is_v].mean().item()) if (rad_g_all is not None and (~is_v).any()) else 0.0
     ent_vals: List[float] = []
+    div_vals: List[float] = []
     for b in range(Bg):
         v_idx = torch.where(is_v[b])[0]
         n_k = int(v_idx[0].item()) if v_idx.numel() > 0 else (N - 1)
         if n_k <= 0:
             continue
+        if n_k >= 2:
+            v_c = V_g_ans[b, :n_k].float()
+            g_c = torch.matmul(v_c, v_c.transpose(-2, -1))
+            norm_g = torch.sqrt((g_c ** 2).sum(dim=(-2, -1)) + 1e-12)
+            cross_c = torch.einsum("ikd,jld->ijkl", v_c, v_c)
+            sim_mat = (cross_c ** 2).sum(dim=(-2, -1)) / (norm_g.unsqueeze(1) * norm_g.unsqueeze(0) + 1e-8)
+            eye_m = torch.eye(n_k, device=device, dtype=torch.bool)
+            mean_offdiag = float(sim_mat[~eye_m].mean().item())
+            div_vals.append(1.0 - mean_offdiag)
         with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
             lb = decoder(V_g_ans[b : b + 1, :n_k].to(dec_dtype))[0].float()
         pb = F.softmax(lb, dim=-1)
         lpb = F.log_softmax(lb, dim=-1)
         ent_vals.append(float((-(pb * lpb).sum(dim=-1)).mean().item()))
     gen_ent = float(sum(ent_vals) / len(ent_vals)) if ent_vals else 0.0
+    gen_div = float(sum(div_vals) / len(div_vals)) if div_vals else 0.0
 
     if was_training:
         raw_model.train()
@@ -3678,6 +4033,7 @@ def evaluate_rollout_t90_probe(
         "val/tok_acc_t90": acc_t90,
         "val/ce_t90": ce_t90,
         "val/gen_ent": gen_ent,
+        "val/gen_div": gen_div,
         "val/gen_rad": gen_rad,
     }
 
@@ -3840,8 +4196,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--dca-lr", "--dca_lr", dest="dca_lr", type=float, default=1.5e-3, help="Повышенный LR для слотов DCA (dca_q, dca_kv, final_dca)")
     parser.add_argument(
         "--noise-schedule", "--noise_schedule", dest="noise_schedule", type=str, default="high_noise",
-        choices=["high_noise", "balanced"],
-        help="Распределение сэмплирования шума t: high_noise (сдвиг в зону высокого шума) или balanced (исходное).",
+        choices=["high_noise", "balanced", "structured"],
+        help="Распределение сэмплирования шума t: high_noise, balanced или structured (без плоского шума).",
     )
     parser.add_argument(
         "--cell-t-jitter", "--cell_t_jitter", dest="cell_t_jitter", type=float, default=0.55,
@@ -3912,6 +4268,19 @@ def parse_args() -> argparse.Namespace:
         help="Число val-батчей для метрики CFG-ΔSim (SimGr(cond)-SimGr(uncond)) при eval; 0 = выкл.",
     )
     parser.add_argument("--vocab-svd-rank", "--vocab_svd_rank", dest="vocab_svd_rank", type=int, default=64)
+
+    # Латентный R3GAN-критик на полном шуме (t=1.0 -> 0)
+    parser.add_argument("--gan-prob", "--gan_prob", dest="gan_prob", type=float, default=0.0)
+    parser.add_argument("--gan-start-step", "--gan_start_step", dest="gan_start_step", type=int, default=0)
+    parser.add_argument("--gan-disc-warmup", "--gan_disc_warmup", dest="gan_disc_warmup", type=int, default=200)
+    parser.add_argument("--gan-g-weight", "--gan_g_weight", dest="gan_g_weight", type=float, default=0.15)
+    parser.add_argument("--gan-geo-weight", "--gan_geo_weight", dest="gan_geo_weight", type=float, default=0.05)
+    parser.add_argument("--gan-batch-size", "--gan_batch_size", dest="gan_batch_size", type=int, default=4)
+    parser.add_argument("--gan-ode-steps", "--gan_ode_steps", dest="gan_ode_steps", type=str, default="4,6")
+    parser.add_argument("--gan-disc-lr", "--gan_disc_lr", dest="gan_disc_lr", type=float, default=2e-4)
+    parser.add_argument("--gan-r1-gamma", "--gan_r1_gamma", dest="gan_r1_gamma", type=float, default=0.5)
+    parser.add_argument("--gan-r1-interval", "--gan_r1_interval", dest="gan_r1_interval", type=int, default=8)
+    parser.add_argument("--gan-input-noise", "--gan_input_noise", dest="gan_input_noise", type=float, default=0.02)
 
     # Логирование, чекпоинты, multi-GPU
     parser.add_argument("--log-every", "--log_every", dest="log_every", type=int, default=20)
@@ -4244,10 +4613,30 @@ def main(args: Optional[argparse.Namespace] = None) -> None:
         if env.use_grad_scaler
         else None
     )
+
+    disc: Optional[nn.Module] = None
+    opt_disc: Optional[torch.optim.Optimizer] = None
+    if float(getattr(args, "gan_prob", 0.0)) > 0.0:
+        disc = LatentPatchDiscriminator(
+            input_noise_std=float(getattr(args, "gan_input_noise", 0.02)),
+        ).to(env.device)
+        opt_disc = torch.optim.AdamW(
+            disc.parameters(),
+            lr=float(getattr(args, "gan_disc_lr", 2e-4)),
+            betas=(0.0, 0.99),
+            weight_decay=0.0,
+        )
+        if is_ddp:
+            for p in disc.parameters():
+                dist.broadcast(p.data, src=0)
+            for b in disc.buffers():
+                dist.broadcast(b.data, src=0)
+
     start_step = 0
     if has_resume_ckpt and resume_path is not None:
         start_step = load_alt_checkpoint(
-            resume_path, model, opt_muon, opt_adamw, env.device, ema=ema, scaler=scaler
+            resume_path, model, opt_muon, opt_adamw, env.device, ema=ema, scaler=scaler,
+            disc=disc, opt_disc=opt_disc,
         )
 
     sampler = (
@@ -4316,8 +4705,11 @@ def main(args: Optional[argparse.Namespace] = None) -> None:
         warmup_linalg_backends()
 
     wrapped_model: nn.Module = model
+    wrapped_disc: Optional[nn.Module] = disc
     if is_ddp:
         wrapped_model = DDP(model, device_ids=[local_rank], output_device=local_rank, find_unused_parameters=False)
+        if disc is not None:
+            wrapped_disc = DDP(disc, device_ids=[local_rank], output_device=local_rank, find_unused_parameters=False)
     elif (
         env.device.type == "cuda"
         and torch.cuda.device_count() > 1
@@ -4352,6 +4744,8 @@ def main(args: Optional[argparse.Namespace] = None) -> None:
             use_wandb=use_wandb,
             fast_vocab=fast_vocab,
             scaler=scaler,
+            disc=wrapped_disc,
+            opt_disc=opt_disc,
         )
     finally:
         if is_ddp and dist.is_initialized():
@@ -4432,6 +4826,17 @@ TRAINING_CONFIG: Dict[str, Any] = {
     "ce_vocab_chunk_size": 16384,
     "ce_batch_fraction": 0.5,
     "ce_batch_select": "random",
+    "gan_prob": 0.0,
+    "gan_start_step": 0,
+    "gan_disc_warmup": 200,
+    "gan_g_weight": 0.15,
+    "gan_geo_weight": 0.05,
+    "gan_batch_size": 4,
+    "gan_ode_steps": "4,6",
+    "gan_disc_lr": 2e-4,
+    "gan_r1_gamma": 0.5,
+    "gan_r1_interval": 8,
+    "gan_input_noise": 0.02,
 }
 
 if __name__ == "__main__":

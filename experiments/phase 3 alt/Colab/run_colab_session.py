@@ -33,6 +33,7 @@ PROJECT_ROOT = ALT_DIR.parents[1]
 COLAB_EXE = PROJECT_ROOT / ".venv" / "Scripts" / "colab.exe"
 REMOTE_RUNNER = COLAB_DIR / "colab_remote_train.py"
 LOCAL_TRAIN_SCRIPT = ALT_DIR / "train_phase3_alt.py"
+LOCAL_DISC_SCRIPT = ALT_DIR / "latent_discriminator.py"
 LOCAL_VOCAB_SCRIPT = ALT_DIR / "vocab_optim.py"
 LOCAL_PHASE3_SCRIPT = PROJECT_ROOT / "experiments" / "phase 3" / "train_phase3.py"
 GCP_SA_LOCAL = PROJECT_ROOT / ".keys" / "gcp_sa.json"
@@ -90,9 +91,20 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--rollout-t-start-min", type=float, default=0.60)
     p.add_argument("--rollout-t-start-max", type=float, default=0.95)
     p.add_argument("--rollout-pure-noise-prob", type=float, default=0.25)
-    p.add_argument("--noise-schedule", type=str, default="high_noise", choices=["high_noise", "balanced"])
+    p.add_argument("--noise-schedule", type=str, default="high_noise", choices=["high_noise", "balanced", "structured"])
     p.add_argument("--cell-t-jitter", type=float, default=0.55)
     p.add_argument("--cell-t-crystal-prob", type=float, default=0.04)
+    p.add_argument("--gan-prob", type=float, default=0.0)
+    p.add_argument("--gan-start-step", type=int, default=0)
+    p.add_argument("--gan-disc-warmup", type=int, default=200)
+    p.add_argument("--gan-g-weight", type=float, default=0.15)
+    p.add_argument("--gan-geo-weight", type=float, default=0.05)
+    p.add_argument("--gan-batch-size", type=int, default=4)
+    p.add_argument("--gan-ode-steps", type=str, default="4,6")
+    p.add_argument("--gan-disc-lr", type=float, default=2e-4)
+    p.add_argument("--gan-r1-gamma", type=float, default=0.5)
+    p.add_argument("--gan-r1-interval", type=int, default=8)
+    p.add_argument("--gan-input-noise", type=float, default=0.02)
     p.add_argument("--resume-ckpt", type=str, default="auto")
     p.add_argument("--gcs-dir", type=str, default="")
     p.add_argument("--wandb", type=str, default="auto", choices=["auto", "online", "disabled"])
@@ -155,6 +167,7 @@ def main() -> None:
         if not args.no_sync_local_script:
             for local_py, remote_tmp in (
                 (LOCAL_TRAIN_SCRIPT, "/tmp/train_phase3_alt_override.py"),
+                (LOCAL_DISC_SCRIPT, "/tmp/latent_discriminator_override.py"),
                 (LOCAL_VOCAB_SCRIPT, "/tmp/vocab_optim_override.py"),
                 (LOCAL_PHASE3_SCRIPT, "/tmp/train_phase3_override.py"),
             ):
@@ -217,6 +230,28 @@ def main() -> None:
             str(args.cell_t_jitter),
             "--cell-t-crystal-prob",
             str(args.cell_t_crystal_prob),
+            "--gan-prob",
+            str(args.gan_prob),
+            "--gan-start-step",
+            str(args.gan_start_step),
+            "--gan-disc-warmup",
+            str(args.gan_disc_warmup),
+            "--gan-g-weight",
+            str(args.gan_g_weight),
+            "--gan-geo-weight",
+            str(args.gan_geo_weight),
+            "--gan-batch-size",
+            str(args.gan_batch_size),
+            "--gan-ode-steps",
+            str(args.gan_ode_steps),
+            "--gan-disc-lr",
+            str(args.gan_disc_lr),
+            "--gan-r1-gamma",
+            str(args.gan_r1_gamma),
+            "--gan-r1-interval",
+            str(args.gan_r1_interval),
+            "--gan-input-noise",
+            str(args.gan_input_noise),
             "--eval-batches",
             str(args.eval_batches),
             "--dataset-phase",
