@@ -117,6 +117,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--fallback-gpu", type=str, default="", choices=["", "T4", "L4", "A100", "H100", "G4"])
     p.add_argument("--assign-retries", type=int, default=1, help="Сколько раз пробовать выделить основной GPU при 503")
     p.add_argument("--assign-backoff-sec", type=float, default=30.0, help="Начальная пауза (сек) перед повтором; удваивается каждый раз")
+    p.add_argument("--assign-max-backoff-sec", type=float, default=600.0, help="Потолок паузы между ретраями выделения GPU (сек), 0 = без ограничения")
     p.add_argument("--auth", type=str, default="oauth2", choices=["oauth2", "adc"])
     p.add_argument("--session", type=str, default="", help="Имя сессии Colab (по умолчанию генерируется)")
     p.add_argument("--profile", type=str, default="safe", choices=["safe", "control"])
@@ -206,6 +207,8 @@ def main() -> None:
                 if idx < len(gpu_plan):
                     next_gpu = gpu_plan[idx]
                     wait_s = max(5.0, float(args.assign_backoff_sec) * (2 ** (idx - 1)))
+                    if float(args.assign_max_backoff_sec) > 0.0:
+                        wait_s = min(wait_s, float(args.assign_max_backoff_sec))
                     print(
                         f"[Launcher] Не удалось выделить {target_gpu} (код {rc}), "
                         f"следующая попытка ({next_gpu}) через {wait_s:.0f} сек...",
