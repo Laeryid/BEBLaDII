@@ -3703,21 +3703,23 @@ def run_alt_training_loop(
                 if is_projected_disc:
                     if decoder is None:
                         raise RuntimeError("ProjectedTokenDiscriminator требует активный decoder (System 1).")
+                    B_d = min(B_real, max(B_g, 8))
                     with torch.no_grad():
                         with torch.autocast(device_type=env.device.type, dtype=torch.bfloat16, enabled=disc_use_amp):
                             if p_ids_full is not None:
                                 h_prompt_full, p_tok_mask_full = extract_prompt_token_features(
-                                    encoder, p_ids_full, pad_token_id=PAD_TOKEN_ID
+                                    encoder, p_ids_full[:B_d], pad_token_id=PAD_TOKEN_ID
                                 )
                                 h_prompt_full = h_prompt_full.to(d_in_dtype)
                             else:
                                 h_prompt_full = extract_decoder_token_features(
-                                    decoder, Vp_full, use_checkpoint=False
+                                    decoder, Vp_full[:B_d], use_checkpoint=False
                                 ).to(d_in_dtype)
-                                p_tok_mask_full = pv_full.repeat_interleave(4, dim=1)
+                                p_tok_mask_full = pv_full[:B_d].repeat_interleave(4, dim=1)
                             h_real_full = extract_decoder_token_features(
-                                decoder, V0_full[:, 1:], use_checkpoint=False
+                                decoder, V0_full[:B_d, 1:], use_checkpoint=False
                             ).to(d_in_dtype)
+                            i_last_d = i_last_full[:B_d]
                             h_fake_det = (
                                 extract_decoder_token_features(
                                     decoder, V_gen_ans.detach(), use_checkpoint=False
@@ -3726,7 +3728,7 @@ def run_alt_training_loop(
                                 else None
                             )
 
-                    # 1) Шаг ProjectedTokenDiscriminator (полный батч real + структурные негативы + lazy Projected R1/R2)
+                    # 1) Шаг ProjectedTokenDiscriminator (real + структурные негативы + lazy Projected R1/R2)
                     opt_disc.zero_grad(set_to_none=True)
                     with torch.autocast(device_type=env.device.type, dtype=torch.bfloat16, enabled=disc_use_amp):
                         d_real_full_p, d_real_full_g = disc(
@@ -3739,12 +3741,12 @@ def run_alt_training_loop(
                         else:
                             d_fake_p, d_fake_g = None, None
 
-                        if B_real >= 2:
+                        if B_d >= 2:
                             hp_wrong = torch.roll(h_prompt_full, shifts=1, dims=0)
                             pm_wrong = torch.roll(p_tok_mask_full, shifts=1, dims=0)
                             d_wrong_p, d_wrong_g = disc(h_real_full, hp_wrong, pm_wrong, add_noise=True)
 
-                            h_mix, mix_valid = build_token_mix_negative(h_real_full, i_last_full)
+                            h_mix, mix_valid = build_token_mix_negative(h_real_full, i_last_d)
                             if bool(mix_valid.any().item()):
                                 d_mix_p, d_mix_g = disc(h_mix, h_prompt_full, p_tok_mask_full, add_noise=True)
                             else:
@@ -3753,7 +3755,7 @@ def run_alt_training_loop(
                             d_wrong_p, d_wrong_g = None, None
                             d_mix_p, d_mix_g, mix_valid = None, None, None
 
-                        h_shuf, shuf_valid = build_token_shuffle_negative(h_real_full, i_last_full)
+                        h_shuf, shuf_valid = build_token_shuffle_negative(h_real_full, i_last_d)
                         if bool(shuf_valid.any().item()):
                             d_shuf_p, d_shuf_g = disc(h_shuf, h_prompt_full, p_tok_mask_full, add_noise=True)
                         else:
@@ -3777,18 +3779,23 @@ def run_alt_training_loop(
                         shuf_valid=shuf_valid,
                         w_fake=w_fake_cur,
                     )
+                    d_loss_scalar = float(l_d.detach().item())
+                    # Освобождаем граф активаций 5 проходов D ДО расчёта double-backward R1/R2
+                    # (экономит ~6–8 ГБ VRAM на T4 при 100% математической эквивалентности градиентов).
+                    l_d.backward()
+                    del d_real_full_p, d_real_full_g, d_fake_p, d_fake_g, d_wrong_p, d_wrong_g
+                    del d_mix_p, d_mix_g, d_shuf_p, d_shuf_g, l_d
+
                     r12_scalar = 0.0
                     r1_interval = max(1, int(getattr(args, "gan_r1_interval", 8)))
                     r1_gamma = float(getattr(args, "gan_r1_gamma", 2.0))
                     if r1_gamma > 0.0 and (disc_steps % r1_interval == 0):
                         r12_val, r1_f, r2_f = compute_projected_r1_r2_penalty(
-                            raw_disc, h_real_full, h_fake_det, h_prompt_full, p_tok_mask_full, max_batch=4
+                            raw_disc, h_real_full, h_fake_det, h_prompt_full, p_tok_mask_full, max_batch=2
                         )
-                        l_d_total = l_d + 0.5 * r1_gamma * r12_val
+                        (0.5 * r1_gamma * r12_val).backward()
                         r12_scalar = r1_f + r2_f
-                    else:
-                        l_d_total = l_d
-                    l_d_total.backward()
+                        del r12_val
                     if world_size > 1 and dist.is_initialized():
                         _d_grads = []
                         for _p in raw_disc.parameters():
@@ -3906,7 +3913,7 @@ def run_alt_training_loop(
                                 p.requires_grad_(req)
 
                     last_gan_metrics = {
-                        "gan/d_loss": float(l_d.detach().item()),
+                        "gan/d_loss": d_loss_scalar,
                         "gan/g_loss": g_loss_scalar,
                         "gan/d_acc": d_m.get("d_acc", last_gan_metrics.get("gan/d_acc", 0.0)),
                         "gan/d_p_fake": d_m.get("d_p_fake", last_gan_metrics.get("gan/d_p_fake", 0.5)),
@@ -3944,6 +3951,9 @@ def run_alt_training_loop(
                             d_wrong_p, d_wrong_g = None, None
 
                     l_d, d_m = r3gan_disc_loss(d_real_p, d_real_g, d_fake_p, d_fake_g, d_wrong_p, d_wrong_g)
+                    d_loss_scalar = float(l_d.detach().item())
+                    l_d.backward()
+                    del d_real_p, d_real_g, d_fake_p, d_fake_g, d_wrong_p, d_wrong_g, l_d
                     r12_scalar = 0.0
                     r1_interval = max(1, int(getattr(args, "gan_r1_interval", 8)))
                     r1_gamma = float(getattr(args, "gan_r1_gamma", 0.5))
@@ -3951,11 +3961,9 @@ def run_alt_training_loop(
                         r12_val, r1_f, r2_f = compute_r1_r2_penalty(
                             raw_disc, V_real_ans_g, V_gen_ans.detach(), Vp_g, pv_g
                         )
-                        l_d_total = l_d + 0.5 * r1_gamma * r12_val
+                        (0.5 * r1_gamma * r12_val).backward()
                         r12_scalar = r1_f + r2_f
-                    else:
-                        l_d_total = l_d
-                    l_d_total.backward()
+                        del r12_val
                     if world_size > 1 and dist.is_initialized():
                         _d_grads = []
                         for _p in raw_disc.parameters():
@@ -4029,7 +4037,7 @@ def run_alt_training_loop(
                                 p.requires_grad_(req)
 
                     last_gan_metrics = {
-                        "gan/d_loss": float(l_d.detach().item()),
+                        "gan/d_loss": d_loss_scalar,
                         "gan/g_loss": g_loss_scalar,
                         "gan/d_acc": d_m["d_acc"],
                         "gan/d_gap": d_m["d_gap"],
