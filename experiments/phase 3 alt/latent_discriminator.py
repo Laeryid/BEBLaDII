@@ -12,7 +12,7 @@
 from __future__ import annotations
 
 import math
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import torch
 import torch.nn as nn
@@ -291,6 +291,95 @@ class LatentPatchDiscriminator(nn.Module):
         return patch_logits.float(), global_logit.float()
 
 
+class AdaptiveDiscController:
+    """
+    Адаптивный контроллер дискриминатора (ADA-style):
+      - Отслеживает EMA вероятности p(D_real > D_fake) = sigmoid(d_real - d_fake).
+      - Держит D в рабочем коридоре [target_low, target_high] (по умолчанию [0.65, 0.80]),
+        плавно снижая lr_D при перевесе D и возвращая при отставании.
+      - При сильном перевесе (ema_p_fake > target_high) плавно режет вес fake-терма
+        в r3gan_disc_loss до fake_min_weight (0.05), переключая фокус D на контрастивные
+        негативы (wrong_prompt / mix / shuf) и не давая D построить стену gap=15.
+    """
+
+    def __init__(
+        self,
+        enabled: bool = True,
+        target_low: float = 0.65,
+        target_high: float = 0.80,
+        gate_high: float = 0.88,
+        ema_beta: float = 0.90,
+        min_lr_mult: float = 0.05,
+        max_lr_mult: float = 1.0,
+        step_down: float = 0.92,
+        step_up: float = 1.05,
+        base_fake_weight: float = 0.45,
+        min_fake_weight: float = 0.05,
+    ) -> None:
+        self.enabled = bool(enabled)
+        self.target_low = float(target_low)
+        self.target_high = float(target_high)
+        self.gate_high = float(max(gate_high, target_high + 1e-3))
+        self.ema_beta = float(ema_beta)
+        self.min_lr_mult = float(min_lr_mult)
+        self.max_lr_mult = float(max_lr_mult)
+        self.step_down = float(step_down)
+        self.step_up = float(step_up)
+        self.base_fake_weight = float(base_fake_weight)
+        self.min_fake_weight = float(min_fake_weight)
+
+        self.ema_p_fake: float = 0.5
+        self.lr_mult: float = 1.0
+        self.updates: int = 0
+
+    def get_fake_weight(self) -> float:
+        if not self.enabled or self.updates == 0:
+            return self.base_fake_weight
+        if self.ema_p_fake <= self.target_high:
+            return self.base_fake_weight
+        if self.ema_p_fake >= self.gate_high:
+            return self.min_fake_weight
+        frac = (self.ema_p_fake - self.target_high) / (self.gate_high - self.target_high)
+        return self.base_fake_weight + frac * (self.min_fake_weight - self.base_fake_weight)
+
+    def update(self, p_fake: float) -> Tuple[float, float]:
+        p_val = float(max(0.0, min(1.0, p_fake)))
+        if self.updates == 0:
+            self.ema_p_fake = p_val
+        else:
+            self.ema_p_fake = self.ema_beta * self.ema_p_fake + (1.0 - self.ema_beta) * p_val
+        self.updates += 1
+        if self.enabled:
+            if self.ema_p_fake > self.target_high:
+                self.lr_mult = max(self.min_lr_mult, self.lr_mult * self.step_down)
+            elif self.ema_p_fake < self.target_low:
+                self.lr_mult = min(self.max_lr_mult, self.lr_mult * self.step_up)
+        return self.lr_mult, self.ema_p_fake
+
+    def apply_lr(self, opt_disc: torch.optim.Optimizer, base_lr: float) -> float:
+        eff_lr = float(base_lr) * (self.lr_mult if self.enabled else 1.0)
+        for pg in opt_disc.param_groups:
+            pg["lr"] = eff_lr
+        return eff_lr
+
+    def state_dict(self) -> Dict[str, Any]:
+        return {
+            "ema_p_fake": float(self.ema_p_fake),
+            "lr_mult": float(self.lr_mult),
+            "updates": int(self.updates),
+        }
+
+    def load_state_dict(self, state: Dict[str, Any]) -> None:
+        if not isinstance(state, dict):
+            return
+        if "ema_p_fake" in state:
+            self.ema_p_fake = float(state["ema_p_fake"])
+        if "lr_mult" in state:
+            self.lr_mult = float(max(self.min_lr_mult, min(self.max_lr_mult, float(state["lr_mult"]))))
+        if "updates" in state:
+            self.updates = int(state["updates"])
+
+
 def r3gan_disc_loss(
     d_real_p: torch.Tensor,
     d_real_g: torch.Tensor,
@@ -306,6 +395,10 @@ def r3gan_disc_loss(
     d_shuf_p: Optional[torch.Tensor] = None,
     d_shuf_g: Optional[torch.Tensor] = None,
     shuf_valid: Optional[torch.Tensor] = None,
+    w_fake: float = 0.45,
+    w_wrong: float = 0.35,
+    w_mix: float = 0.10,
+    w_shuf: float = 0.10,
 ) -> Tuple[torch.Tensor, Dict[str, float]]:
     """
     Релятивистский GAN-лосс дискриминатора (RpGAN / R3GAN) с поддержкой:
@@ -343,30 +436,37 @@ def r3gan_disc_loss(
 
     if d_fake_p is not None and d_fake_g is not None:
         l_fake, _ = _rp_pair(d_real_p, d_real_g, d_fake_p, d_fake_g)
-        terms.append((0.55, l_fake))
+        if float(w_fake) > 0.0:
+            terms.append((float(w_fake), l_fake))
         with torch.no_grad():
             acc_g = (d_real_g > d_fake_g).float().mean()
             acc_p = (d_real_p.mean(dim=-1) > d_fake_p.mean(dim=-1)).float().mean()
             metrics["d_acc"] = float((0.5 * (acc_g + acc_p)).item())
+            p_g = torch.sigmoid(d_real_g - d_fake_g).mean()
+            p_p = torch.sigmoid(d_real_p.mean(dim=-1) - d_fake_p.mean(dim=-1)).mean()
+            metrics["d_p_fake"] = float((0.5 * (p_g + p_p)).item())
             gap_g = (d_real_g - d_fake_g).mean()
             gap_p = (d_real_p - d_fake_p).mean()
             metrics["d_gap"] = float((0.5 * (gap_g + gap_p)).item())
 
     if d_wrong_p is not None and d_wrong_g is not None:
         l_wrong, w_acc = _rp_pair(rp_full, rg_full, d_wrong_p, d_wrong_g)
-        terms.append((0.20, l_wrong))
+        if float(w_wrong) > 0.0:
+            terms.append((float(w_wrong), l_wrong))
         metrics["d_wrong_acc"] = w_acc
 
     if d_mix_p is not None and d_mix_g is not None:
         if mix_valid is None or bool(mix_valid.any().item()):
             l_mix, m_acc = _rp_pair(rp_full, rg_full, d_mix_p, d_mix_g, valid=mix_valid)
-            terms.append((0.15, l_mix))
+            if float(w_mix) > 0.0:
+                terms.append((float(w_mix), l_mix))
             metrics["d_mix_acc"] = m_acc
 
     if d_shuf_p is not None and d_shuf_g is not None:
         if shuf_valid is None or bool(shuf_valid.any().item()):
             l_shuf, s_acc = _rp_pair(rp_full, rg_full, d_shuf_p, d_shuf_g, valid=shuf_valid)
-            terms.append((0.10, l_shuf))
+            if float(w_shuf) > 0.0:
+                terms.append((float(w_shuf), l_shuf))
             metrics["d_shuf_acc"] = s_acc
 
     if not terms:
@@ -480,10 +580,15 @@ def rollout_pure_noise_ode_diff(
     use_amp: bool = False,
     amp_dtype: torch.dtype = torch.bfloat16,
     with_grad: bool = True,
+    V_0_ans: Optional[torch.Tensor] = None,
+    t_start: float = 1.0,
+    add_noise_fn: Optional[Callable[..., torch.Tensor]] = None,
+    cfg_scale: float = 1.0,
 ) -> torch.Tensor:
     """
-    Дифференцируемый ODE_euler rollout из полного шума t=1.0 -> 0 с gradient checkpointing
-    по шагам (чтобы градиент доходил обратно до k=0).
+    Дифференцируемый ODE_euler rollout из t_start -> 0 (по умолчанию t_start=1.0, полный шум;
+    при t_start < 1.0 и переданном V_0_ans — curriculum partial-noise rollout) с gradient checkpointing
+    по шагам и опциональным CFG (uncond-ветка под no_grad для экономии VRAM и усиления cond-градиента).
     """
     B, _, K_ax, D_ax = sep_exp.shape
     N = int(n_canvas)
@@ -492,10 +597,23 @@ def rollout_pure_noise_ode_diff(
     sep_f = sep_exp[:, :1].float()
     vp_in = V_prompt.to(in_dtype)
     m_full = torch.ones(B, device=device, dtype=torch.float32)
+    m_zero = torch.zeros(B, device=device, dtype=torch.float32)
+    p_zero = torch.zeros_like(p_valid)
+    t_s = float(max(0.05, min(1.0, t_start)))
+    cfg_val = float(cfg_scale)
 
-    eps = torch.randn((B, N - 1, K_ax, D_ax), device=device, dtype=torch.float32) * float(sigma_noise)
-    V_cur = torch.cat([sep_f, eps], dim=1)
-    t_grid = build_t_grid_fn(int(num_steps), device=device, mode="sd3", shift=0.55)
+    eps_raw = torch.randn((B, N - 1, K_ax, D_ax), device=device, dtype=torch.float32)
+    if t_s < 0.999 and V_0_ans is not None and add_noise_fn is not None:
+        t_init = torch.full((B, N - 1), t_s, device=device, dtype=torch.float32)
+        v_ans_init = add_noise_fn(
+            V_0_ans.float(), t_init, eps_raw, delta=float(axis_shift_delta), sigma_noise=float(sigma_noise)
+        )
+        t_grid = build_t_grid_fn(int(num_steps), device=device, mode="sd3", shift=0.55) * t_s
+    else:
+        v_ans_init = eps_raw * float(sigma_noise)
+        t_grid = build_t_grid_fn(int(num_steps), device=device, mode="sd3", shift=0.55)
+
+    V_cur = torch.cat([sep_f, v_ans_init], dim=1)
 
     def _ode_step_fn(
         v_in: torch.Tensor,
@@ -503,6 +621,7 @@ def rollout_pure_noise_ode_diff(
         rk_arg: Optional[torch.Tensor],
         ratio_arg: torch.Tensor,
         is_final: bool,
+        step_cfg: float,
     ) -> torch.Tensor:
         with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
             v0_k, _, _ = model(
@@ -516,6 +635,21 @@ def rollout_pure_noise_ode_diff(
                 return_sink_weights=False,
             )
         v0_f = v0_k.float()
+        if abs(step_cfg - 1.0) > 1e-4:
+            with torch.no_grad():
+                with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
+                    v0_u, _, _ = model(
+                        V_t=v_in.detach().to(in_dtype),
+                        t_mat=tm_arg,
+                        V_prompt=vp_in,
+                        prompt_valid_mask=p_valid,
+                        prompt_attn_mask=p_zero,
+                        m_prompt=m_zero,
+                        radar_sigma=rk_arg,
+                        return_sink_weights=False,
+                    )
+            v0_u_f = v0_u.float().detach()
+            v0_f = v0_u_f + step_cfg * (v0_f - v0_u_f)
         if is_final:
             return torch.cat([sep_f, v0_f[:, 1:]], dim=1)
         return torch.cat([sep_f, v0_f[:, 1:] + ratio_arg * (v_in[:, 1:] - v0_f[:, 1:])], dim=1)
@@ -541,14 +675,15 @@ def rollout_pure_noise_ode_diff(
             torch.tensor(tn, device=device, dtype=torch.float32), delta=float(axis_shift_delta)
         ).view(1, 1, K_ax, 1)
         ratio_ax = tn_ax / tc_ax
+        step_cfg = cfg_val if (abs(cfg_val - 1.0) > 1e-4 and 0.25 <= tc <= 0.95) else 1.0
 
         if with_grad:
             V_cur = torch.utils.checkpoint.checkpoint(
-                _ode_step_fn, V_cur, tm, rk, ratio_ax, is_final, use_reentrant=False
+                _ode_step_fn, V_cur, tm, rk, ratio_ax, is_final, step_cfg, use_reentrant=False
             )
         else:
             with torch.no_grad():
-                V_cur = _ode_step_fn(V_cur, tm, rk, ratio_ax, is_final)
+                V_cur = _ode_step_fn(V_cur, tm, rk, ratio_ax, is_final, step_cfg)
 
     return V_cur
 

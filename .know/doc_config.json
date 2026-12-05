@@ -1664,6 +1664,15 @@
       "depends_on": [],
       "summary": "ADR 151: Projected Token Cross-Encoder R3GAN с TokenDepthDCA для Phase 3 Alt v2",
       "status": "accepted"
+    },
+    "decisions/152_adaptive_projected_r3gan_curriculum_grad_balance.md": {
+      "description": "ADR 152: Adaptive Projected R3GAN: контроллер D, баланс градиента GAN/FM, Instance Noise и Curriculum t_start + CFG (accepted)",
+      "covers": [
+        "Architecture Decisions"
+      ],
+      "depends_on": [],
+      "summary": "ADR 152: Adaptive Projected R3GAN: контроллер D, баланс градиента GAN/FM, Instance Noise и Curriculum t_start + CFG",
+      "status": "accepted"
     }
   },
   "knowledge_system": {
