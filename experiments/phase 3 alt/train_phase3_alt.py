@@ -273,6 +273,8 @@ class AltEnvironmentConfig:
             output_dir = "/kaggle/working/output_phase3_alt"
             checkpoint_dir = "/kaggle/working/checkpoints/phase3_alt"
             search_roots = [
+                "/kaggle/input/datasets/bogdanbuliakov/bebladii-planc-phase3-data",
+                "/kaggle/input/bebladii-planc-phase3-data",
                 "/kaggle/input/datasets/bogdanbuliakov/bebladii-planc-phase2-data",
                 "/kaggle/input/datasets/bogdanbuliakov/bebladii-planc-phase1-data",
                 "/kaggle/input/bebladii-planc-phase2-data",
@@ -281,8 +283,12 @@ class AltEnvironmentConfig:
                 project_root,
             ]
             train_data_path = resolve_file_path(
-                "train_phase6.parquet",
+                "train_phase3.parquet",
                 [
+                    "/kaggle/input/datasets/bogdanbuliakov/bebladii-planc-phase3-data/data/train_phase3.parquet",
+                    "/kaggle/input/datasets/bogdanbuliakov/bebladii-planc-phase3-data/train_phase3.parquet",
+                    "/kaggle/input/bebladii-planc-phase3-data/data/train_phase3.parquet",
+                    "/kaggle/input/bebladii-planc-phase3-data/train_phase3.parquet",
                     "/kaggle/input/datasets/bogdanbuliakov/bebladii-planc-phase2-data/data/train_phase2.parquet",
                     "/kaggle/input/bebladii-planc-phase2-data/data/train_phase2.parquet",
                     os.path.join(project_root, "BEBLaDII-planB-Phase6-Data", "phase 6", "data", "train_phase6.parquet"),
@@ -290,8 +296,12 @@ class AltEnvironmentConfig:
                 search_roots,
             )
             val_data_path = resolve_file_path(
-                "val_phase6.parquet",
+                "val_phase3.parquet",
                 [
+                    "/kaggle/input/datasets/bogdanbuliakov/bebladii-planc-phase3-data/data/val_phase3.parquet",
+                    "/kaggle/input/datasets/bogdanbuliakov/bebladii-planc-phase3-data/val_phase3.parquet",
+                    "/kaggle/input/bebladii-planc-phase3-data/data/val_phase3.parquet",
+                    "/kaggle/input/bebladii-planc-phase3-data/val_phase3.parquet",
                     "/kaggle/input/datasets/bogdanbuliakov/bebladii-planc-phase2-data/data/val_phase2.parquet",
                     "/kaggle/input/bebladii-planc-phase2-data/data/val_phase2.parquet",
                     os.path.join(project_root, "BEBLaDII-planB-Phase6-Data", "phase 6", "data", "val_phase6.parquet"),
