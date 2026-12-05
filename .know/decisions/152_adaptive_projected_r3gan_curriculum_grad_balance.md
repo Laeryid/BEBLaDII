@@ -1,8 +1,12 @@
 <!-- created: 2026-12-05 -->
-<!-- status: accepted -->
+<!-- status: superseded -->
+<!-- superseded_by: 153 -->
 # ADR 152: Adaptive Projected R3GAN: контроллер D, баланс градиента GAN/FM, Instance Noise и Curriculum t_start + CFG
 
-**Status**: accepted  
+> [!WARNING]
+> **This ADR is superseded by [ADR 153: Any-Order Progressive Crystallization (Diffusion Forcing) и --init-from-ema в Phase 3 Alt v2](./153_phase3_alt_v2_any_order_diffusion_forcing.md).**
+
+**Status**: Superseded by [ADR 153](./153_phase3_alt_v2_any_order_diffusion_forcing.md)
 **Date**: 2026-12-05  
 **Git Commit**: `05f219a` (branch: `main`)  
 **Author**: Bogdan Buliakov  

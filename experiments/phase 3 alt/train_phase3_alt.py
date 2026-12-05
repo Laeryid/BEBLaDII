@@ -2437,11 +2437,36 @@ def load_alt_checkpoint(
     disc: Optional[nn.Module] = None,
     opt_disc: Optional[torch.optim.Optimizer] = None,
     disc_ctrl: Optional[AdaptiveDiscController] = None,
+    init_from_ema: bool = False,
 ) -> int:
     ckpt = torch.load(path, map_location=device, weights_only=False)
     raw_model = getattr(model, "module", model)
     sd = {k.replace("module.", ""): v for k, v in ckpt["model_state_dict"].items()}
     raw_model.load_state_dict(sd, strict=True)
+
+    if init_from_ema:
+        if ckpt.get("ema_state_dict") is not None:
+            if ema is not None:
+                ema.load_state_dict(ckpt["ema_state_dict"])
+                ema.apply_shadow(raw_model)
+                ema.backup = {}
+            else:
+                tmp_ema = EMAModel(raw_model, device=device)
+                tmp_ema.load_state_dict(ckpt["ema_state_dict"])
+                tmp_ema.apply_shadow(raw_model)
+                tmp_ema.backup = {}
+            print(
+                f"[Resume] --init-from-ema: EMA-веса из {path} скопированы в ONLINE и EMA; "
+                f"оптимизаторы и дискриминатор сброшены (step={int(ckpt.get('step', 0))}).",
+                flush=True,
+            )
+        else:
+            print(
+                f"[Resume Warning] --init-from-ema запрошен, но ema_state_dict отсутствует в {path}; "
+                f"используются ONLINE-веса, оптимизаторы сброшены.",
+                flush=True,
+            )
+        return int(ckpt.get("step", 0))
 
     # Сохраняем актуальные base_lr и имена групп до загрузки, чтобы новые CLI-настройки (напр., dca_lr) не затирались чекпоинтом
     desired_group_meta = [
@@ -2635,6 +2660,81 @@ def sample_alt_noise_schedule(
       * 10% Cloze & Crystal Anchors: 15-55% чистых/мягких якорей, остальные в t=1.0 (60%) или поячеечный U(0.65, 1.0)
       * 10% Rolling Wave Gradient: [0.05..0.30] -> [0.85..1.0].
     """
+    if mode == "any_order":
+        # Any-Order Progressive Crystallization / Diffusion Forcing (ячейка = цельный смысловой концепт):
+        # 45% Wave Crystallization (p_clean чистых якорей + активная волна t_wave + замороженный фон t=1.0)
+        # 25% Dense Any-Order Cloze (p_clean чистых якорей + все остальные на t_wave)
+        # 20% Uniform / High-Noise Diffusion (удержание Sim_Gr, VOID_F1, Rollout(t65->0))
+        # 10% Pure Start Wave-1 (0% якорей, 10-30% активны на t_wave, 70-90% заморожены на t=1.0)
+        n_ans = int(seq_len) - 1
+        t_mat = torch.zeros(batch_size, int(seq_len), device=device, dtype=torch.float32)
+        regimes = torch.rand(batch_size, device=device)
+
+        for b in range(batch_size):
+            r = float(regimes[b].item())
+            if r < 0.45:
+                # 45% Any-Order Wave Crystallization: чистые якоря + активная волна + замороженные t=1.0
+                p_clean = float(torch.empty(1, device=device).uniform_(0.05, 0.85).item())
+                n_clean = max(1, min(n_ans - 1, int(round(n_ans * p_clean))))
+                perm = torch.randperm(n_ans, device=device)
+                clean_idx = perm[:n_clean]
+                rem_idx = perm[n_clean:]
+                n_rem = int(rem_idx.numel())
+                p_act = float(torch.empty(1, device=device).uniform_(0.15, 1.0).item())
+                n_act = max(1, min(n_rem, int(round(n_rem * p_act))))
+                act_idx = rem_idx[:n_act]
+                froz_idx = rem_idx[n_act:]
+
+                t_ans = torch.ones(n_ans, device=device, dtype=torch.float32)
+                if float(torch.rand(1, device=device).item()) < 0.80:
+                    t_ans[clean_idx] = 0.0
+                else:
+                    t_ans[clean_idx] = torch.empty(n_clean, device=device, dtype=torch.float32).uniform_(0.01, 0.10)
+
+                t_wave = float(torch.empty(1, device=device).uniform_(0.05, 1.0).item())
+                jitter = torch.empty(n_act, device=device, dtype=torch.float32).uniform_(-0.05, 0.05)
+                t_ans[act_idx] = (t_wave + jitter).clamp(0.01, 1.0)
+                if froz_idx.numel() > 0:
+                    t_ans[froz_idx] = 1.0
+            elif r < 0.70:
+                # 25% Dense Any-Order Cloze: чистые якоря + все остальные на t_wave
+                p_clean = float(torch.empty(1, device=device).uniform_(0.05, 0.85).item())
+                n_clean = max(1, min(n_ans - 1, int(round(n_ans * p_clean))))
+                perm = torch.randperm(n_ans, device=device)
+                clean_idx = perm[:n_clean]
+                act_idx = perm[n_clean:]
+                t_wave = float(torch.empty(1, device=device).uniform_(0.05, 0.995).item())
+                t_ans = sample_per_cell_t(
+                    t_wave, n_ans, device, jitter_sigma=0.35, crystal_prob=0.0
+                )
+                if float(torch.rand(1, device=device).item()) < 0.85:
+                    t_ans[clean_idx] = 0.0
+                else:
+                    t_ans[clean_idx] = torch.empty(n_clean, device=device, dtype=torch.float32).uniform_(0.01, 0.10)
+            elif r < 0.90:
+                # 20% Uniform / High-Noise Diffusion (поддержка Sim_Gr, VOID_F1, Rollout t65->0)
+                if float(torch.rand(1, device=device).item()) < 0.50:
+                    t_base = float(torch.empty(1, device=device).uniform_(0.50, 1.0).item())
+                else:
+                    t_base = float(torch.empty(1, device=device).uniform_(0.02, 0.65).item())
+                t_ans = sample_per_cell_t(
+                    t_base, n_ans, device, jitter_sigma=cell_t_jitter, crystal_prob=cell_t_crystal_prob
+                )
+            else:
+                # 10% Wave-1 Pure Start: 0% якорей, 10-30% активны на t_wave, 70-90% заморожены на t=1.0
+                p_act = float(torch.empty(1, device=device).uniform_(0.10, 0.30).item())
+                n_act = max(1, min(n_ans - 1, int(round(n_ans * p_act))))
+                perm = torch.randperm(n_ans, device=device)
+                act_idx = perm[:n_act]
+                t_ans = torch.ones(n_ans, device=device, dtype=torch.float32)
+                t_wave = float(torch.empty(1, device=device).uniform_(0.05, 1.0).item())
+                jitter = torch.empty(n_act, device=device, dtype=torch.float32).uniform_(-0.05, 0.05)
+                t_ans[act_idx] = (t_wave + jitter).clamp(0.01, 1.0)
+
+            t_mat[b, 1:] = t_ans
+        t_mat[:, 0] = 0.0
+        return t_mat
+
     if mode == "structured":
         n_ans = int(seq_len) - 1
         t_mat = torch.zeros(batch_size, int(seq_len), device=device, dtype=torch.float32)
@@ -3022,11 +3122,21 @@ def _run_alt_validation(
         flush=True,
     )
     if "val/rollout_t65_sim_gr" in val_res:
+        ao_str = ""
+        if "val/anchor_infill_sim_gr" in val_res:
+            ao_str = (
+                f" | Anchor25->80: SimGr={val_res['val/anchor_infill_sim_gr']:.4f} "
+                f"TokAcc={val_res['val/anchor_infill_tok_acc']:.3f} | "
+                f"AnyOrder: div={val_res.get('val/any_order_div', 0.0):.3f} "
+                f"rad={val_res.get('val/any_order_rad', 0.0):.3f} "
+                f"ent={val_res.get('val/any_order_ent', 0.0):.2f}"
+            )
         print(
             f"  [Alt Probe @ {step}] Rollout(t65->0): SimGr={val_res['val/rollout_t65_sim_gr']:.4f} "
             f"TokAcc={val_res['val/rollout_t65_tok_acc']:.3f} rad={val_res['val/rollout_t65_rad']:.3f} | "
             f"t90: SimGr={val_res['val/sim_gr_t90']:.4f} TokAcc={val_res['val/tok_acc_t90']:.3f} CE={val_res['val/ce_t90']:.2f} | "
-            f"Gen(1->0): ent={val_res['val/gen_ent']:.2f} div={val_res.get('val/gen_div', 0.0):.3f} rad={val_res['val/gen_rad']:.3f}",
+            f"Gen(1->0): ent={val_res['val/gen_ent']:.2f} div={val_res.get('val/gen_div', 0.0):.3f} rad={val_res['val/gen_rad']:.3f}"
+            + ao_str,
             flush=True,
         )
     for idx_g, gs in enumerate(gen_samples):
@@ -4441,6 +4551,130 @@ def evaluate_rollout_t90_probe(
     gen_ent = float(sum(ent_vals) / len(ent_vals)) if ent_vals else 0.0
     gen_div = float(sum(div_vals) / len(div_vals)) if div_vals else 0.0
 
+    # 4. AnchorInfill(25% чистых якорей t=0, остальные 75% на t=0.80): целевая метрика Any-Order
+    n_ans_p = N - 1
+    gen_ao = torch.Generator(device="cpu").manual_seed(seed + 137)
+    t_anc = torch.full((B, N), 0.80, device=device, dtype=torch.float32)
+    t_anc[:, 0] = 0.0
+    anc_mask = torch.zeros((B, n_ans_p), device=device, dtype=torch.bool)
+    n_anc = max(1, int(round(0.25 * n_ans_p)))
+    for b in range(B):
+        perm_b = torch.randperm(n_ans_p, generator=gen_ao).to(device)[:n_anc]
+        anc_mask[b, perm_b] = True
+        t_anc[b, 1:][perm_b] = 0.0
+    V_t_anc = add_axis_shifted_noise(V_0, t_anc, eps, delta=delta, sigma_noise=SIGMA_NOISE)
+    V_t_anc[:, 0] = sep_exp[:, 0]
+    V_t_anc[:, 1:] = torch.where(anc_mask.unsqueeze(-1).unsqueeze(-1), V_ans_0, V_t_anc[:, 1:])
+    rad_anc = compute_radar_sigma(decoder, V_t_anc, use_amp=use_amp, amp_dtype=amp_dtype)
+    with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
+        v0_anc, _, _ = raw_model(
+            V_t=V_t_anc.to(in_dtype), t_mat=t_anc, V_prompt=V_prompt.to(in_dtype),
+            prompt_valid_mask=p_valid, prompt_attn_mask=p_valid, m_prompt=m_full,
+            radar_sigma=rad_anc, return_sink_weights=False,
+        )
+    v0_anc_ans = v0_anc.float()[:, 1:]
+    eval_infill_mask = ans_content & (~anc_mask)
+    anchor_infill_sim_gr = (
+        float(sim_gr(v0_anc_ans[eval_infill_mask], V_ans_0[eval_infill_mask]).mean().item())
+        if eval_infill_mask.any()
+        else 0.0
+    )
+    tot_corr_ai, tot_cnt_ai = 0.0, 0.0
+    for b in range(B):
+        idx_c = torch.where(ans_content[b])[0]
+        if idx_c.numel() == 0:
+            continue
+        n_k = int(idx_c.max().item()) + 1
+        with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
+            lb = decoder(v0_anc_ans[b : b + 1, :n_k].to(dec_dtype))[0].float().view(n_k, 4, -1)
+        m_b = eval_infill_mask[b, :n_k].unsqueeze(-1) & (ans_tok_4[b, :n_k] != PAD_TOKEN_ID)
+        if m_b.any():
+            tot_corr_ai += float((lb.argmax(dim=-1)[m_b] == ans_tok_4[b, :n_k][m_b]).float().sum().item())
+            tot_cnt_ai += float(m_b.sum().item())
+    anchor_infill_tok_acc = (tot_corr_ai / tot_cnt_ai) if tot_cnt_ai > 0 else 0.0
+
+    # 5. Any-Order ConfAnchor (5 волн x 3 шага на Bg=2: оркестратор задаёт волны, ядро выбирает min radar_sigma)
+    ao_waves = (0.10, 0.25, 0.50, 0.75, 1.00)
+    ao_steps = 3
+    t_grid_ao = build_t_grid(ao_steps, device=device, mode="sd3", shift=0.55)
+    V_ao = torch.cat([sep_exp[:Bg], eps[:Bg, 1:] * SIGMA_NOISE], dim=1)
+    t_ao = torch.ones((Bg, N), device=device, dtype=torch.float32)
+    t_ao[:, 0] = 0.0
+    done_ao = torch.zeros((Bg, n_ans_p), device=device, dtype=torch.bool)
+    for w_frac in ao_waves:
+        target_k = min(n_ans_p, max(1, int(math.ceil(w_frac * n_ans_p))))
+        # Пробный шаг для выбора самых уверенных (min radar_sigma)
+        rk_p = compute_radar_sigma(decoder, V_ao, use_amp=use_amp, amp_dtype=amp_dtype)
+        with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
+            v0_p, _, _ = raw_model(
+                V_t=V_ao.to(in_dtype), t_mat=t_ao, V_prompt=Vp_g,
+                prompt_valid_mask=pv_g, prompt_attn_mask=pv_g, m_prompt=mf_g,
+                radar_sigma=rk_p, return_sink_weights=False,
+            )
+        rad_p = compute_radar_sigma(decoder, v0_p.float(), use_amp=use_amp, amp_dtype=amp_dtype)[:, 1:]
+        act_ao = torch.zeros((Bg, n_ans_p), device=device, dtype=torch.bool)
+        for b in range(Bg):
+            need = max(0, target_k - int(done_ao[b].sum().item()))
+            if need > 0:
+                sc = rad_p[b].clone()
+                sc[done_ao[b]] = float("inf")
+                act_ao[b, torch.topk(sc, k=need, largest=False).indices] = True
+        if not act_ao.any():
+            continue
+        act_c = torch.zeros((Bg, N), device=device, dtype=torch.bool)
+        act_c[:, 1:] = act_ao
+        for k in range(ao_steps):
+            tc = float(t_grid_ao[k].item())
+            tn = float(t_grid_ao[k + 1].item())
+            t_ao = torch.where(act_c, torch.full_like(t_ao, tc), t_ao)
+            t_ao[:, 0] = 0.0
+            rk = compute_radar_sigma(decoder, V_ao, use_amp=use_amp, amp_dtype=amp_dtype)
+            with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
+                v0_k, _, _ = raw_model(
+                    V_t=V_ao.to(in_dtype), t_mat=t_ao, V_prompt=Vp_g,
+                    prompt_valid_mask=pv_g, prompt_attn_mask=pv_g, m_prompt=mf_g,
+                    radar_sigma=rk, return_sink_weights=False,
+                )
+            v0_kf = v0_k.float()
+            if tn <= 1e-6:
+                V_ao[:, 1:] = torch.where(act_ao.unsqueeze(-1).unsqueeze(-1), v0_kf[:, 1:], V_ao[:, 1:])
+                t_ao = torch.where(act_c, torch.zeros_like(t_ao), t_ao)
+                done_ao = done_ao | act_ao
+            else:
+                tn_mat = torch.full((Bg, N), tn, device=device, dtype=torch.float32)
+                tn_mat[:, 0] = 0.0
+                eps_step = torch.randn(V_ao.shape, generator=gen_ao, dtype=torch.float32).to(device)
+                V_step = add_axis_shifted_noise(v0_kf, tn_mat, eps_step, delta=delta, sigma_noise=SIGMA_NOISE)
+                V_ao = torch.where(act_c.unsqueeze(-1).unsqueeze(-1), V_step, V_ao)
+            V_ao[:, 0] = sep_exp[:Bg, 0]
+
+    V_ao_ans = V_ao[:, 1:]
+    is_v_ao = detect_void_mask(V_ao_ans, void_dev)
+    rad_ao_all = compute_radar_sigma(decoder, V_ao, use_amp=use_amp, amp_dtype=amp_dtype)
+    any_order_rad = float(rad_ao_all[:, 1:][~is_v_ao].mean().item()) if (rad_ao_all is not None and (~is_v_ao).any()) else 0.0
+    ao_ent_vals: List[float] = []
+    ao_div_vals: List[float] = []
+    for b in range(Bg):
+        v_idx = torch.where(is_v_ao[b])[0]
+        n_k = int(v_idx[0].item()) if v_idx.numel() > 0 else n_ans_p
+        if n_k <= 0:
+            continue
+        if n_k >= 2:
+            v_c = V_ao_ans[b, :n_k].float()
+            g_c = torch.matmul(v_c, v_c.transpose(-2, -1))
+            norm_g = torch.sqrt((g_c ** 2).sum(dim=(-2, -1)) + 1e-12)
+            cross_c = torch.einsum("ikd,jld->ijkl", v_c, v_c)
+            sim_mat = (cross_c ** 2).sum(dim=(-2, -1)) / (norm_g.unsqueeze(1) * norm_g.unsqueeze(0) + 1e-8)
+            eye_m = torch.eye(n_k, device=device, dtype=torch.bool)
+            ao_div_vals.append(1.0 - float(sim_mat[~eye_m].mean().item()))
+        with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
+            lb = decoder(V_ao_ans[b : b + 1, :n_k].to(dec_dtype))[0].float()
+        pb = F.softmax(lb, dim=-1)
+        lpb = F.log_softmax(lb, dim=-1)
+        ao_ent_vals.append(float((-(pb * lpb).sum(dim=-1)).mean().item()))
+    any_order_ent = float(sum(ao_ent_vals) / len(ao_ent_vals)) if ao_ent_vals else 0.0
+    any_order_div = float(sum(ao_div_vals) / len(ao_div_vals)) if ao_div_vals else 0.0
+
     if was_training:
         raw_model.train()
     return {
@@ -4453,6 +4687,11 @@ def evaluate_rollout_t90_probe(
         "val/gen_ent": gen_ent,
         "val/gen_div": gen_div,
         "val/gen_rad": gen_rad,
+        "val/anchor_infill_sim_gr": anchor_infill_sim_gr,
+        "val/anchor_infill_tok_acc": anchor_infill_tok_acc,
+        "val/any_order_div": any_order_div,
+        "val/any_order_rad": any_order_rad,
+        "val/any_order_ent": any_order_ent,
     }
 
 
@@ -4614,8 +4853,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--dca-lr", "--dca_lr", dest="dca_lr", type=float, default=1.5e-3, help="Повышенный LR для слотов DCA (dca_q, dca_kv, final_dca)")
     parser.add_argument(
         "--noise-schedule", "--noise_schedule", dest="noise_schedule", type=str, default="high_noise",
-        choices=["high_noise", "balanced", "structured"],
-        help="Распределение сэмплирования шума t: high_noise, balanced или structured (без плоского шума).",
+        choices=["high_noise", "balanced", "structured", "any_order"],
+        help="Распределение сэмплирования шума t: high_noise, balanced, structured или any_order (Diffusion Forcing / якорные волны).",
     )
     parser.add_argument(
         "--cell-t-jitter", "--cell_t_jitter", dest="cell_t_jitter", type=float, default=0.55,
@@ -4720,6 +4959,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--save-every", "--save_every", dest="save_every", type=int, default=500)
     parser.add_argument("--max-session-minutes", "--max_session_minutes", dest="max_session_minutes", type=float, default=0.0)
     parser.add_argument("--resume-ckpt", "--resume_ckpt", dest="resume_ckpt", type=str, default="auto")
+    parser.add_argument(
+        "--init-from-ema", "--init_from_ema", dest="init_from_ema", action="store_true",
+        help="При resume загрузить ema_state_dict прямо в ONLINE и EMA, сбросив состояния оптимизаторов и дискриминатора.",
+    )
     parser.add_argument("--checkpoint-dir", "--checkpoint_dir", dest="checkpoint_dir", type=str, default="")
     parser.add_argument("--output-dir", "--output_dir", dest="output_dir", type=str, default="")
     parser.add_argument("--gcs-dir", "--gcs_dir", dest="gcs_dir", type=str, default="")
@@ -5081,6 +5324,7 @@ def main(args: Optional[argparse.Namespace] = None) -> None:
         start_step = load_alt_checkpoint(
             resume_path, model, opt_muon, opt_adamw, env.device, ema=ema, scaler=scaler,
             disc=disc, opt_disc=opt_disc, disc_ctrl=disc_ctrl,
+            init_from_ema=bool(getattr(args, "init_from_ema", False)),
         )
 
     sampler = (

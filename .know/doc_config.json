@@ -1666,12 +1666,22 @@
       "status": "accepted"
     },
     "decisions/152_adaptive_projected_r3gan_curriculum_grad_balance.md": {
-      "description": "ADR 152: Adaptive Projected R3GAN: контроллер D, баланс градиента GAN/FM, Instance Noise и Curriculum t_start + CFG (accepted)",
+      "description": "ADR 152: Adaptive Projected R3GAN: контроллер D, баланс градиента GAN/FM, Instance Noise и Curriculum t_start + CFG (Superseded by ADR 153)",
       "covers": [
         "Architecture Decisions"
       ],
       "depends_on": [],
       "summary": "ADR 152: Adaptive Projected R3GAN: контроллер D, баланс градиента GAN/FM, Instance Noise и Curriculum t_start + CFG",
+      "status": "superseded",
+      "superseded_by": "153"
+    },
+    "decisions/153_phase3_alt_v2_any_order_diffusion_forcing.md": {
+      "description": "ADR 153: Any-Order Progressive Crystallization (Diffusion Forcing) и --init-from-ema в Phase 3 Alt v2 (accepted)",
+      "covers": [
+        "Architecture Decisions"
+      ],
+      "depends_on": [],
+      "summary": "ADR 153: Any-Order Progressive Crystallization (Diffusion Forcing) и --init-from-ema в Phase 3 Alt v2",
       "status": "accepted"
     }
   },
