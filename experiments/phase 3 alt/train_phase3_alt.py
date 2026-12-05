@@ -3081,6 +3081,7 @@ def build_multistep_ode_warmup(
     pure_noise_prob: float = 0.25,
     cell_t_jitter: float = 0.55,
     cell_t_crystal_prob: float = 0.04,
+    fixed_n_train: Optional[int] = None,
 ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, int, int]:
     """
     Многошаговый ODE-прогрев без градиента (Exposure Bias Mitigation):
@@ -3107,10 +3108,15 @@ def build_multistep_ode_warmup(
         t_start = float(t_start_min) + float(torch.rand(1).item()) * max(0.0, float(t_start_max) - float(t_start_min))
     t_grid = build_t_grid(total_steps, device=device, mode="sd3", shift=0.55) * t_start
 
-    max_w = max(1, min(int(warmup_max), total_steps - 1))
-    n_warmup = int(torch.randint(1, max_w + 1, (1,)).item())
-    max_tr = max(1, min(int(train_steps_max), total_steps - n_warmup))
-    n_train = int(torch.randint(1, max_tr + 1, (1,)).item())
+    if fixed_n_train is not None:
+        n_train = max(1, min(int(fixed_n_train), total_steps - 1))
+        max_w = max(1, min(int(warmup_max), total_steps - n_train))
+        n_warmup = int(torch.randint(1, max_w + 1, (1,)).item())
+    else:
+        max_w = max(1, min(int(warmup_max), total_steps - 1))
+        n_warmup = int(torch.randint(1, max_w + 1, (1,)).item())
+        max_tr = max(1, min(int(train_steps_max), total_steps - n_warmup))
+        n_train = int(torch.randint(1, max_tr + 1, (1,)).item())
 
     if use_pure_noise:
         t0_mat = torch.ones((B, N), device=device, dtype=torch.float32)
@@ -3396,12 +3402,32 @@ def run_alt_training_loop(
                 last_gan_batch = (V_prompt, V_0, p_valid, sep_exp, prompt_ids_cur, i_last)
                 p_attn_mask, m_prompt = apply_prompt_dropout(p_valid)
 
-                use_rollout = (
-                    step >= args.rollout_start_step
-                    and float(args.rollout_prob) > 0.0
-                    and float(torch.rand(1, device=env.device).item()) < float(args.rollout_prob)
-                )
                 rollout_mode = str(getattr(args, "rollout_mode", "multistep_ode"))
+                rollout_tr_max = max(1, int(getattr(args, "rollout_train_steps_max", 4)))
+                if is_main_process:
+                    _use_r = (
+                        1
+                        if (
+                            step >= args.rollout_start_step
+                            and float(args.rollout_prob) > 0.0
+                            and float(torch.rand(1, device=env.device).item()) < float(args.rollout_prob)
+                        )
+                        else 0
+                    )
+                    _n_tr_sync = (
+                        int(torch.randint(1, rollout_tr_max + 1, (1,)).item())
+                        if (_use_r == 1 and rollout_mode == "multistep_ode")
+                        else 1
+                    )
+                else:
+                    _use_r = 0
+                    _n_tr_sync = 1
+                if world_size > 1 and dist.is_initialized():
+                    _r_sync = torch.tensor([_use_r, _n_tr_sync], device=env.device, dtype=torch.int64)
+                    dist.broadcast(_r_sync, src=0)
+                    _use_r = int(_r_sync[0].item())
+                    _n_tr_sync = int(_r_sync[1].item())
+                use_rollout = bool(_use_r == 1)
                 is_multistep = use_rollout and (rollout_mode == "multistep_ode")
                 cell_t_jitter = float(getattr(args, "cell_t_jitter", 0.55))
                 cell_t_crystal_prob = float(getattr(args, "cell_t_crystal_prob", 0.04))
@@ -3416,12 +3442,13 @@ def run_alt_training_loop(
                         use_amp=env.use_amp,
                         amp_dtype=env.amp_dtype,
                         warmup_max=int(getattr(args, "rollout_warmup_max", 5)),
-                        train_steps_max=int(getattr(args, "rollout_train_steps_max", 4)),
+                        train_steps_max=rollout_tr_max,
                         t_start_min=float(getattr(args, "rollout_t_start_min", 0.60)),
                         t_start_max=float(getattr(args, "rollout_t_start_max", 0.95)),
                         pure_noise_prob=float(getattr(args, "rollout_pure_noise_prob", 0.25)),
                         cell_t_jitter=cell_t_jitter,
                         cell_t_crystal_prob=cell_t_crystal_prob,
+                        fixed_n_train=_n_tr_sync,
                     )
                     t_mat = None
                     radar_sigma = None
