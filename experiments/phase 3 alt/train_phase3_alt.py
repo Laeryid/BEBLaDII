@@ -256,13 +256,11 @@ class AltEnvironmentConfig:
         cpu_bf16: bool = False,
         amp_dtype_str: str = "auto",
     ) -> "AltEnvironmentConfig":
-        is_colab = (
+        is_kaggle = ("KAGGLE_KERNEL_RUN_TYPE" in os.environ) or os.path.exists("/kaggle/working")
+        is_colab = (not is_kaggle) and (
             ("COLAB_RELEASE_TAG" in os.environ)
             or ("COLAB_GPU" in os.environ)
-            or (os.path.exists("/content") and not ("KAGGLE_KERNEL_RUN_TYPE" in os.environ))
-        )
-        is_kaggle = (not is_colab) and (
-            ("KAGGLE_KERNEL_RUN_TYPE" in os.environ) or os.path.exists("/kaggle/working")
+            or os.path.exists("/content")
         )
         setup_kaggle_secrets(is_kaggle)
         setup_colab_secrets(is_colab)
@@ -3680,7 +3678,7 @@ def run_alt_training_loop(
                 V_gen_ans: Optional[torch.Tensor] = None
                 if do_gen_flag == 1:
                     V_gen = rollout_pure_noise_ode_diff(
-                        model=model,
+                        model=raw_model,
                         V_prompt=Vp_g,
                         p_valid=pv_g,
                         sep_exp=sep_g,
@@ -3791,7 +3789,19 @@ def run_alt_training_loop(
                     else:
                         l_d_total = l_d
                     l_d_total.backward()
-                    torch.nn.utils.clip_grad_norm_(disc.parameters(), 1.0)
+                    if world_size > 1 and dist.is_initialized():
+                        _d_grads = []
+                        for _p in raw_disc.parameters():
+                            if _p.requires_grad:
+                                if _p.grad is None:
+                                    _p.grad = torch.zeros_like(_p)
+                                _d_grads.append(_p.grad)
+                        if _d_grads:
+                            _flat_d = torch._utils._flatten_dense_tensors(_d_grads)
+                            dist.all_reduce(_flat_d, op=dist.ReduceOp.AVG)
+                            for _g, _u in zip(_d_grads, torch._utils._unflatten_dense_tensors(_flat_d, _d_grads)):
+                                _g.copy_(_u)
+                    torch.nn.utils.clip_grad_norm_(raw_disc.parameters(), 1.0)
                     if disc_ctrl is not None:
                         disc_ctrl.apply_lr(opt_disc, float(getattr(args, "gan_disc_lr", 2e-4)))
                     opt_disc.step()
@@ -3875,6 +3885,18 @@ def run_alt_training_loop(
                                 scaler.scale(l_g_total).backward()
                             else:
                                 l_g_total.backward()
+                            if world_size > 1 and dist.is_initialized():
+                                _g_grads = []
+                                for _p in raw_model.parameters():
+                                    if _p.requires_grad:
+                                        if _p.grad is None:
+                                            _p.grad = torch.zeros_like(_p)
+                                        _g_grads.append(_p.grad)
+                                if _g_grads:
+                                    _flat_g = torch._utils._flatten_dense_tensors(_g_grads)
+                                    dist.all_reduce(_flat_g, op=dist.ReduceOp.AVG)
+                                    for _g, _u in zip(_g_grads, torch._utils._unflatten_dense_tensors(_flat_g, _g_grads)):
+                                        _g.copy_(_u)
                             g_loss_scalar = float(l_g_adv.detach().item())
                             orth_g_scalar = float(l_orth_g.detach().item())
                             spec_g_scalar = float(l_spec_g.detach().item())
@@ -3934,7 +3956,19 @@ def run_alt_training_loop(
                     else:
                         l_d_total = l_d
                     l_d_total.backward()
-                    torch.nn.utils.clip_grad_norm_(disc.parameters(), 1.0)
+                    if world_size > 1 and dist.is_initialized():
+                        _d_grads = []
+                        for _p in raw_disc.parameters():
+                            if _p.requires_grad:
+                                if _p.grad is None:
+                                    _p.grad = torch.zeros_like(_p)
+                                _d_grads.append(_p.grad)
+                        if _d_grads:
+                            _flat_d = torch._utils._flatten_dense_tensors(_d_grads)
+                            dist.all_reduce(_flat_d, op=dist.ReduceOp.AVG)
+                            for _g, _u in zip(_d_grads, torch._utils._unflatten_dense_tensors(_flat_d, _d_grads)):
+                                _g.copy_(_u)
+                    torch.nn.utils.clip_grad_norm_(raw_disc.parameters(), 1.0)
                     opt_disc.step()
                     raw_disc.steps_trained += 1
                     gan_steps_done += 1
@@ -3975,6 +4009,18 @@ def run_alt_training_loop(
                                 scaler.scale(l_g_total).backward()
                             else:
                                 l_g_total.backward()
+                            if world_size > 1 and dist.is_initialized():
+                                _g_grads = []
+                                for _p in raw_model.parameters():
+                                    if _p.requires_grad:
+                                        if _p.grad is None:
+                                            _p.grad = torch.zeros_like(_p)
+                                        _g_grads.append(_p.grad)
+                                if _g_grads:
+                                    _flat_g = torch._utils._flatten_dense_tensors(_g_grads)
+                                    dist.all_reduce(_flat_g, op=dist.ReduceOp.AVG)
+                                    for _g, _u in zip(_g_grads, torch._utils._unflatten_dense_tensors(_flat_g, _g_grads)):
+                                        _g.copy_(_u)
                             g_loss_scalar = float(l_g_adv.detach().item())
                             orth_g_scalar = float(l_orth_g.detach().item())
                             spec_g_scalar = float(l_spec_g.detach().item())
@@ -5071,8 +5117,11 @@ def main(args: Optional[argparse.Namespace] = None) -> None:
     wrapped_disc: Optional[nn.Module] = disc
     if is_ddp:
         wrapped_model = DDP(model, device_ids=[local_rank], output_device=local_rank, find_unused_parameters=False)
-        if disc is not None:
-            wrapped_disc = DDP(disc, device_ids=[local_rank], output_device=local_rank, find_unused_parameters=False)
+        # disc намеренно НЕ оборачиваем в DDP: на одном шаге D вызывается 3–5 раз
+        # с условными ветками (mix/shuf) и create_graph=True (R1/R2), что вызывает
+        # deadlock в DDP reducer. Вместо этого градиенты disc синхронизируются
+        # единым детерминированным dist.all_reduce(AVG) после backward().
+        wrapped_disc = disc
     elif (
         env.device.type == "cuda"
         and torch.cuda.device_count() > 1
