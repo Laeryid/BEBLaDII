@@ -1676,12 +1676,22 @@
       "superseded_by": "153"
     },
     "decisions/153_phase3_alt_v2_any_order_diffusion_forcing.md": {
-      "description": "ADR 153: Any-Order Progressive Crystallization (Diffusion Forcing) и --init-from-ema в Phase 3 Alt v2 (accepted)",
+      "description": "ADR 153: Any-Order Progressive Crystallization (Diffusion Forcing) и --init-from-ema в Phase 3 Alt v2 (Superseded by ADR 154)",
       "covers": [
         "Architecture Decisions"
       ],
       "depends_on": [],
       "summary": "ADR 153: Any-Order Progressive Crystallization (Diffusion Forcing) и --init-from-ema в Phase 3 Alt v2",
+      "status": "superseded",
+      "superseded_by": "154"
+    },
+    "decisions/154_phase3_alt_v2_onestep_gan_balanced_any_order.md": {
+      "description": "ADR 154: Phase 3 Alt v2 Stage 3b — 1-Step Pure-Noise R3GAN (t=1.0) + Balanced Any-Order Diffusion Forcing (accepted)",
+      "covers": [
+        "Architecture Decisions"
+      ],
+      "depends_on": [],
+      "summary": "ADR 154: Phase 3 Alt v2 Stage 3b — 1-Step Pure-Noise R3GAN (t=1.0) + Balanced Any-Order Diffusion Forcing",
       "status": "accepted"
     }
   },

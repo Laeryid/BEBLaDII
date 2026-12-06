@@ -1,9 +1,13 @@
 <!-- created: 2026-12-05 -->
-<!-- status: accepted -->
+<!-- status: superseded -->
+<!-- superseded_by: 154 -->
 <!-- supersedes: 152 -->
 # ADR 153: Any-Order Progressive Crystallization (Diffusion Forcing) и --init-from-ema в Phase 3 Alt v2
 
-**Status**: accepted  
+> [!WARNING]
+> **This ADR is superseded by [ADR 154: Phase 3 Alt v2 Stage 3b — 1-Step Pure-Noise R3GAN (t=1.0) + Balanced Any-Order Diffusion Forcing](./154_phase3_alt_v2_onestep_gan_balanced_any_order.md).**
+
+**Status**: Superseded by [ADR 154](./154_phase3_alt_v2_onestep_gan_balanced_any_order.md)
 **Date**: 2026-12-05  
 **Supersedes**: [ADR 152](./152_adaptive_projected_r3gan_curriculum_grad_balance.md)  
 **Git Commit**: `f05ba20` (branch: `main`)  
