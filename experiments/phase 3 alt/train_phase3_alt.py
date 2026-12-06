@@ -5416,7 +5416,7 @@ def main(args: Optional[argparse.Namespace] = None) -> None:
             target_high=float(getattr(args, "gan_d_target_high", 0.80)),
             gate_high=float(getattr(args, "gan_d_gate_high", 0.88)),
             min_lr_mult=float(getattr(args, "gan_d_min_lr_mult", 0.05)),
-            min_fake_weight=0.20,
+            min_fake_weight=0.10,
         )
         if is_ddp:
             for p in disc.parameters():
