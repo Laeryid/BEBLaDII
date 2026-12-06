@@ -1686,12 +1686,22 @@
       "superseded_by": "154"
     },
     "decisions/154_phase3_alt_v2_onestep_gan_balanced_any_order.md": {
-      "description": "ADR 154: Phase 3 Alt v2 Stage 3b — 1-Step Pure-Noise R3GAN (t=1.0) + Balanced Any-Order Diffusion Forcing (accepted)",
+      "description": "ADR 154: Phase 3 Alt v2 Stage 3b — 1-Step Pure-Noise R3GAN (t=1.0) + Balanced Any-Order Diffusion Forcing (Superseded by ADR 155)",
       "covers": [
         "Architecture Decisions"
       ],
       "depends_on": [],
       "summary": "ADR 154: Phase 3 Alt v2 Stage 3b — 1-Step Pure-Noise R3GAN (t=1.0) + Balanced Any-Order Diffusion Forcing",
+      "status": "superseded",
+      "superseded_by": "155"
+    },
+    "decisions/155_phase3_alt_v2_disc_repeat_negative_and_floor.md": {
+      "description": "ADR 155: Phase 3 Alt v2 Stage 3b — Repeat-Negative в ProjectedTokenDiscriminator и поднятие пола AdaptiveDiscController (accepted)",
+      "covers": [
+        "Architecture Decisions"
+      ],
+      "depends_on": [],
+      "summary": "ADR 155: Phase 3 Alt v2 Stage 3b — Repeat-Negative в ProjectedTokenDiscriminator и поднятие пола AdaptiveDiscController",
       "status": "accepted"
     }
   },

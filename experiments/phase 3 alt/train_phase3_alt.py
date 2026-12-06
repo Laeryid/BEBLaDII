@@ -140,6 +140,7 @@ from latent_discriminator import (
     LatentPatchDiscriminator,
     ProjectedTokenDiscriminator,
     build_token_mix_negative,
+    build_token_repeat_negative,
     build_token_shuffle_negative,
     compute_gen_geo_reg,
     compute_projected_r1_r2_penalty,
@@ -3948,6 +3949,12 @@ def run_alt_training_loop(
                         else:
                             d_shuf_p, d_shuf_g = None, None
 
+                        h_rep, rep_valid = build_token_repeat_negative(h_real_full, i_last_d)
+                        if bool(rep_valid.any().item()):
+                            d_rep_p, d_rep_g = disc(h_rep, h_prompt_full, p_tok_mask_full, add_noise=True)
+                        else:
+                            d_rep_p, d_rep_g = None, None
+
                     w_fake_cur = disc_ctrl.get_fake_weight() if disc_ctrl is not None else 0.45
                     l_d, d_m = r3gan_disc_loss(
                         d_real_p=d_real_full_p[:B_g],
@@ -3964,14 +3971,17 @@ def run_alt_training_loop(
                         d_shuf_p=d_shuf_p,
                         d_shuf_g=d_shuf_g,
                         shuf_valid=shuf_valid,
+                        d_rep_p=d_rep_p,
+                        d_rep_g=d_rep_g,
+                        rep_valid=rep_valid,
                         w_fake=w_fake_cur,
                     )
                     d_loss_scalar = float(l_d.detach().item())
-                    # Освобождаем граф активаций 5 проходов D ДО расчёта double-backward R1/R2
+                    # Освобождаем граф активаций 6 проходов D ДО расчёта double-backward R1/R2
                     # (экономит ~6–8 ГБ VRAM на T4 при 100% математической эквивалентности градиентов).
                     l_d.backward()
                     del d_real_full_p, d_real_full_g, d_fake_p, d_fake_g, d_wrong_p, d_wrong_g
-                    del d_mix_p, d_mix_g, d_shuf_p, d_shuf_g, l_d
+                    del d_mix_p, d_mix_g, d_shuf_p, d_shuf_g, d_rep_p, d_rep_g, l_d
 
                     r12_scalar = 0.0
                     r1_interval = max(1, int(getattr(args, "gan_r1_interval", 8)))
@@ -4114,6 +4124,7 @@ def run_alt_training_loop(
                         "gan/d_wrong_acc": d_m.get("d_wrong_acc", last_gan_metrics.get("gan/d_wrong_acc", 0.0)),
                         "gan/d_mix_acc": d_m.get("d_mix_acc", last_gan_metrics.get("gan/d_mix_acc", 0.0)),
                         "gan/d_shuf_acc": d_m.get("d_shuf_acc", last_gan_metrics.get("gan/d_shuf_acc", 0.0)),
+                        "gan/d_rep_acc": d_m.get("d_rep_acc", last_gan_metrics.get("gan/d_rep_acc", 0.0)),
                         "gan/r12": r12_scalar,
                         "gan/orth": orth_g_scalar,
                         "gan/spec": spec_g_scalar,
@@ -4278,6 +4289,7 @@ def run_alt_training_loop(
                     f"w={last_gan_metrics.get('gan/d_wrong_acc', 0.0):.2f},"
                     f"m={last_gan_metrics.get('gan/d_mix_acc', 0.0):.2f},"
                     f"s={last_gan_metrics.get('gan/d_shuf_acc', 0.0):.2f},"
+                    f"r={last_gan_metrics.get('gan/d_rep_acc', 0.0):.2f},"
                     f"ds={int(last_gan_metrics.get('gan/disc_steps', 0))}) | "
                 )
             print(
@@ -5404,6 +5416,7 @@ def main(args: Optional[argparse.Namespace] = None) -> None:
             target_high=float(getattr(args, "gan_d_target_high", 0.80)),
             gate_high=float(getattr(args, "gan_d_gate_high", 0.88)),
             min_lr_mult=float(getattr(args, "gan_d_min_lr_mult", 0.05)),
+            min_fake_weight=0.20,
         )
         if is_ddp:
             for p in disc.parameters():

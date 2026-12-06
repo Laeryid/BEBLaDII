@@ -395,10 +395,14 @@ def r3gan_disc_loss(
     d_shuf_p: Optional[torch.Tensor] = None,
     d_shuf_g: Optional[torch.Tensor] = None,
     shuf_valid: Optional[torch.Tensor] = None,
+    d_rep_p: Optional[torch.Tensor] = None,
+    d_rep_g: Optional[torch.Tensor] = None,
+    rep_valid: Optional[torch.Tensor] = None,
     w_fake: float = 0.45,
     w_wrong: float = 0.35,
     w_mix: float = 0.10,
     w_shuf: float = 0.10,
+    w_rep: float = 0.10,
 ) -> Tuple[torch.Tensor, Dict[str, float]]:
     """
     Релятивистский GAN-лосс дискриминатора (RpGAN / R3GAN) с поддержкой:
@@ -468,6 +472,13 @@ def r3gan_disc_loss(
             if float(w_shuf) > 0.0:
                 terms.append((float(w_shuf), l_shuf))
             metrics["d_shuf_acc"] = s_acc
+
+    if d_rep_p is not None and d_rep_g is not None:
+        if rep_valid is None or bool(rep_valid.any().item()):
+            l_rep, r_acc = _rp_pair(rp_full, rg_full, d_rep_p, d_rep_g, valid=rep_valid)
+            if float(w_rep) > 0.0:
+                terms.append((float(w_rep), l_rep))
+            metrics["d_rep_acc"] = r_acc
 
     if not terms:
         zero = rp_full.sum() * 0.0
@@ -1037,6 +1048,46 @@ def build_token_shuffle_negative(
         h_shuf[b, : c_lim * chunk_size] = src_view[perm].reshape(c_lim * chunk_size, -1)
         valid[b] = True
     return h_shuf, valid
+
+
+@torch.no_grad()
+def build_token_repeat_negative(
+    h_real: torch.Tensor,
+    i_last: torch.Tensor,
+    chunk_size: int = 4,
+    full_canvas_prob: float = 0.40,
+    noise_std: float = 0.02,
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """
+    Контрастивный негатив против mode collapse / схлопывания ячеек в повторы:
+    выбирает 1..3 контентных 4-слотовых блока и заполняет ими контентную область
+    (а с вероятностью full_canvas_prob — весь холст целиком, имитируя ещё и пропажу VOID-хвоста)
+    с лёгким шумом, чтобы D учился ловить семантический повтор, а не побитовое равенство.
+    """
+    B, L_a, D = h_real.shape
+    n_cells = L_a // chunk_size
+    h_rep = h_real.clone()
+    valid = torch.zeros(B, device=h_real.device, dtype=torch.bool)
+    if n_cells < 4:
+        return h_rep, valid
+
+    for b in range(B):
+        c_lim = min(n_cells, int(i_last[b].item()))
+        if c_lim < 3:
+            continue
+        k_src = int(torch.randint(1, min(4, c_lim), (1,), device=h_real.device).item())
+        src_idx = torch.randperm(c_lim, device=h_real.device)[:k_src]
+        src_view = h_real[b, : c_lim * chunk_size].view(c_lim, chunk_size, D)
+        donors = src_view[src_idx]  # (k_src, chunk_size, D)
+
+        fill_len = n_cells if (float(torch.rand(1, device=h_real.device).item()) < float(full_canvas_prob)) else c_lim
+        pick = torch.randint(0, k_src, (fill_len,), device=h_real.device)
+        filled = donors[pick].reshape(fill_len * chunk_size, D)
+        if noise_std > 0.0:
+            filled = filled + torch.randn_like(filled) * float(noise_std)
+        h_rep[b, : fill_len * chunk_size] = filled
+        valid[b] = True
+    return h_rep, valid
 
 
 def compute_projected_r1_r2_penalty(
