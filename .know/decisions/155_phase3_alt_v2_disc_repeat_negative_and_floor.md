@@ -1,9 +1,13 @@
 <!-- created: 2026-12-06 -->
-<!-- status: accepted -->
+<!-- status: superseded -->
+<!-- superseded_by: 156 -->
 <!-- supersedes: 154 -->
 # ADR 155: Phase 3 Alt v2 Stage 3b — Repeat-Negative в ProjectedTokenDiscriminator и поднятие пола AdaptiveDiscController
 
-**Status**: accepted  
+> [!WARNING]
+> **This ADR is superseded by [ADR 156: Phase 3 Alt v2 Stage 3c: Latent Concept Critic (18.5M) + Metric Gate + Mode-Seeking on t=1.0](./156_phase3_alt_v2_latent_concept_critic_gate_mode_seeking.md).**
+
+**Status**: Superseded by [ADR 156](./156_phase3_alt_v2_latent_concept_critic_gate_mode_seeking.md)
 **Date**: 2026-12-06  
 **Supersedes**: [ADR 154](./154_phase3_alt_v2_onestep_gan_balanced_any_order.md)  
 **Git Commit**: `8446bc2` (branch: `main`)  

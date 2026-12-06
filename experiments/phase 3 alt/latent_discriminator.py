@@ -125,6 +125,7 @@ class DiscPromptBlock(nn.Module):
         cos: torch.Tensor,
         sin: torch.Tensor,
         attn_mask: Optional[torch.Tensor] = None,
+        use_math_attn: bool = False,
     ) -> torch.Tensor:
         B, L, D = x.shape
         H, dh = self.n_heads, self.head_dim
@@ -134,7 +135,11 @@ class DiscPromptBlock(nn.Module):
         q, k, v = qkv[0], qkv[1], qkv[2]
         q = _apply_rope_1d(self.q_norm(q), cos, sin)
         k = _apply_rope_1d(self.k_norm(k), cos, sin)
-        attn = _math_attention(q, k, v, attn_mask=attn_mask)
+        if use_math_attn:
+            attn = _math_attention(q, k, v, attn_mask=attn_mask)
+        else:
+            sdpa_mask = attn_mask.to(q.dtype) if attn_mask is not None else None
+            attn = F.scaled_dot_product_attention(q, k, v, attn_mask=sdpa_mask)
         attn = attn.permute(0, 2, 1, 3).reshape(B, L, D)
         x = x + self.o_proj(attn)
 
@@ -176,6 +181,7 @@ class DiscAnswerBlock(nn.Module):
         cos_a: torch.Tensor,
         sin_a: torch.Tensor,
         prompt_attn_mask: Optional[torch.Tensor] = None,
+        use_math_attn: bool = False,
     ) -> torch.Tensor:
         B, L_a, D = x.shape
         L_p = h_prompt.shape[1]
@@ -187,7 +193,11 @@ class DiscAnswerBlock(nn.Module):
         q, k, v = qkv[0], qkv[1], qkv[2]
         q = _apply_rope_1d(self.sa_q_norm(q), cos_a, sin_a)
         k = _apply_rope_1d(self.sa_k_norm(k), cos_a, sin_a)
-        sa_out = _math_attention(q, k, v, attn_mask=None).permute(0, 2, 1, 3).reshape(B, L_a, D)
+        if use_math_attn:
+            sa_raw = _math_attention(q, k, v, attn_mask=None)
+        else:
+            sa_raw = F.scaled_dot_product_attention(q, k, v, attn_mask=None)
+        sa_out = sa_raw.permute(0, 2, 1, 3).reshape(B, L_a, D)
         x = x + self.sa_o(sa_out)
 
         # 2. Cross-Attention к контекстуализированному промпту (без RoPE)
@@ -195,7 +205,12 @@ class DiscAnswerBlock(nn.Module):
         cq = self.ca_q_norm(self.ca_q(h2).view(B, L_a, H, dh).permute(0, 2, 1, 3))
         ckv = self.ca_kv(h_prompt).view(B, L_p, 2, H, dh).permute(2, 0, 3, 1, 4)
         ck, cv = self.ca_k_norm(ckv[0]), ckv[1]
-        ca_out = _math_attention(cq, ck, cv, attn_mask=prompt_attn_mask).permute(0, 2, 1, 3).reshape(B, L_a, D)
+        if use_math_attn:
+            ca_raw = _math_attention(cq, ck, cv, attn_mask=prompt_attn_mask)
+        else:
+            sdpa_mask = prompt_attn_mask.to(cq.dtype) if prompt_attn_mask is not None else None
+            ca_raw = F.scaled_dot_product_attention(cq, ck, cv, attn_mask=sdpa_mask)
+        ca_out = ca_raw.permute(0, 2, 1, 3).reshape(B, L_a, D)
         x = x + self.ca_o(ca_out)
 
         # 3. FFN
@@ -203,19 +218,34 @@ class DiscAnswerBlock(nn.Module):
         return x
 
 
+class AttentionPool1D(nn.Module):
+    """Обучаемый Attention Pooling по последовательности (устойчив к длине VOID-хвоста)."""
+
+    def __init__(self, d_model: int):
+        super().__init__()
+        self.norm = DiscRMSNorm(d_model)
+        self.score_proj = nn.Linear(d_model, 1, bias=False)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        logits = self.score_proj(self.norm(x)).float().squeeze(-1)  # (B, L)
+        weights = F.softmax(logits, dim=-1).to(x.dtype)
+        return (x * weights.unsqueeze(-1)).sum(dim=1)
+
+
 class LatentPatchDiscriminator(nn.Module):
     """
-    Чистый трансформерный латентный критик (~4.8M) без ручных геометрических признаков.
-    Выдает поклеточные (patch_logits) и глобальный (global_logit) скоры.
+    Полноценный трансформерный латентный смысловой критик (~14.5M по умолчанию) поверх Gr(8, 128)
+    без декодера и без ручных геометрических признаков.
+    Выдает поклеточные (patch_logits) и глобальный (global_logit через AttentionPool1D) скоры.
     """
 
     def __init__(
         self,
-        d_model: int = 256,
-        n_heads: int = 4,
-        d_ff: int = 512,
-        num_layers: int = 4,
-        prompt_layers: int = 1,
+        d_model: int = 384,
+        n_heads: int = 6,
+        d_ff: int = 1024,
+        num_layers: int = 6,
+        prompt_layers: int = 2,
         input_noise_std: float = 0.02,
     ):
         super().__init__()
@@ -242,6 +272,7 @@ class LatentPatchDiscriminator(nn.Module):
 
         self.final_norm = DiscRMSNorm(self.d_model)
         self.patch_head = nn.Linear(self.d_model, 1, bias=True)
+        self.global_pool = AttentionPool1D(self.d_model)
         self.global_head = nn.Linear(self.d_model, 1, bias=True)
 
     def forward(
@@ -250,6 +281,7 @@ class LatentPatchDiscriminator(nn.Module):
         V_prompt: torch.Tensor,
         prompt_valid_mask: Optional[torch.Tensor] = None,
         add_noise: bool = False,
+        use_math_attn: bool = False,
     ) -> Tuple[torch.Tensor, torch.Tensor]:
         """
         V_ans: (B, N_ans, 8, 128)
@@ -279,15 +311,15 @@ class LatentPatchDiscriminator(nn.Module):
 
         cos_p, sin_p = self.rope(N_p, h_p.device)
         for blk in self.prompt_blocks:
-            h_p = blk(h_p, cos_p, sin_p, attn_mask=prompt_attn_mask)
+            h_p = blk(h_p, cos_p, sin_p, attn_mask=prompt_attn_mask, use_math_attn=use_math_attn)
 
         cos_a, sin_a = self.rope(N_ans, h_a.device)
         for blk in self.ans_blocks:
-            h_a = blk(h_a, h_p, cos_a, sin_a, prompt_attn_mask=prompt_attn_mask)
+            h_a = blk(h_a, h_p, cos_a, sin_a, prompt_attn_mask=prompt_attn_mask, use_math_attn=use_math_attn)
 
         h_out = self.final_norm(h_a)
-        patch_logits = self.patch_head(h_out).squeeze(-1)         # (B, N_ans)
-        global_logit = self.global_head(h_out.mean(dim=1)).squeeze(-1)  # (B,)
+        patch_logits = self.patch_head(h_out).squeeze(-1)                # (B, N_ans)
+        global_logit = self.global_head(self.global_pool(h_out)).squeeze(-1)  # (B,)
         return patch_logits.float(), global_logit.float()
 
 
@@ -380,6 +412,121 @@ class AdaptiveDiscController:
             self.updates = int(state["updates"])
 
 
+class CriticReadinessGate:
+    """
+    Metric-gated шлюз включения критика (без жёсткого числа шагов warmup):
+      - Пока ready == False: критик учится независимо ТОЛЬКО на реальных данных и смысловых
+        негативах (wrong_prompt, mix, shuffle, repeat, blur), генератор не получает GAN-градиента.
+      - Как только EMA-точности по всем 4 смысловым задачам держатся >= порогов подряд
+        streak_required обновлений D, шлюз открывается (ready = True) и генератор плавно
+        (линейный ramp за ramp_steps обновлений G) подключается к критику + Mode-Seeking.
+    """
+
+    def __init__(
+        self,
+        enabled: bool = True,
+        thr_wrong: float = 0.72,
+        thr_mix: float = 0.75,
+        thr_shuf: float = 0.72,
+        thr_rep: float = 0.80,
+        ema_beta: float = 0.95,
+        streak_required: int = 15,
+        ramp_steps: int = 100,
+    ) -> None:
+        self.enabled = bool(enabled)
+        self.thr_wrong = float(thr_wrong)
+        self.thr_mix = float(thr_mix)
+        self.thr_shuf = float(thr_shuf)
+        self.thr_rep = float(thr_rep)
+        self.ema_beta = float(ema_beta)
+        self.streak_required = max(1, int(streak_required))
+        self.ramp_steps = max(1, int(ramp_steps))
+
+        self.ema_wrong: float = 0.50
+        self.ema_mix: float = 0.50
+        self.ema_shuf: float = 0.50
+        self.ema_rep: float = 0.50
+        self.streak: int = 0
+        self.ready: bool = not self.enabled
+        self.post_gate_g_steps: int = 0
+        self.updates: int = 0
+
+    def update(self, metrics: Dict[str, float]) -> bool:
+        """Обновляет EMA смысловых точностей. Возвращает True, если шлюз только что открылся."""
+        b = self.ema_beta
+        if "d_wrong_acc" in metrics:
+            self.ema_wrong = b * self.ema_wrong + (1.0 - b) * float(metrics["d_wrong_acc"])
+        if "d_mix_acc" in metrics:
+            self.ema_mix = b * self.ema_mix + (1.0 - b) * float(metrics["d_mix_acc"])
+        if "d_shuf_acc" in metrics:
+            self.ema_shuf = b * self.ema_shuf + (1.0 - b) * float(metrics["d_shuf_acc"])
+        if "d_rep_acc" in metrics:
+            self.ema_rep = b * self.ema_rep + (1.0 - b) * float(metrics["d_rep_acc"])
+        self.updates += 1
+
+        if self.ready or not self.enabled:
+            self.ready = True
+            return False
+
+        passed = (
+            self.ema_wrong >= self.thr_wrong
+            and self.ema_mix >= self.thr_mix
+            and self.ema_shuf >= self.thr_shuf
+            and self.ema_rep >= self.thr_rep
+        )
+        if passed:
+            self.streak += 1
+            if self.streak >= self.streak_required:
+                self.ready = True
+                return True
+        else:
+            self.streak = 0
+        return False
+
+    def get_g_scale(self) -> float:
+        if not self.ready:
+            return 0.0
+        if not self.enabled:
+            return 1.0
+        return float(min(1.0, max(0.05, float(self.post_gate_g_steps + 1) / float(self.ramp_steps))))
+
+    def step_gen(self) -> None:
+        if self.ready:
+            self.post_gate_g_steps += 1
+
+    def state_dict(self) -> Dict[str, Any]:
+        return {
+            "ema_wrong": float(self.ema_wrong),
+            "ema_mix": float(self.ema_mix),
+            "ema_shuf": float(self.ema_shuf),
+            "ema_rep": float(self.ema_rep),
+            "streak": int(self.streak),
+            "ready": bool(self.ready),
+            "post_gate_g_steps": int(self.post_gate_g_steps),
+            "updates": int(self.updates),
+        }
+
+    def load_state_dict(self, state: Dict[str, Any]) -> None:
+        if not isinstance(state, dict):
+            return
+        if "ema_wrong" in state:
+            self.ema_wrong = float(state["ema_wrong"])
+        if "ema_mix" in state:
+            self.ema_mix = float(state["ema_mix"])
+        if "ema_shuf" in state:
+            self.ema_shuf = float(state["ema_shuf"])
+        if "ema_rep" in state:
+            self.ema_rep = float(state["ema_rep"])
+        if "streak" in state:
+            self.streak = int(state["streak"])
+        if "ready" in state:
+            self.ready = bool(state["ready"]) or (not self.enabled)
+        if "post_gate_g_steps" in state:
+            self.post_gate_g_steps = int(state["post_gate_g_steps"])
+        if "updates" in state:
+            self.updates = int(state["updates"])
+
+
 def r3gan_disc_loss(
     d_real_p: torch.Tensor,
     d_real_g: torch.Tensor,
@@ -398,11 +545,15 @@ def r3gan_disc_loss(
     d_rep_p: Optional[torch.Tensor] = None,
     d_rep_g: Optional[torch.Tensor] = None,
     rep_valid: Optional[torch.Tensor] = None,
+    d_blur_p: Optional[torch.Tensor] = None,
+    d_blur_g: Optional[torch.Tensor] = None,
+    blur_valid: Optional[torch.Tensor] = None,
     w_fake: float = 0.45,
     w_wrong: float = 0.35,
     w_mix: float = 0.10,
     w_shuf: float = 0.10,
     w_rep: float = 0.10,
+    w_blur: float = 0.10,
 ) -> Tuple[torch.Tensor, Dict[str, float]]:
     """
     Релятивистский GAN-лосс дискриминатора (RpGAN / R3GAN) с поддержкой:
@@ -480,6 +631,13 @@ def r3gan_disc_loss(
                 terms.append((float(w_rep), l_rep))
             metrics["d_rep_acc"] = r_acc
 
+    if d_blur_p is not None and d_blur_g is not None:
+        if blur_valid is None or bool(blur_valid.any().item()):
+            l_blur, b_acc = _rp_pair(rp_full, rg_full, d_blur_p, d_blur_g, valid=blur_valid)
+            if float(w_blur) > 0.0:
+                terms.append((float(w_blur), l_blur))
+            metrics["d_blur_acc"] = b_acc
+
     if not terms:
         zero = rp_full.sum() * 0.0
         return zero, metrics
@@ -502,31 +660,196 @@ def r3gan_gen_loss(
 def compute_r1_r2_penalty(
     disc: nn.Module,
     V_real_ans: torch.Tensor,
-    V_fake_ans: torch.Tensor,
+    V_fake_ans: Optional[torch.Tensor],
     V_prompt: torch.Tensor,
     prompt_valid_mask: Optional[torch.Tensor] = None,
+    max_batch: int = 4,
 ) -> Tuple[torch.Tensor, float, float]:
     """
     Совмещенный R1 + R2 градиентный штраф в строгом float32 (требует math attention).
+    Если V_fake_ans is None (Фаза A до открытия Gate), считается только R1 на реальных латентах.
     Возвращает (r1 + r2, r1_scalar, r2_scalar).
     """
     device_type = V_real_ans.device.type
+    B_r = min(int(max_batch), int(V_real_ans.shape[0]))
     with torch.autocast(device_type=device_type, enabled=False):
-        x_r = V_real_ans.detach().float().requires_grad_(True)
-        x_f = V_fake_ans.detach().float().requires_grad_(True)
-        vp = V_prompt.detach().float()
+        x_r = V_real_ans[:B_r].detach().float().requires_grad_(True)
+        vp_r = V_prompt[:B_r].detach().float()
+        pm_r = prompt_valid_mask[:B_r] if prompt_valid_mask is not None else None
 
-        rp, rg = disc(x_r, vp, prompt_valid_mask, add_noise=False)
+        rp, rg = disc(x_r, vp_r, pm_r, add_noise=False, use_math_attn=True)
         s_r = 0.5 * rp.mean(dim=-1) + 0.5 * rg
         g_r = torch.autograd.grad(outputs=s_r.sum(), inputs=x_r, create_graph=True, retain_graph=True)[0]
-        r1 = g_r.pow(2).reshape(x_r.shape[0], -1).sum(dim=-1).mean()
+        r1 = g_r.pow(2).reshape(B_r, -1).sum(dim=-1).mean()
 
-        fp, fg = disc(x_f, vp, prompt_valid_mask, add_noise=False)
-        s_f = 0.5 * fp.mean(dim=-1) + 0.5 * fg
-        g_f = torch.autograd.grad(outputs=s_f.sum(), inputs=x_f, create_graph=True, retain_graph=True)[0]
-        r2 = g_f.pow(2).reshape(x_f.shape[0], -1).sum(dim=-1).mean()
+        if V_fake_ans is not None and int(V_fake_ans.shape[0]) > 0:
+            B_f = min(B_r, int(V_fake_ans.shape[0]))
+            x_f = V_fake_ans[:B_f].detach().float().requires_grad_(True)
+            vp_f = V_prompt[:B_f].detach().float()
+            pm_f = prompt_valid_mask[:B_f] if prompt_valid_mask is not None else None
+
+            fp, fg = disc(x_f, vp_f, pm_f, add_noise=False, use_math_attn=True)
+            s_f = 0.5 * fp.mean(dim=-1) + 0.5 * fg
+            g_f = torch.autograd.grad(outputs=s_f.sum(), inputs=x_f, create_graph=True, retain_graph=True)[0]
+            r2 = g_f.pow(2).reshape(B_f, -1).sum(dim=-1).mean()
+        else:
+            r2 = r1.sum() * 0.0
 
     return r1 + r2, float(r1.detach().item()), float(r2.detach().item())
+
+
+def compute_mode_seeking_loss(
+    V_gen_1: torch.Tensor,
+    V_gen_2: torch.Tensor,
+    void_ref: torch.Tensor,
+    detect_void_fn: Callable[[torch.Tensor, torch.Tensor], torch.Tensor],
+    target_sim: float = 0.35,
+) -> Tuple[torch.Tensor, float]:
+    """
+    Mode-Seeking регуляризатор для t=1.0:
+    штрафует сходство SimGr(G(eps1), G(eps2)) выше target_sim на объединённой не-VOID области,
+    чтобы заставить генератор реально опираться на стартовый шум eps вместо коллапса в G(prompt).
+    """
+    v1 = V_gen_1.float()
+    v2 = V_gen_2.float()
+    g1 = torch.matmul(v1, v1.transpose(-2, -1))
+    g2 = torch.matmul(v2, v2.transpose(-2, -1))
+    n1 = torch.sqrt((g1 ** 2).sum(dim=(-2, -1)) + 1e-12)
+    n2 = torch.sqrt((g2 ** 2).sum(dim=(-2, -1)) + 1e-12)
+    cross = torch.matmul(v1, v2.transpose(-2, -1))  # (B, N, 8, 8)
+    sim_cell = (cross ** 2).sum(dim=(-2, -1)) / (n1 * n2 + 1e-8)  # (B, N) in [0, 1]
+
+    with torch.no_grad():
+        is_v1 = detect_void_fn(v1.detach(), void_ref)
+        is_v2 = detect_void_fn(v2.detach(), void_ref)
+        active = (~is_v1) | (~is_v2)
+
+    if bool(active.any().item()):
+        sim_mean = (sim_cell * active.float()).sum() / active.float().sum().clamp(min=1.0)
+    else:
+        sim_mean = sim_cell.mean()
+
+    loss = F.relu(sim_mean - float(target_sim))
+    return loss, float(sim_mean.detach().item())
+
+
+@torch.no_grad()
+def build_latent_mix_negative(
+    V_real: torch.Tensor,
+    i_last: torch.Tensor,
+    mix_ratio_range: Tuple[float, float] = (0.35, 0.55),
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Подменяет 35-55% контентных ячеек Gr(8, 128) из другого примера батча."""
+    B, n_cells = int(V_real.shape[0]), int(V_real.shape[1])
+    V_mix = V_real.clone()
+    valid = torch.zeros(B, device=V_real.device, dtype=torch.bool)
+    if B < 2 or n_cells < 4:
+        return V_mix, valid
+
+    for b in range(B):
+        shift = int(torch.randint(1, B, (1,), device=V_real.device).item()) if B > 2 else 1
+        donor = (b + shift) % B
+        c_lim = min(n_cells, int(i_last[b].item()), int(i_last[donor].item()))
+        if c_lim < 4:
+            continue
+        ratio = float(mix_ratio_range[0]) + float(torch.rand(1, device=V_real.device).item()) * (
+            float(mix_ratio_range[1]) - float(mix_ratio_range[0])
+        )
+        k_swap = max(1, min(c_lim - 1, int(round(c_lim * ratio))))
+        perm = torch.randperm(c_lim, device=V_real.device)[:k_swap]
+        V_mix[b, perm] = V_real[donor, perm]
+        valid[b] = True
+    return V_mix, valid
+
+
+@torch.no_grad()
+def build_latent_shuffle_negative(
+    V_real: torch.Tensor,
+    i_last: torch.Tensor,
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Переставляет контентные ячейки Gr(8, 128) внутри ответа, не трогая VOID-хвост."""
+    B, n_cells = int(V_real.shape[0]), int(V_real.shape[1])
+    V_shuf = V_real.clone()
+    valid = torch.zeros(B, device=V_real.device, dtype=torch.bool)
+    if n_cells < 4:
+        return V_shuf, valid
+
+    for b in range(B):
+        c_lim = min(n_cells, int(i_last[b].item()))
+        if c_lim < 4:
+            continue
+        ref = torch.arange(c_lim, device=V_real.device)
+        perm = torch.randperm(c_lim, device=V_real.device)
+        if torch.equal(perm, ref):
+            perm = torch.roll(ref, shifts=1, dims=0)
+        V_shuf[b, :c_lim] = V_real[b, perm]
+        valid[b] = True
+    return V_shuf, valid
+
+
+@torch.no_grad()
+def build_latent_repeat_negative(
+    V_real: torch.Tensor,
+    i_last: torch.Tensor,
+    full_canvas_prob: float = 0.40,
+    noise_std: float = 0.02,
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Заполняет контентную область (и с вероятностью full_canvas_prob весь холст) повторами 1-3 ячеек."""
+    B, n_cells = int(V_real.shape[0]), int(V_real.shape[1])
+    V_rep = V_real.clone()
+    valid = torch.zeros(B, device=V_real.device, dtype=torch.bool)
+    if n_cells < 4:
+        return V_rep, valid
+
+    for b in range(B):
+        c_lim = min(n_cells, int(i_last[b].item()))
+        if c_lim < 3:
+            continue
+        k_src = int(torch.randint(1, min(4, c_lim), (1,), device=V_real.device).item())
+        src_idx = torch.randperm(c_lim, device=V_real.device)[:k_src]
+        donors = V_real[b, src_idx]
+        fill_len = n_cells if (float(torch.rand(1, device=V_real.device).item()) < float(full_canvas_prob)) else c_lim
+        pick = torch.randint(0, k_src, (fill_len,), device=V_real.device)
+        filled = donors[pick]
+        if noise_std > 0.0:
+            filled = filled + torch.randn_like(filled) * float(noise_std)
+        V_rep[b, :fill_len] = filled
+        valid[b] = True
+    return V_rep, valid
+
+
+@torch.no_grad()
+def build_latent_blur_negative(
+    V_real: torch.Tensor,
+    i_last: torch.Tensor,
+    alpha_range: Tuple[float, float] = (0.55, 0.85),
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """
+    Барицентр-негатив: смешивает контентные ячейки с их средним по ответу с восстановлением
+    нормы ячеек, чтобы D учился отличать чёткий концепт-план от размытого барицентра.
+    """
+    B, n_cells = int(V_real.shape[0]), int(V_real.shape[1])
+    V_blur = V_real.clone()
+    valid = torch.zeros(B, device=V_real.device, dtype=torch.bool)
+    if n_cells < 4:
+        return V_blur, valid
+
+    for b in range(B):
+        c_lim = min(n_cells, int(i_last[b].item()))
+        if c_lim < 4:
+            continue
+        alpha = float(alpha_range[0]) + float(torch.rand(1, device=V_real.device).item()) * (
+            float(alpha_range[1]) - float(alpha_range[0])
+        )
+        content = V_real[b, :c_lim].float()
+        mean_cell = content.mean(dim=0, keepdim=True)
+        mixed = (1.0 - alpha) * content + alpha * mean_cell
+        orig_norm = content.flatten(1).norm(dim=-1, keepdim=True).clamp(min=1e-6)
+        mix_norm = mixed.flatten(1).norm(dim=-1, keepdim=True).clamp(min=1e-6)
+        mixed = mixed * (orig_norm / mix_norm).view(-1, 1, 1)
+        V_blur[b, :c_lim] = mixed.to(V_real.dtype)
+        valid[b] = True
+    return V_blur, valid
 
 
 def compute_gen_geo_reg(
@@ -857,20 +1180,6 @@ class CrossEncoderBlock(nn.Module):
         x = x + self.o_proj(attn)
         x = x + self.ffn(self.norm2(x))
         return x
-
-
-class AttentionPool1D(nn.Module):
-    """Обучаемый Attention Pooling по последовательности (устойчив к длине VOID-хвоста)."""
-
-    def __init__(self, d_model: int):
-        super().__init__()
-        self.norm = DiscRMSNorm(d_model)
-        self.score_proj = nn.Linear(d_model, 1, bias=False)
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        logits = self.score_proj(self.norm(x)).float().squeeze(-1)  # (B, L)
-        weights = F.softmax(logits, dim=-1).to(x.dtype)
-        return (x * weights.unsqueeze(-1)).sum(dim=1)
 
 
 class ProjectedTokenDiscriminator(nn.Module):

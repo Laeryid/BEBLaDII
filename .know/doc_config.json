@@ -1696,12 +1696,22 @@
       "superseded_by": "155"
     },
     "decisions/155_phase3_alt_v2_disc_repeat_negative_and_floor.md": {
-      "description": "ADR 155: Phase 3 Alt v2 Stage 3b — Repeat-Negative в ProjectedTokenDiscriminator и поднятие пола AdaptiveDiscController (accepted)",
+      "description": "ADR 155: Phase 3 Alt v2 Stage 3b — Repeat-Negative в ProjectedTokenDiscriminator и поднятие пола AdaptiveDiscController (Superseded by ADR 156)",
       "covers": [
         "Architecture Decisions"
       ],
       "depends_on": [],
       "summary": "ADR 155: Phase 3 Alt v2 Stage 3b — Repeat-Negative в ProjectedTokenDiscriminator и поднятие пола AdaptiveDiscController",
+      "status": "superseded",
+      "superseded_by": "156"
+    },
+    "decisions/156_phase3_alt_v2_latent_concept_critic_gate_mode_seeking.md": {
+      "description": "ADR 156: Phase 3 Alt v2 Stage 3c: Latent Concept Critic (18.5M) + Metric Gate + Mode-Seeking on t=1.0 (accepted)",
+      "covers": [
+        "Architecture Decisions"
+      ],
+      "depends_on": [],
+      "summary": "ADR 156: Phase 3 Alt v2 Stage 3c: Latent Concept Critic (18.5M) + Metric Gate + Mode-Seeking on t=1.0",
       "status": "accepted"
     }
   },

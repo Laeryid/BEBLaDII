@@ -264,8 +264,8 @@
         "mtime": 1794734892.705766
     },
     ".know\\doc_config.json": {
-        "hash": "81d930fe5c379eb199aeba357aea046097fc47b20908cff6b59993d87586b06f",
-        "mtime": 1796564627.2423408
+        "hash": "a0fb2df1aff34c1e6ff851756536c95401323cd93315a7d4702f7dd67023ae14",
+        "mtime": 1796593033.5623448
     },
     "storage\\components\\build_quantized_weights.py": {
         "hash": "dfc8772ca09428927088db1f9d56f2d80f4914d996342c3aa3949c0421d2a99a",
