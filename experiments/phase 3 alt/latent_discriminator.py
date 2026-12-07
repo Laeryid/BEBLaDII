@@ -468,11 +468,24 @@ class CriticReadinessGate:
             self.ready = True
             return False
 
+        avg_sem = (
+            0.35 * self.ema_wrong
+            + 0.25 * self.ema_mix
+            + 0.20 * self.ema_shuf
+            + 0.20 * self.ema_rep
+        )
+        thr_avg = (
+            0.35 * self.thr_wrong
+            + 0.25 * self.thr_mix
+            + 0.20 * self.thr_shuf
+            + 0.20 * self.thr_rep
+        )
         passed = (
-            self.ema_wrong >= self.thr_wrong
-            and self.ema_mix >= self.thr_mix
-            and self.ema_shuf >= self.thr_shuf
-            and self.ema_rep >= self.thr_rep
+            avg_sem >= thr_avg
+            and self.ema_wrong >= min(self.thr_wrong, 0.70)
+            and self.ema_mix >= min(self.thr_mix, 0.65)
+            and self.ema_shuf >= min(self.thr_shuf, 0.58)
+            and self.ema_rep >= min(self.thr_rep, 0.75)
         )
         if passed:
             self.streak += 1
