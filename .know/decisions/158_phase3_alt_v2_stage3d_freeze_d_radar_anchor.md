@@ -1,9 +1,13 @@
 <!-- created: 2026-12-08 -->
-<!-- status: accepted -->
+<!-- status: superseded -->
+<!-- superseded_by: 159 -->
 <!-- supersedes: 157 -->
 # ADR 158: Phase 3 Alt v2 Stage 3d: Hysteresis Freeze-D, Logit-Space NoiseRadar Manifold Anchor и Colab CLI
 
-**Status**: accepted  
+> [!WARNING]
+> **This ADR is superseded by [ADR 159: Phase 3 Alt v2 Stage 3e: Relativistic Hinge Loss (margin=2.0), лёгкий R1=0.1, radar_w=0.005 и сброс D с 57000](./159_phase3_alt_v2_stage3e_relativistic_hinge_reset_disc.md).**
+
+**Status**: Superseded by [ADR 159](./159_phase3_alt_v2_stage3e_relativistic_hinge_reset_disc.md)
 **Date**: 2026-12-08  
 **Supersedes**: [ADR 157](./157_phase3_alt_v2_critic_gate_composite_score.md)  
 **Git Commit**: `ad14f90` (branch: `main`)  

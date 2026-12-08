@@ -2450,6 +2450,7 @@ def load_alt_checkpoint(
     disc_ctrl: Optional[AdaptiveDiscController] = None,
     critic_gate: Optional[CriticReadinessGate] = None,
     init_from_ema: bool = False,
+    reset_disc: bool = False,
 ) -> int:
     ckpt = torch.load(path, map_location=device, weights_only=False)
     raw_model = getattr(model, "module", model)
@@ -2562,7 +2563,13 @@ def load_alt_checkpoint(
     if disc is not None:
         raw_disc = getattr(disc, "module", disc)
         disc_loaded = False
-        if "disc_state_dict" in ckpt and ckpt["disc_state_dict"] is not None:
+        if reset_disc:
+            print(
+                f"[Resume] --gan-reset-disc=True: пропуск disc/opt_disc/disc_ctrl/critic_gate — "
+                f"{type(raw_disc).__name__} стартует с нуля (генератор и его оптимизаторы сохранены).",
+                flush=True,
+            )
+        elif "disc_state_dict" in ckpt and ckpt["disc_state_dict"] is not None:
             dsd = ckpt["disc_state_dict"]
             cur_sd = raw_disc.state_dict()
             keys_match = set(dsd.keys()) == set(cur_sd.keys())
@@ -4086,7 +4093,12 @@ def run_alt_training_loop(
                                     add_noise=use_inst_noise,
                                 )
                             l_g_adv = r3gan_gen_loss(
-                                d_fake_p_g, d_fake_g_g, d_real_p_det.detach(), d_real_g_det.detach()
+                                d_fake_p_g,
+                                d_fake_g_g,
+                                d_real_p_det.detach(),
+                                d_real_g_det.detach(),
+                                loss_type=str(getattr(args, "gan_loss_type", "rp_hinge")),
+                                hinge_margin=float(getattr(args, "gan_hinge_margin", 2.0)),
                             )
                             l_orth_g, l_spec_g = compute_gen_geo_reg(
                                 V_gen_ans, V_real_ans_g, void_dev, detect_void_mask
@@ -4243,6 +4255,9 @@ def run_alt_training_loop(
                             if (d_fake_p is not None and not in_disc_warmup)
                             else 0.0
                         )
+                        gan_loss_type = str(getattr(args, "gan_loss_type", "rp_hinge"))
+                        gan_hinge_margin = float(getattr(args, "gan_hinge_margin", 2.0))
+                        is_hinge_loss = gan_loss_type.lower() in ("rp_hinge", "hinge")
                         l_d, d_m = r3gan_disc_loss(
                             d_real_full_p[:B_g],
                             d_real_full_g[:B_g],
@@ -4265,11 +4280,13 @@ def run_alt_training_loop(
                             d_blur_g=d_blur_g,
                             blur_valid=blur_valid,
                             w_fake=w_fake_cur,
-                            w_wrong=0.30,
+                            w_wrong=0.35 if is_hinge_loss else 0.30,
                             w_mix=0.15,
-                            w_shuf=0.15,
+                            w_shuf=0.20 if is_hinge_loss else 0.15,
                             w_rep=0.15,
-                            w_blur=0.10,
+                            w_blur=0.05 if is_hinge_loss else 0.10,
+                            loss_type=gan_loss_type,
+                            hinge_margin=gan_hinge_margin,
                         )
                         d_loss_scalar = float(l_d.detach().item())
                         l_d.backward()
@@ -4406,7 +4423,12 @@ def run_alt_training_loop(
                                         )
 
                             l_g_adv = r3gan_gen_loss(
-                                d_fake_p_g, d_fake_g_g, d_real_p_det.detach(), d_real_g_det.detach()
+                                d_fake_p_g,
+                                d_fake_g_g,
+                                d_real_p_det.detach(),
+                                d_real_g_det.detach(),
+                                loss_type=str(getattr(args, "gan_loss_type", "rp_hinge")),
+                                hinge_margin=float(getattr(args, "gan_hinge_margin", 2.0)),
                             )
                             l_orth_g, l_spec_g = compute_gen_geo_reg(
                                 V_gen_ans, V_real_ans_g, void_dev, detect_void_mask
@@ -5381,8 +5403,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--gan-freeze-high", "--gan_freeze_high", dest="gan_freeze_high", type=float, default=0.85)
     parser.add_argument("--gan-unfreeze-low", "--gan_unfreeze_low", dest="gan_unfreeze_low", type=float, default=0.70)
     parser.add_argument("--gan-max-pause-steps", "--gan_max_pause_steps", dest="gan_max_pause_steps", type=int, default=150)
-    parser.add_argument("--gan-radar-weight", "--gan_radar_weight", dest="gan_radar_weight", type=float, default=0.05)
+    parser.add_argument("--gan-radar-weight", "--gan_radar_weight", dest="gan_radar_weight", type=float, default=0.005)
     parser.add_argument("--gan-radar-target", "--gan_radar_target", dest="gan_radar_target", type=float, default=0.05)
+    parser.add_argument("--gan-loss-type", "--gan_loss_type", dest="gan_loss_type", type=str, default="rp_hinge", choices=["rp_softplus", "rp_hinge"])
+    parser.add_argument("--gan-hinge-margin", "--gan_hinge_margin", dest="gan_hinge_margin", type=float, default=2.0)
+    parser.add_argument(
+        "--gan-reset-disc", "--gan_reset_disc", dest="gan_reset_disc", action="store_true",
+        help="При resume сбросить веса критика, его оптимизатор, AdaptiveDiscController и CriticReadinessGate, сохранив генератор.",
+    )
     parser.add_argument("--gan-latent-dim", "--gan_latent_dim", dest="gan_latent_dim", type=int, default=384)
     parser.add_argument("--gan-latent-heads", "--gan_latent_heads", dest="gan_latent_heads", type=int, default=6)
     parser.add_argument("--gan-latent-ff", "--gan_latent_ff", dest="gan_latent_ff", type=int, default=1024)
@@ -5797,6 +5825,7 @@ def main(args: Optional[argparse.Namespace] = None) -> None:
             resume_path, model, opt_muon, opt_adamw, env.device, ema=ema, scaler=scaler,
             disc=disc, opt_disc=opt_disc, disc_ctrl=disc_ctrl, critic_gate=critic_gate,
             init_from_ema=bool(getattr(args, "init_from_ema", False)),
+            reset_disc=bool(getattr(args, "gan_reset_disc", False)),
         )
 
     sampler = (
@@ -6026,8 +6055,11 @@ TRAINING_CONFIG: Dict[str, Any] = {
     "gan_freeze_high": 0.85,
     "gan_unfreeze_low": 0.70,
     "gan_max_pause_steps": 150,
-    "gan_radar_weight": 0.05,
+    "gan_radar_weight": 0.005,
     "gan_radar_target": 0.05,
+    "gan_loss_type": "rp_hinge",
+    "gan_hinge_margin": 2.0,
+    "gan_reset_disc": False,
     "gan_latent_dim": 384,
     "gan_latent_heads": 6,
     "gan_latent_ff": 1024,

@@ -1726,12 +1726,22 @@
       "superseded_by": "158"
     },
     "decisions/158_phase3_alt_v2_stage3d_freeze_d_radar_anchor.md": {
-      "description": "ADR 158: Phase 3 Alt v2 Stage 3d: Hysteresis Freeze-D, Logit-Space NoiseRadar Manifold Anchor и Colab CLI (accepted)",
+      "description": "ADR 158: Phase 3 Alt v2 Stage 3d: Hysteresis Freeze-D, Logit-Space NoiseRadar Manifold Anchor и Colab CLI (Superseded by ADR 159)",
       "covers": [
         "Architecture Decisions"
       ],
       "depends_on": [],
       "summary": "ADR 158: Phase 3 Alt v2 Stage 3d: Hysteresis Freeze-D, Logit-Space NoiseRadar Manifold Anchor и Colab CLI",
+      "status": "superseded",
+      "superseded_by": "159"
+    },
+    "decisions/159_phase3_alt_v2_stage3e_relativistic_hinge_reset_disc.md": {
+      "description": "ADR 159: Phase 3 Alt v2 Stage 3e: Relativistic Hinge Loss (margin=2.0), лёгкий R1=0.1, radar_w=0.005 и сброс D с 57000 (accepted)",
+      "covers": [
+        "Architecture Decisions"
+      ],
+      "depends_on": [],
+      "summary": "ADR 159: Phase 3 Alt v2 Stage 3e: Relativistic Hinge Loss (margin=2.0), лёгкий R1=0.1, radar_w=0.005 и сброс D с 57000",
       "status": "accepted"
     }
   },

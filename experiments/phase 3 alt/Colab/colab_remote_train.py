@@ -283,8 +283,11 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--gan-freeze-high", type=float, default=0.85)
     p.add_argument("--gan-unfreeze-low", type=float, default=0.70)
     p.add_argument("--gan-max-pause-steps", type=int, default=150)
-    p.add_argument("--gan-radar-weight", type=float, default=0.05)
+    p.add_argument("--gan-radar-weight", type=float, default=0.005)
     p.add_argument("--gan-radar-target", type=float, default=0.05)
+    p.add_argument("--gan-loss-type", type=str, default="rp_hinge", choices=["rp_softplus", "rp_hinge"])
+    p.add_argument("--gan-hinge-margin", type=float, default=2.0)
+    p.add_argument("--gan-reset-disc", action="store_true")
     p.add_argument("--gan-latent-dim", type=int, default=384)
     p.add_argument("--gan-latent-heads", type=int, default=6)
     p.add_argument("--gan-latent-ff", type=int, default=1024)
@@ -388,6 +391,9 @@ def main() -> None:
     cfg["gan_max_pause_steps"] = args.gan_max_pause_steps
     cfg["gan_radar_weight"] = args.gan_radar_weight
     cfg["gan_radar_target"] = args.gan_radar_target
+    cfg["gan_loss_type"] = args.gan_loss_type
+    cfg["gan_hinge_margin"] = args.gan_hinge_margin
+    cfg["gan_reset_disc"] = bool(args.gan_reset_disc)
     cfg["gan_latent_dim"] = args.gan_latent_dim
     cfg["gan_latent_heads"] = args.gan_latent_heads
     cfg["gan_latent_ff"] = args.gan_latent_ff

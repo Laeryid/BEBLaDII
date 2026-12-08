@@ -185,8 +185,11 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--gan-freeze-high", type=float, default=0.85)
     p.add_argument("--gan-unfreeze-low", type=float, default=0.70)
     p.add_argument("--gan-max-pause-steps", type=int, default=150)
-    p.add_argument("--gan-radar-weight", type=float, default=0.05)
+    p.add_argument("--gan-radar-weight", type=float, default=0.005)
     p.add_argument("--gan-radar-target", type=float, default=0.05)
+    p.add_argument("--gan-loss-type", type=str, default="rp_hinge", choices=["rp_softplus", "rp_hinge"])
+    p.add_argument("--gan-hinge-margin", type=float, default=2.0)
+    p.add_argument("--gan-reset-disc", action="store_true")
     p.add_argument("--gan-latent-dim", type=int, default=384)
     p.add_argument("--gan-latent-heads", type=int, default=6)
     p.add_argument("--gan-latent-ff", type=int, default=1024)
@@ -398,6 +401,10 @@ def main() -> None:
             str(args.gan_radar_weight),
             "--gan-radar-target",
             str(args.gan_radar_target),
+            "--gan-loss-type",
+            str(args.gan_loss_type),
+            "--gan-hinge-margin",
+            str(args.gan_hinge_margin),
             "--gan-latent-dim",
             str(args.gan_latent_dim),
             "--gan-latent-heads",
@@ -425,6 +432,8 @@ def main() -> None:
             remote_argv += ["--wandb-name", args.wandb_name]
         if args.init_from_ema:
             remote_argv.append("--init-from-ema")
+        if args.gan_reset_disc:
+            remote_argv.append("--gan-reset-disc")
         if args.ce_on_rollout:
             remote_argv.append("--ce-on-rollout")
         if args.no_gcs:

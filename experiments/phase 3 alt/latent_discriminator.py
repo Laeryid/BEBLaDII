@@ -619,16 +619,24 @@ def r3gan_disc_loss(
     w_shuf: float = 0.10,
     w_rep: float = 0.10,
     w_blur: float = 0.10,
+    loss_type: str = "rp_softplus",
+    hinge_margin: float = 2.0,
 ) -> Tuple[torch.Tensor, Dict[str, float]]:
     """
-    Релятивистский GAN-лосс дискриминатора (RpGAN / R3GAN) с поддержкой:
+    Релятивистский GAN-лосс дискриминатора (RpGAN / R3GAN или Relativistic Hinge GAN, ADR 159) с поддержкой:
       - fake (генератор)
       - wrong_prompt (чужой промпт)
       - mix (подмена фрагментов от другого примера батча — чистота языка/темы)
       - shuf (перестановка контентных блоков — локальный синтаксис)
+      - rep / blur
+    При loss_type="rp_hinge" градиент по каждой паре обнуляется при достижении зазора >= hinge_margin
+    (по умолчанию 2.0: sigmoid(2.0)=0.88 > freeze_high=0.85), не позволяя лёгким задачам (blur/fake)
+    раздувать логиты до +-7 и вытеснять семантику (wrong/mix/shuf).
     """
     rp_full = d_real_full_p if d_real_full_p is not None else d_real_p
     rg_full = d_real_full_g if d_real_full_g is not None else d_real_g
+    use_hinge = str(loss_type).lower() in ("rp_hinge", "hinge")
+    margin = float(hinge_margin)
 
     def _rp_pair(
         rp: torch.Tensor,
@@ -637,8 +645,12 @@ def r3gan_disc_loss(
         ng: torch.Tensor,
         valid: Optional[torch.Tensor] = None,
     ) -> Tuple[torch.Tensor, float]:
-        per_p = F.softplus(-(rp - np_)).mean(dim=-1)
-        per_g = F.softplus(-(rg - ng))
+        if use_hinge:
+            per_p = F.relu(margin - (rp - np_)).mean(dim=-1)
+            per_g = F.relu(margin - (rg - ng))
+        else:
+            per_p = F.softplus(-(rp - np_)).mean(dim=-1)
+            per_g = F.softplus(-(rg - ng))
         per_ex = 0.5 * per_p + 0.5 * per_g
         with torch.no_grad():
             score_r = 0.5 * rp.mean(dim=-1) + 0.5 * rg
@@ -717,8 +729,16 @@ def r3gan_gen_loss(
     d_fake_g: torch.Tensor,
     d_real_p_det: torch.Tensor,
     d_real_g_det: torch.Tensor,
+    loss_type: str = "rp_softplus",
+    hinge_margin: float = 2.0,
 ) -> torch.Tensor:
-    """Релятивистский GAN-лосс генератора против замороженных логитов реала."""
+    """Релятивистский GAN-лосс генератора против замороженных логитов реала (RpSoftplus или RpHinge)."""
+    if str(loss_type).lower() in ("rp_hinge", "hinge"):
+        m = float(hinge_margin)
+        return (
+            0.5 * F.relu(m - (d_fake_p - d_real_p_det)).mean()
+            + 0.5 * F.relu(m - (d_fake_g - d_real_g_det)).mean()
+        )
     return 0.5 * F.softplus(-(d_fake_p - d_real_p_det)).mean() + 0.5 * F.softplus(-(d_fake_g - d_real_g_det)).mean()
 
 
