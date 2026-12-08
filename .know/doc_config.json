@@ -1706,12 +1706,32 @@
       "superseded_by": "156"
     },
     "decisions/156_phase3_alt_v2_latent_concept_critic_gate_mode_seeking.md": {
-      "description": "ADR 156: Phase 3 Alt v2 Stage 3c: Latent Concept Critic (18.5M) + Metric Gate + Mode-Seeking on t=1.0 (accepted)",
+      "description": "ADR 156: Phase 3 Alt v2 Stage 3c: Latent Concept Critic (18.5M) + Metric Gate + Mode-Seeking on t=1.0 (Superseded by ADR 157)",
       "covers": [
         "Architecture Decisions"
       ],
       "depends_on": [],
       "summary": "ADR 156: Phase 3 Alt v2 Stage 3c: Latent Concept Critic (18.5M) + Metric Gate + Mode-Seeking on t=1.0",
+      "status": "superseded",
+      "superseded_by": "157"
+    },
+    "decisions/157_phase3_alt_v2_critic_gate_composite_score.md": {
+      "description": "ADR 157: Phase 3 Alt v2 Stage 3c: Composite Semantic Score in CriticReadinessGate (Superseded by ADR 158)",
+      "covers": [
+        "Architecture Decisions"
+      ],
+      "depends_on": [],
+      "summary": "ADR 157: Phase 3 Alt v2 Stage 3c: Composite Semantic Score in CriticReadinessGate",
+      "status": "superseded",
+      "superseded_by": "158"
+    },
+    "decisions/158_phase3_alt_v2_stage3d_freeze_d_radar_anchor.md": {
+      "description": "ADR 158: Phase 3 Alt v2 Stage 3d: Hysteresis Freeze-D, Logit-Space NoiseRadar Manifold Anchor и Colab CLI (accepted)",
+      "covers": [
+        "Architecture Decisions"
+      ],
+      "depends_on": [],
+      "summary": "ADR 158: Phase 3 Alt v2 Stage 3d: Hysteresis Freeze-D, Logit-Space NoiseRadar Manifold Anchor и Colab CLI",
       "status": "accepted"
     }
   },

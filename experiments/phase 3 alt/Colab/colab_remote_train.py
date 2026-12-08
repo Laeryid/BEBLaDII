@@ -245,10 +245,10 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--rollout-t-start-min", type=float, default=0.60)
     p.add_argument("--rollout-t-start-max", type=float, default=0.95)
     p.add_argument("--rollout-pure-noise-prob", type=float, default=0.25)
-    p.add_argument("--noise-schedule", type=str, default="high_noise", choices=["high_noise", "balanced", "structured"])
+    p.add_argument("--noise-schedule", type=str, default="gan_split", choices=["high_noise", "balanced", "structured", "gan_split"])
     p.add_argument("--cell-t-jitter", type=float, default=0.55)
     p.add_argument("--cell-t-crystal-prob", type=float, default=0.04)
-    p.add_argument("--gan-disc-type", type=str, default="projected_token", choices=["projected_token", "latent_patch"])
+    p.add_argument("--gan-disc-type", type=str, default="latent_patch", choices=["projected_token", "latent_patch"])
     p.add_argument("--gan-prob", type=float, default=0.0)
     p.add_argument("--gan-disc-prob", type=float, default=1.0)
     p.add_argument("--gan-start-step", type=int, default=0)
@@ -256,12 +256,42 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--gan-g-weight", type=float, default=0.15)
     p.add_argument("--gan-geo-weight", type=float, default=0.05)
     p.add_argument("--gan-batch-size", type=int, default=4)
-    p.add_argument("--gan-ode-steps", type=str, default="4,6")
+    p.add_argument("--gan-ode-steps", type=str, default="1")
     p.add_argument("--gan-disc-lr", type=float, default=2e-4)
-    p.add_argument("--gan-r1-gamma", type=float, default=0.5)
+    p.add_argument("--gan-r1-gamma", type=float, default=2.0)
     p.add_argument("--gan-r1-interval", type=int, default=8)
-    p.add_argument("--gan-input-noise", type=float, default=0.02)
+    p.add_argument("--gan-input-noise", type=float, default=0.05)
+    p.add_argument("--gan-adaptive-d", type=int, default=1)
+    p.add_argument("--gan-d-target-low", type=float, default=0.65)
+    p.add_argument("--gan-d-target-high", type=float, default=0.80)
+    p.add_argument("--gan-d-gate-high", type=float, default=0.88)
+    p.add_argument("--gan-d-min-lr-mult", type=float, default=0.05)
+    p.add_argument("--gan-grad-balance", type=float, default=0.40)
+    p.add_argument("--gan-t-start-min", type=float, default=1.00)
+    p.add_argument("--gan-t-start-max", type=float, default=1.00)
+    p.add_argument("--gan-t-curriculum-steps", type=int, default=0)
+    p.add_argument("--gan-cfg-scales", type=str, default="1.0,2.0")
+    p.add_argument("--gan-metric-gate", type=int, default=1)
+    p.add_argument("--gan-gate-wrong", type=float, default=0.72)
+    p.add_argument("--gan-gate-mix", type=float, default=0.75)
+    p.add_argument("--gan-gate-shuf", type=float, default=0.60)
+    p.add_argument("--gan-gate-rep", type=float, default=0.80)
+    p.add_argument("--gan-gate-streak", type=int, default=10)
+    p.add_argument("--gan-gate-ramp", type=int, default=100)
+    p.add_argument("--gan-ms-weight", type=float, default=0.15)
+    p.add_argument("--gan-ms-target", type=float, default=0.35)
+    p.add_argument("--gan-freeze-high", type=float, default=0.85)
+    p.add_argument("--gan-unfreeze-low", type=float, default=0.70)
+    p.add_argument("--gan-max-pause-steps", type=int, default=150)
+    p.add_argument("--gan-radar-weight", type=float, default=0.05)
+    p.add_argument("--gan-radar-target", type=float, default=0.05)
+    p.add_argument("--gan-latent-dim", type=int, default=384)
+    p.add_argument("--gan-latent-heads", type=int, default=6)
+    p.add_argument("--gan-latent-ff", type=int, default=1024)
+    p.add_argument("--gan-latent-layers", type=int, default=6)
+    p.add_argument("--gan-latent-prompt-layers", type=int, default=2)
     p.add_argument("--resume-ckpt", type=str, default="auto")
+    p.add_argument("--init-from-ema", action="store_true")
     p.add_argument("--gcs-dir", type=str, default="")
     p.add_argument("--wandb", type=str, default="auto", choices=["auto", "online", "disabled"])
     p.add_argument("--wandb-name", type=str, default="")
@@ -334,7 +364,37 @@ def main() -> None:
     cfg["gan_r1_gamma"] = args.gan_r1_gamma
     cfg["gan_r1_interval"] = args.gan_r1_interval
     cfg["gan_input_noise"] = args.gan_input_noise
+    cfg["gan_adaptive_d"] = args.gan_adaptive_d
+    cfg["gan_d_target_low"] = args.gan_d_target_low
+    cfg["gan_d_target_high"] = args.gan_d_target_high
+    cfg["gan_d_gate_high"] = args.gan_d_gate_high
+    cfg["gan_d_min_lr_mult"] = args.gan_d_min_lr_mult
+    cfg["gan_grad_balance"] = args.gan_grad_balance
+    cfg["gan_t_start_min"] = args.gan_t_start_min
+    cfg["gan_t_start_max"] = args.gan_t_start_max
+    cfg["gan_t_curriculum_steps"] = args.gan_t_curriculum_steps
+    cfg["gan_cfg_scales"] = args.gan_cfg_scales
+    cfg["gan_metric_gate"] = args.gan_metric_gate
+    cfg["gan_gate_wrong"] = args.gan_gate_wrong
+    cfg["gan_gate_mix"] = args.gan_gate_mix
+    cfg["gan_gate_shuf"] = args.gan_gate_shuf
+    cfg["gan_gate_rep"] = args.gan_gate_rep
+    cfg["gan_gate_streak"] = args.gan_gate_streak
+    cfg["gan_gate_ramp"] = args.gan_gate_ramp
+    cfg["gan_ms_weight"] = args.gan_ms_weight
+    cfg["gan_ms_target"] = args.gan_ms_target
+    cfg["gan_freeze_high"] = args.gan_freeze_high
+    cfg["gan_unfreeze_low"] = args.gan_unfreeze_low
+    cfg["gan_max_pause_steps"] = args.gan_max_pause_steps
+    cfg["gan_radar_weight"] = args.gan_radar_weight
+    cfg["gan_radar_target"] = args.gan_radar_target
+    cfg["gan_latent_dim"] = args.gan_latent_dim
+    cfg["gan_latent_heads"] = args.gan_latent_heads
+    cfg["gan_latent_ff"] = args.gan_latent_ff
+    cfg["gan_latent_layers"] = args.gan_latent_layers
+    cfg["gan_latent_prompt_layers"] = args.gan_latent_prompt_layers
     cfg["resume_ckpt"] = args.resume_ckpt
+    cfg["init_from_ema"] = bool(args.init_from_ema)
     cfg["no_gcs"] = bool(args.no_gcs)
     cfg["smoke_test"] = bool(args.smoke_test)
     cfg["wandb"] = args.wandb

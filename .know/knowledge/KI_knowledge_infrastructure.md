@@ -1,4 +1,4 @@
-<!-- last_verified: 2026-12-06 -->
+<!-- last_verified: 2026-12-08 -->
 <!-- status: archived -->
 # KI: Knowledge Infrastructure (Техническая реализация, архив)
 

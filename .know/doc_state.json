@@ -188,8 +188,8 @@
         "mtime": 1794671092.7260642
     },
     ".know\\knowledge\\KI_knowledge_infrastructure.md": {
-        "hash": "93bcfa261bf6dd92a2ff8d41ea6f6e2e064e2ba95e21327da29139a7139ed117",
-        "mtime": 1796545934.8674214
+        "hash": "2dece97ccbc800cceac3b883f1a3429affa3800132a9776c1952379570cc8ec9",
+        "mtime": 1796750592.3220613
     },
     ".know\\knowledge\\KI_knowledge_management.md": {
         "hash": "13fda0c55903bc5cba7f2f1ec67b4b1fef6e485b1e659a95e14046d7da71258a",
@@ -264,8 +264,8 @@
         "mtime": 1794734892.705766
     },
     ".know\\doc_config.json": {
-        "hash": "a0fb2df1aff34c1e6ff851756536c95401323cd93315a7d4702f7dd67023ae14",
-        "mtime": 1796593033.5623448
+        "hash": "857c3b2bea7ad1885cf203625c8ade8eb0850f921711825064af8c20662f0ef3",
+        "mtime": 1796750583.9305978
     },
     "storage\\components\\build_quantized_weights.py": {
         "hash": "dfc8772ca09428927088db1f9d56f2d80f4914d996342c3aa3949c0421d2a99a",

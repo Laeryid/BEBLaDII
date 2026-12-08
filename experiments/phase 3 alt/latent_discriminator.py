@@ -325,13 +325,18 @@ class LatentPatchDiscriminator(nn.Module):
 
 class AdaptiveDiscController:
     """
-    Адаптивный контроллер дискриминатора (ADA-style):
+    Адаптивный контроллер дискриминатора (ADA-style + Hysteresis Freeze-D, ADR 158):
       - Отслеживает EMA вероятности p(D_real > D_fake) = sigmoid(d_real - d_fake).
       - Держит D в рабочем коридоре [target_low, target_high] (по умолчанию [0.65, 0.80]),
         плавно снижая lr_D при перевесе D и возвращая при отставании.
       - При сильном перевесе (ema_p_fake > target_high) плавно режет вес fake-терма
-        в r3gan_disc_loss до fake_min_weight (0.05), переключая фокус D на контрастивные
-        негативы (wrong_prompt / mix / shuf) и не давая D построить стену gap=15.
+        в r3gan_disc_loss до fake_min_weight (0.05).
+      - Hysteresis Freeze-D (freeze_high > 0):
+          * При ema_p_fake >= freeze_high (по умолчанию 0.85) ПОЛНОСТЬЮ замораживает обновления D
+            (d_paused = True, 0 шагов opt_disc.step()), пока ema_p_fake не опустится <= unfreeze_low (0.70).
+          * Страховка max_pause_g_steps (по умолчанию 150): если G сделал >= max_pause_g_steps
+            GAN-шагов при замороженном D, временно снимает паузу на 1 проверочный шаг D
+            (чтобы G не эксплуатировал полностью статичного критика).
     """
 
     def __init__(
@@ -347,6 +352,9 @@ class AdaptiveDiscController:
         step_up: float = 1.05,
         base_fake_weight: float = 0.45,
         min_fake_weight: float = 0.05,
+        freeze_high: float = 0.85,
+        unfreeze_low: float = 0.70,
+        max_pause_g_steps: int = 150,
     ) -> None:
         self.enabled = bool(enabled)
         self.target_low = float(target_low)
@@ -359,10 +367,19 @@ class AdaptiveDiscController:
         self.step_up = float(step_up)
         self.base_fake_weight = float(base_fake_weight)
         self.min_fake_weight = float(min_fake_weight)
+        self.freeze_high = float(freeze_high)
+        self.unfreeze_low = float(min(unfreeze_low, freeze_high - 0.02)) if freeze_high > 0.0 else 0.0
+        self.max_pause_g_steps = max(0, int(max_pause_g_steps))
 
         self.ema_p_fake: float = 0.5
         self.lr_mult: float = 1.0
         self.updates: int = 0
+        self.d_paused: bool = False
+        self.pause_g_steps: int = 0
+        self.pause_events: int = 0
+
+    def is_paused(self) -> bool:
+        return bool(self.enabled and self.freeze_high > 0.0 and self.d_paused)
 
     def get_fake_weight(self) -> float:
         if not self.enabled or self.updates == 0:
@@ -386,7 +403,30 @@ class AdaptiveDiscController:
                 self.lr_mult = max(self.min_lr_mult, self.lr_mult * self.step_down)
             elif self.ema_p_fake < self.target_low:
                 self.lr_mult = min(self.max_lr_mult, self.lr_mult * self.step_up)
+
+            if self.freeze_high > 0.0:
+                if (not self.d_paused) and self.ema_p_fake >= self.freeze_high:
+                    self.d_paused = True
+                    self.pause_g_steps = 0
+                    self.pause_events += 1
+                elif self.d_paused and self.ema_p_fake <= self.unfreeze_low:
+                    self.d_paused = False
+                    self.pause_g_steps = 0
         return self.lr_mult, self.ema_p_fake
+
+    def step_gen_while_paused(self) -> bool:
+        """
+        Учитывает шаг G при замороженном D.
+        Возвращает True, если сработал защитный потолок max_pause_g_steps и пауза временно снята.
+        """
+        if not self.is_paused():
+            return False
+        self.pause_g_steps += 1
+        if self.max_pause_g_steps > 0 and self.pause_g_steps >= self.max_pause_g_steps:
+            self.d_paused = False
+            self.pause_g_steps = 0
+            return True
+        return False
 
     def apply_lr(self, opt_disc: torch.optim.Optimizer, base_lr: float) -> float:
         eff_lr = float(base_lr) * (self.lr_mult if self.enabled else 1.0)
@@ -399,6 +439,9 @@ class AdaptiveDiscController:
             "ema_p_fake": float(self.ema_p_fake),
             "lr_mult": float(self.lr_mult),
             "updates": int(self.updates),
+            "d_paused": bool(self.d_paused),
+            "pause_g_steps": int(self.pause_g_steps),
+            "pause_events": int(self.pause_events),
         }
 
     def load_state_dict(self, state: Dict[str, Any]) -> None:
@@ -410,6 +453,15 @@ class AdaptiveDiscController:
             self.lr_mult = float(max(self.min_lr_mult, min(self.max_lr_mult, float(state["lr_mult"]))))
         if "updates" in state:
             self.updates = int(state["updates"])
+        if "d_paused" in state:
+            self.d_paused = bool(state["d_paused"])
+        elif self.enabled and self.freeze_high > 0.0 and self.updates > 0 and self.ema_p_fake >= self.freeze_high:
+            # При возобновлении из старого чекпоинта (до Stage 3d), где D уже перегнал G, сразу ставим на паузу.
+            self.d_paused = True
+        if "pause_g_steps" in state:
+            self.pause_g_steps = int(state["pause_g_steps"])
+        if "pause_events" in state:
+            self.pause_events = int(state["pause_events"])
 
 
 class CriticReadinessGate:
@@ -709,6 +761,57 @@ def compute_r1_r2_penalty(
             r2 = r1.sum() * 0.0
 
     return r1 + r2, float(r1.detach().item()), float(r2.detach().item())
+
+
+def compute_gen_radar_loss(
+    decoder: Optional[nn.Module],
+    V_gen_ans: torch.Tensor,
+    void_vec: torch.Tensor,
+    detect_void_mask_fn: Callable[[torch.Tensor, torch.Tensor], torch.Tensor],
+    target_rad: float = 0.05,
+    use_amp: bool = False,
+    amp_dtype: torch.dtype = torch.bfloat16,
+) -> Tuple[torch.Tensor, float]:
+    """
+    Manifold Anchor (Stage 3d, ADR 158): дифференцируемый margin-штраф NoiseRadarHead
+    на сгенерированный холст V_gen_ans (B, N_ans, 8, 128).
+    Удерживает одношаговую генерацию на многообразии валидных концептов (sigma_cell <= target_rad),
+    не пуская G в off-manifold (<pad> / битые UTF-8 байты).
+    Градиент идёт через decode_stage1 (eigvals + h_cell) -> cell_mlp, без графа через 131K-словарь.
+    """
+    zero = V_gen_ans.sum() * 0.0
+    if (
+        decoder is None
+        or not hasattr(decoder, "estimate_noise")
+        or getattr(decoder, "noise_radar", None) is None
+    ):
+        return zero, 0.0
+
+    dec_dtype = next(decoder.parameters()).dtype
+    v_in = V_gen_ans.to(dtype=amp_dtype if use_amp else dec_dtype)
+    with torch.autocast(device_type=V_gen_ans.device.type, dtype=amp_dtype, enabled=use_amp):
+        sigma_cell_hat, _, radar_dict = decoder.estimate_noise(v_in)
+
+    sigma_f32 = sigma_cell_hat.float()
+    with torch.no_grad():
+        non_void = ~detect_void_mask_fn(V_gen_ans.detach().float(), void_vec)
+
+    # Штрафуем в пространстве логитов (sigma_cell_logits), чтобы не было затухания градиента sigmoid
+    # при сильном уходе с многообразия (sigma_cell_hat -> 1.0).
+    t_rad = float(min(0.95, max(1e-3, target_rad)))
+    if isinstance(radar_dict, dict) and "sigma_cell_logits" in radar_dict:
+        target_logit = math.log(t_rad / (1.0 - t_rad))
+        excess = 0.25 * F.relu(radar_dict["sigma_cell_logits"].float() - target_logit)
+    else:
+        excess = F.relu(sigma_f32 - t_rad)
+
+    if bool(non_void.any().item()):
+        loss = excess[non_void].mean()
+        mean_rad = float(sigma_f32.detach()[non_void].mean().item())
+    else:
+        loss = excess.mean()
+        mean_rad = float(sigma_f32.detach().mean().item())
+    return loss, mean_rad
 
 
 def compute_mode_seeking_loss(

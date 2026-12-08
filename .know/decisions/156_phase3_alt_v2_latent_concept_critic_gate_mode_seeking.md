@@ -1,9 +1,13 @@
 <!-- created: 2026-12-06 -->
-<!-- status: accepted -->
+<!-- status: superseded -->
+<!-- superseded_by: 157 -->
 <!-- supersedes: 155 -->
 # ADR 156: Phase 3 Alt v2 Stage 3c: Latent Concept Critic (18.5M) + Metric Gate + Mode-Seeking on t=1.0
 
-**Status**: accepted  
+> [!WARNING]
+> **This ADR is superseded by [ADR 157: Phase 3 Alt v2 Stage 3c: Composite Semantic Score in CriticReadinessGate](./157_phase3_alt_v2_critic_gate_composite_score.md).**
+
+**Status**: Superseded by [ADR 157](./157_phase3_alt_v2_critic_gate_composite_score.md)
 **Date**: 2026-12-06  
 **Supersedes**: [ADR 155](./155_phase3_alt_v2_disc_repeat_negative_and_floor.md)  
 **Git Commit**: `0c8fb7c` (branch: `main`)  

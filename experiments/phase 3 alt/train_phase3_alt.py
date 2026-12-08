@@ -148,6 +148,7 @@ from latent_discriminator import (
     build_token_repeat_negative,
     build_token_shuffle_negative,
     compute_gen_geo_reg,
+    compute_gen_radar_loss,
     compute_mode_seeking_loss,
     compute_projected_r1_r2_penalty,
     compute_r1_r2_penalty,
@@ -2599,7 +2600,8 @@ def load_alt_checkpoint(
                 disc_ctrl.load_state_dict(ckpt["disc_ctrl_state_dict"])
                 print(
                     f"[Resume] Восстановлен AdaptiveDiscController "
-                    f"(ema_p={disc_ctrl.ema_p_fake:.3f}, lr_mult={disc_ctrl.lr_mult:.3f}, upd={disc_ctrl.updates}).",
+                    f"(ema_p={disc_ctrl.ema_p_fake:.3f}, lr_mult={disc_ctrl.lr_mult:.3f}, "
+                    f"paused={disc_ctrl.d_paused}, upd={disc_ctrl.updates}).",
                     flush=True,
                 )
             except Exception as e:
@@ -4162,176 +4164,196 @@ def run_alt_training_loop(
                     }
                 else:
                     # 1) Шаг LatentPatchDiscriminator (полноценный латентный смысловой критик без декодера)
-                    B_d = min(B_real, max(B_g, 8))
-                    V_real_d = V0_full[:B_d, 1:]
-                    Vp_d = Vp_full[:B_d]
-                    pv_d = pv_full[:B_d]
-                    i_last_d = i_last_full[:B_d]
+                    # Hysteresis Freeze-D (Stage 3d, ADR 158): если D уже уверенно перегнал G, полностью
+                    # пропускаем обучение D (0 шагов opt_disc.step()), пока G не догонит D (ema_p <= unfreeze_low)
+                    # или не сработает страховка max_pause_g_steps.
                     use_inst_noise = float(getattr(args, "gan_input_noise", 0.05)) > 0.0
-
-                    with torch.no_grad():
-                        V_mix_d, mix_valid = build_latent_mix_negative(V_real_d, i_last_d)
-                        V_shuf_d, shuf_valid = build_latent_shuffle_negative(V_real_d, i_last_d)
-                        V_rep_d, rep_valid = build_latent_repeat_negative(V_real_d, i_last_d)
-                        V_blur_d, blur_valid = build_latent_blur_negative(V_real_d, i_last_d)
-
-                    opt_disc.zero_grad(set_to_none=True)
-                    with torch.autocast(device_type=env.device.type, dtype=torch.bfloat16, enabled=disc_use_amp):
-                        d_real_full_p, d_real_full_g = disc(
-                            V_real_d.to(d_in_dtype), Vp_d.to(d_in_dtype), pv_d, add_noise=use_inst_noise
-                        )
-                        if V_gen_ans is not None and (not in_disc_warmup):
-                            d_fake_p, d_fake_g = disc(
-                                V_gen_ans.detach().to(d_in_dtype), Vp_g.to(d_in_dtype), pv_g, add_noise=use_inst_noise
-                            )
-                        else:
-                            d_fake_p, d_fake_g = None, None
-
-                        if B_d >= 2:
-                            Vp_wrong = torch.roll(Vp_d, shifts=1, dims=0)
-                            pv_wrong = torch.roll(pv_d, shifts=1, dims=0)
-                            d_wrong_p, d_wrong_g = disc(
-                                V_real_d.to(d_in_dtype), Vp_wrong.to(d_in_dtype), pv_wrong, add_noise=use_inst_noise
-                            )
-                        else:
-                            d_wrong_p, d_wrong_g = None, None
-
-                        if bool(mix_valid.any().item()):
-                            d_mix_p, d_mix_g = disc(
-                                V_mix_d.to(d_in_dtype), Vp_d.to(d_in_dtype), pv_d, add_noise=use_inst_noise
-                            )
-                        else:
-                            d_mix_p, d_mix_g = None, None
-
-                        if bool(shuf_valid.any().item()):
-                            d_shuf_p, d_shuf_g = disc(
-                                V_shuf_d.to(d_in_dtype), Vp_d.to(d_in_dtype), pv_d, add_noise=use_inst_noise
-                            )
-                        else:
-                            d_shuf_p, d_shuf_g = None, None
-
-                        if bool(rep_valid.any().item()):
-                            d_rep_p, d_rep_g = disc(
-                                V_rep_d.to(d_in_dtype), Vp_d.to(d_in_dtype), pv_d, add_noise=use_inst_noise
-                            )
-                        else:
-                            d_rep_p, d_rep_g = None, None
-
-                        if bool(blur_valid.any().item()):
-                            d_blur_p, d_blur_g = disc(
-                                V_blur_d.to(d_in_dtype), Vp_d.to(d_in_dtype), pv_d, add_noise=use_inst_noise
-                            )
-                        else:
-                            d_blur_p, d_blur_g = None, None
-
-                    w_fake_cur = (
-                        (disc_ctrl.get_fake_weight() if disc_ctrl is not None else 0.45)
-                        if (d_fake_p is not None and not in_disc_warmup)
-                        else 0.0
+                    d_is_paused = bool(
+                        disc_ctrl is not None and disc_ctrl.is_paused() and (not in_disc_warmup)
                     )
-                    l_d, d_m = r3gan_disc_loss(
-                        d_real_full_p[:B_g],
-                        d_real_full_g[:B_g],
-                        d_fake_p=d_fake_p,
-                        d_fake_g=d_fake_g,
-                        d_wrong_p=d_wrong_p,
-                        d_wrong_g=d_wrong_g,
-                        d_real_full_p=d_real_full_p,
-                        d_real_full_g=d_real_full_g,
-                        d_mix_p=d_mix_p,
-                        d_mix_g=d_mix_g,
-                        mix_valid=mix_valid,
-                        d_shuf_p=d_shuf_p,
-                        d_shuf_g=d_shuf_g,
-                        shuf_valid=shuf_valid,
-                        d_rep_p=d_rep_p,
-                        d_rep_g=d_rep_g,
-                        rep_valid=rep_valid,
-                        d_blur_p=d_blur_p,
-                        d_blur_g=d_blur_g,
-                        blur_valid=blur_valid,
-                        w_fake=w_fake_cur,
-                        w_wrong=0.30,
-                        w_mix=0.15,
-                        w_shuf=0.15,
-                        w_rep=0.15,
-                        w_blur=0.10,
-                    )
-                    d_loss_scalar = float(l_d.detach().item())
-                    l_d.backward()
-                    del (
-                        d_real_full_p, d_real_full_g, d_fake_p, d_fake_g, d_wrong_p, d_wrong_g,
-                        d_mix_p, d_mix_g, d_shuf_p, d_shuf_g, d_rep_p, d_rep_g, d_blur_p, d_blur_g, l_d,
-                    )
+                    d_m: Dict[str, float] = {}
+                    d_loss_scalar = last_gan_metrics.get("gan/d_loss", 0.0)
                     r12_scalar = 0.0
-                    r1_interval = max(1, int(getattr(args, "gan_r1_interval", 8)))
-                    r1_gamma = float(getattr(args, "gan_r1_gamma", 2.0))
-                    if r1_gamma > 0.0 and (disc_steps % r1_interval == 0):
-                        v_fake_r2 = V_gen_ans.detach() if (V_gen_ans is not None and not in_disc_warmup) else None
-                        r12_val, r1_f, r2_f = compute_r1_r2_penalty(
-                            raw_disc, V_real_d, v_fake_r2, Vp_d, pv_d, max_batch=4
-                        )
-                        (0.5 * r1_gamma * r12_val).backward()
-                        r12_scalar = r1_f + r2_f
-                        del r12_val
-                    if world_size > 1 and dist.is_initialized():
-                        _d_grads = []
-                        for _p in raw_disc.parameters():
-                            if _p.requires_grad:
-                                if _p.grad is None:
-                                    _p.grad = torch.zeros_like(_p)
-                                _d_grads.append(_p.grad)
-                        if _d_grads:
-                            _flat_d = torch._utils._flatten_dense_tensors(_d_grads)
-                            dist.all_reduce(_flat_d, op=dist.ReduceOp.AVG)
-                            for _g, _u in zip(_d_grads, torch._utils._unflatten_dense_tensors(_flat_d, _d_grads)):
-                                _g.copy_(_u)
-                    torch.nn.utils.clip_grad_norm_(raw_disc.parameters(), 1.0)
-                    if disc_ctrl is not None and (not in_disc_warmup):
-                        disc_ctrl.apply_lr(opt_disc, float(getattr(args, "gan_disc_lr", 2e-4)))
-                    else:
-                        base_d_lr = float(getattr(args, "gan_disc_lr", 2e-4))
-                        for pg in opt_disc.param_groups:
-                            pg["lr"] = base_d_lr
-                    opt_disc.step()
-                    raw_disc.steps_trained += 1
-                    gan_steps_done += 1
+                    w_fake_cur = 0.0
 
-                    if disc_ctrl is not None and (not in_disc_warmup) and ("d_p_fake" in d_m):
-                        p_fake_val = float(d_m["d_p_fake"])
-                        if world_size > 1 and dist.is_initialized():
-                            _pt = torch.tensor([p_fake_val], device=env.device, dtype=torch.float32)
-                            dist.all_reduce(_pt, op=dist.ReduceOp.AVG)
-                            p_fake_val = float(_pt.item())
-                        disc_ctrl.update(p_fake_val)
+                    if not d_is_paused:
+                        B_d = min(B_real, max(B_g, 8))
+                        V_real_d = V0_full[:B_d, 1:]
+                        Vp_d = Vp_full[:B_d]
+                        pv_d = pv_full[:B_d]
+                        i_last_d = i_last_full[:B_d]
 
-                    if critic_gate is not None:
-                        gate_sync_m = {
-                            k: float(d_m[k])
-                            for k in ("d_wrong_acc", "d_mix_acc", "d_shuf_acc", "d_rep_acc")
-                            if k in d_m
-                        }
-                        if world_size > 1 and dist.is_initialized() and gate_sync_m:
-                            _gkeys = sorted(gate_sync_m.keys())
-                            _gt = torch.tensor([gate_sync_m[k] for k in _gkeys], device=env.device, dtype=torch.float32)
-                            dist.all_reduce(_gt, op=dist.ReduceOp.AVG)
-                            for _ki, _k in enumerate(_gkeys):
-                                gate_sync_m[_k] = float(_gt[_ki].item())
-                        just_opened = critic_gate.update(gate_sync_m)
-                        if just_opened and is_main_process:
-                            print(
-                                f"[CriticGate] OPEN at step={step} (disc_steps={int(raw_disc.steps_trained.item())}) | "
-                                f"ema_w={critic_gate.ema_wrong:.3f}, ema_m={critic_gate.ema_mix:.3f}, "
-                                f"ema_s={critic_gate.ema_shuf:.3f}, ema_r={critic_gate.ema_rep:.3f}",
-                                flush=True,
+                        with torch.no_grad():
+                            V_mix_d, mix_valid = build_latent_mix_negative(V_real_d, i_last_d)
+                            V_shuf_d, shuf_valid = build_latent_shuffle_negative(V_real_d, i_last_d)
+                            V_rep_d, rep_valid = build_latent_repeat_negative(V_real_d, i_last_d)
+                            V_blur_d, blur_valid = build_latent_blur_negative(V_real_d, i_last_d)
+
+                        opt_disc.zero_grad(set_to_none=True)
+                        with torch.autocast(device_type=env.device.type, dtype=torch.bfloat16, enabled=disc_use_amp):
+                            d_real_full_p, d_real_full_g = disc(
+                                V_real_d.to(d_in_dtype), Vp_d.to(d_in_dtype), pv_d, add_noise=use_inst_noise
                             )
+                            if V_gen_ans is not None and (not in_disc_warmup):
+                                d_fake_p, d_fake_g = disc(
+                                    V_gen_ans.detach().to(d_in_dtype), Vp_g.to(d_in_dtype), pv_g, add_noise=use_inst_noise
+                                )
+                            else:
+                                d_fake_p, d_fake_g = None, None
 
-                    # 2) Шаг Генератора (только после открытия Gate / окончания warmup) + Mode-Seeking на t=1.0
+                            if B_d >= 2:
+                                Vp_wrong = torch.roll(Vp_d, shifts=1, dims=0)
+                                pv_wrong = torch.roll(pv_d, shifts=1, dims=0)
+                                d_wrong_p, d_wrong_g = disc(
+                                    V_real_d.to(d_in_dtype), Vp_wrong.to(d_in_dtype), pv_wrong, add_noise=use_inst_noise
+                                )
+                            else:
+                                d_wrong_p, d_wrong_g = None, None
+
+                            if bool(mix_valid.any().item()):
+                                d_mix_p, d_mix_g = disc(
+                                    V_mix_d.to(d_in_dtype), Vp_d.to(d_in_dtype), pv_d, add_noise=use_inst_noise
+                                )
+                            else:
+                                d_mix_p, d_mix_g = None, None
+
+                            if bool(shuf_valid.any().item()):
+                                d_shuf_p, d_shuf_g = disc(
+                                    V_shuf_d.to(d_in_dtype), Vp_d.to(d_in_dtype), pv_d, add_noise=use_inst_noise
+                                )
+                            else:
+                                d_shuf_p, d_shuf_g = None, None
+
+                            if bool(rep_valid.any().item()):
+                                d_rep_p, d_rep_g = disc(
+                                    V_rep_d.to(d_in_dtype), Vp_d.to(d_in_dtype), pv_d, add_noise=use_inst_noise
+                                )
+                            else:
+                                d_rep_p, d_rep_g = None, None
+
+                            if bool(blur_valid.any().item()):
+                                d_blur_p, d_blur_g = disc(
+                                    V_blur_d.to(d_in_dtype), Vp_d.to(d_in_dtype), pv_d, add_noise=use_inst_noise
+                                )
+                            else:
+                                d_blur_p, d_blur_g = None, None
+
+                        w_fake_cur = (
+                            (disc_ctrl.get_fake_weight() if disc_ctrl is not None else 0.45)
+                            if (d_fake_p is not None and not in_disc_warmup)
+                            else 0.0
+                        )
+                        l_d, d_m = r3gan_disc_loss(
+                            d_real_full_p[:B_g],
+                            d_real_full_g[:B_g],
+                            d_fake_p=d_fake_p,
+                            d_fake_g=d_fake_g,
+                            d_wrong_p=d_wrong_p,
+                            d_wrong_g=d_wrong_g,
+                            d_real_full_p=d_real_full_p,
+                            d_real_full_g=d_real_full_g,
+                            d_mix_p=d_mix_p,
+                            d_mix_g=d_mix_g,
+                            mix_valid=mix_valid,
+                            d_shuf_p=d_shuf_p,
+                            d_shuf_g=d_shuf_g,
+                            shuf_valid=shuf_valid,
+                            d_rep_p=d_rep_p,
+                            d_rep_g=d_rep_g,
+                            rep_valid=rep_valid,
+                            d_blur_p=d_blur_p,
+                            d_blur_g=d_blur_g,
+                            blur_valid=blur_valid,
+                            w_fake=w_fake_cur,
+                            w_wrong=0.30,
+                            w_mix=0.15,
+                            w_shuf=0.15,
+                            w_rep=0.15,
+                            w_blur=0.10,
+                        )
+                        d_loss_scalar = float(l_d.detach().item())
+                        l_d.backward()
+                        del (
+                            d_real_full_p, d_real_full_g, d_fake_p, d_fake_g, d_wrong_p, d_wrong_g,
+                            d_mix_p, d_mix_g, d_shuf_p, d_shuf_g, d_rep_p, d_rep_g, d_blur_p, d_blur_g, l_d,
+                        )
+                        r1_interval = max(1, int(getattr(args, "gan_r1_interval", 8)))
+                        r1_gamma = float(getattr(args, "gan_r1_gamma", 2.0))
+                        if r1_gamma > 0.0 and (disc_steps % r1_interval == 0):
+                            v_fake_r2 = V_gen_ans.detach() if (V_gen_ans is not None and not in_disc_warmup) else None
+                            r12_val, r1_f, r2_f = compute_r1_r2_penalty(
+                                raw_disc, V_real_d, v_fake_r2, Vp_d, pv_d, max_batch=4
+                            )
+                            (0.5 * r1_gamma * r12_val).backward()
+                            r12_scalar = r1_f + r2_f
+                            del r12_val
+                        if world_size > 1 and dist.is_initialized():
+                            _d_grads = []
+                            for _p in raw_disc.parameters():
+                                if _p.requires_grad:
+                                    if _p.grad is None:
+                                        _p.grad = torch.zeros_like(_p)
+                                    _d_grads.append(_p.grad)
+                            if _d_grads:
+                                _flat_d = torch._utils._flatten_dense_tensors(_d_grads)
+                                dist.all_reduce(_flat_d, op=dist.ReduceOp.AVG)
+                                for _g, _u in zip(_d_grads, torch._utils._unflatten_dense_tensors(_flat_d, _d_grads)):
+                                    _g.copy_(_u)
+                        torch.nn.utils.clip_grad_norm_(raw_disc.parameters(), 1.0)
+                        if disc_ctrl is not None and (not in_disc_warmup):
+                            disc_ctrl.apply_lr(opt_disc, float(getattr(args, "gan_disc_lr", 2e-4)))
+                        else:
+                            base_d_lr = float(getattr(args, "gan_disc_lr", 2e-4))
+                            for pg in opt_disc.param_groups:
+                                pg["lr"] = base_d_lr
+                        opt_disc.step()
+                        raw_disc.steps_trained += 1
+                        gan_steps_done += 1
+
+                        if disc_ctrl is not None and (not in_disc_warmup) and ("d_p_fake" in d_m):
+                            was_paused = disc_ctrl.is_paused()
+                            p_fake_val = float(d_m["d_p_fake"])
+                            if world_size > 1 and dist.is_initialized():
+                                _pt = torch.tensor([p_fake_val], device=env.device, dtype=torch.float32)
+                                dist.all_reduce(_pt, op=dist.ReduceOp.AVG)
+                                p_fake_val = float(_pt.item())
+                            disc_ctrl.update(p_fake_val)
+                            if (not was_paused) and disc_ctrl.is_paused() and is_main_process:
+                                print(
+                                    f"[Freeze-D] PAUSED at step={step} (disc_steps={int(raw_disc.steps_trained.item())}) | "
+                                    f"ema_p={disc_ctrl.ema_p_fake:.4f} >= {disc_ctrl.freeze_high:.2f}",
+                                    flush=True,
+                                )
+
+                        if critic_gate is not None:
+                            gate_sync_m = {
+                                k: float(d_m[k])
+                                for k in ("d_wrong_acc", "d_mix_acc", "d_shuf_acc", "d_rep_acc")
+                                if k in d_m
+                            }
+                            if world_size > 1 and dist.is_initialized() and gate_sync_m:
+                                _gkeys = sorted(gate_sync_m.keys())
+                                _gt = torch.tensor([gate_sync_m[k] for k in _gkeys], device=env.device, dtype=torch.float32)
+                                dist.all_reduce(_gt, op=dist.ReduceOp.AVG)
+                                for _ki, _k in enumerate(_gkeys):
+                                    gate_sync_m[_k] = float(_gt[_ki].item())
+                            just_opened = critic_gate.update(gate_sync_m)
+                            if just_opened and is_main_process:
+                                print(
+                                    f"[CriticGate] OPEN at step={step} (disc_steps={int(raw_disc.steps_trained.item())}) | "
+                                    f"ema_w={critic_gate.ema_wrong:.3f}, ema_m={critic_gate.ema_mix:.3f}, "
+                                    f"ema_s={critic_gate.ema_shuf:.3f}, ema_r={critic_gate.ema_rep:.3f}",
+                                    flush=True,
+                                )
+
+                    # 2) Шаг Генератора (только после открытия Gate / окончания warmup) + Mode-Seeking + NoiseRadar
                     g_loss_scalar = last_gan_metrics.get("gan/g_loss", 0.0)
                     orth_g_scalar = last_gan_metrics.get("gan/orth", 0.0)
                     spec_g_scalar = last_gan_metrics.get("gan/spec", 0.0)
                     ms_loss_scalar = last_gan_metrics.get("gan/ms_loss", 0.0)
                     eps_sim_scalar = last_gan_metrics.get("gan/eps_sim", 0.0)
+                    radar_loss_scalar = last_gan_metrics.get("gan/radar_loss", 0.0)
+                    radar_gen_scalar = last_gan_metrics.get("gan/radar_gen", 0.0)
                     g_w_eff_scalar = last_gan_metrics.get("gan/g_w_eff", 0.0)
                     g_scale = critic_gate.get_g_scale() if critic_gate is not None else 1.0
                     if V_gen_ans is not None and (not in_disc_warmup) and g_scale > 0.0:
@@ -4352,12 +4374,59 @@ def run_alt_training_loop(
                                 d_fake_p_g, d_fake_g_g = raw_disc(
                                     V_gen_ans.to(d_in_dtype), Vp_g.to(d_in_dtype), pv_g, add_noise=use_inst_noise
                                 )
+                            if d_is_paused:
+                                with torch.no_grad():
+                                    _fp = d_fake_p_g.detach().float()
+                                    _fg = d_fake_g_g.detach().float()
+                                    _rp = d_real_p_det.detach().float()
+                                    _rg = d_real_g_det.detach().float()
+                                    _acc_g = (_rg > _fg).float().mean()
+                                    _acc_p = (_rp.mean(dim=-1) > _fp.mean(dim=-1)).float().mean()
+                                    _p_g = torch.sigmoid(_rg - _fg).mean()
+                                    _p_p = torch.sigmoid(_rp.mean(dim=-1) - _fp.mean(dim=-1)).mean()
+                                    _gap_g = (_rg - _fg).mean()
+                                    _gap_p = (_rp - _fp).mean()
+                                    d_m["d_acc"] = float((0.5 * (_acc_g + _acc_p)).item())
+                                    d_m["d_p_fake"] = float((0.5 * (_p_g + _p_p)).item())
+                                    d_m["d_gap"] = float((0.5 * (_gap_g + _gap_p)).item())
+                                if disc_ctrl is not None:
+                                    p_fake_val = float(d_m["d_p_fake"])
+                                    if world_size > 1 and dist.is_initialized():
+                                        _pt = torch.tensor([p_fake_val], device=env.device, dtype=torch.float32)
+                                        dist.all_reduce(_pt, op=dist.ReduceOp.AVG)
+                                        p_fake_val = float(_pt.item())
+                                    disc_ctrl.update(p_fake_val)
+                                    cap_hit = disc_ctrl.step_gen_while_paused()
+                                    if (not disc_ctrl.is_paused()) and is_main_process:
+                                        reason = "max_pause_cap" if cap_hit else f"ema_p<={disc_ctrl.unfreeze_low:.2f}"
+                                        print(
+                                            f"[Freeze-D] UNPAUSED at step={step} ({reason}) | "
+                                            f"ema_p={disc_ctrl.ema_p_fake:.4f}",
+                                            flush=True,
+                                        )
+
                             l_g_adv = r3gan_gen_loss(
                                 d_fake_p_g, d_fake_g_g, d_real_p_det.detach(), d_real_g_det.detach()
                             )
                             l_orth_g, l_spec_g = compute_gen_geo_reg(
                                 V_gen_ans, V_real_ans_g, void_dev, detect_void_mask
                             )
+
+                            radar_w = float(getattr(args, "gan_radar_weight", 0.05))
+                            radar_target = float(getattr(args, "gan_radar_target", 0.05))
+                            if radar_w > 0.0 and radar_decoder is not None:
+                                l_radar_g, radar_gen_scalar = compute_gen_radar_loss(
+                                    decoder=radar_decoder,
+                                    V_gen_ans=V_gen_ans,
+                                    void_vec=void_dev,
+                                    detect_void_mask_fn=detect_void_mask,
+                                    target_rad=radar_target,
+                                    use_amp=env.use_amp,
+                                    amp_dtype=env.amp_dtype,
+                                )
+                                radar_loss_scalar = float(l_radar_g.detach().item())
+                            else:
+                                l_radar_g = l_g_adv * 0.0
 
                             ms_w = float(getattr(args, "gan_ms_weight", 0.15))
                             ms_target = float(getattr(args, "gan_ms_target", 0.35))
@@ -4391,7 +4460,7 @@ def run_alt_training_loop(
                                 l_ms_g = l_g_adv * 0.0
 
                             w_max_g = float(getattr(args, "gan_g_weight", 0.15))
-                            grad_bal = float(getattr(args, "gan_grad_balance", 0.80))
+                            grad_bal = float(getattr(args, "gan_grad_balance", 0.40))
                             w_eff_g = w_max_g
                             if (
                                 grad_bal > 0.0
@@ -4415,6 +4484,7 @@ def run_alt_training_loop(
                             l_g_total = (
                                 (w_eff_g * g_scale) * l_g_adv
                                 + (ms_w * g_scale) * l_ms_g
+                                + (radar_w * g_scale) * l_radar_g
                                 + (float(getattr(args, "gan_geo_weight", 0.05)) * g_scale) * (l_orth_g + l_spec_g)
                             )
                             if scaler is not None:
@@ -4450,6 +4520,8 @@ def run_alt_training_loop(
                         "gan/d_p_fake": d_m.get("d_p_fake", last_gan_metrics.get("gan/d_p_fake", 0.5)),
                         "gan/d_ema_p": float(disc_ctrl.ema_p_fake) if disc_ctrl is not None else 0.5,
                         "gan/d_lr_mult": float(disc_ctrl.lr_mult) if disc_ctrl is not None else 1.0,
+                        "gan/d_paused": 1.0 if (disc_ctrl is not None and disc_ctrl.is_paused()) else 0.0,
+                        "gan/d_pause_g_steps": float(disc_ctrl.pause_g_steps) if disc_ctrl is not None else 0.0,
                         "gan/d_w_fake": float(w_fake_cur),
                         "gan/g_w_eff": float(g_w_eff_scalar),
                         "gan/t_start": float(t_start_gan),
@@ -4468,6 +4540,8 @@ def run_alt_training_loop(
                         "gan/ema_rep_acc": float(critic_gate.ema_rep) if critic_gate is not None else 0.0,
                         "gan/ms_loss": float(ms_loss_scalar),
                         "gan/eps_sim": float(eps_sim_scalar),
+                        "gan/radar_loss": float(radar_loss_scalar),
+                        "gan/radar_gen": float(radar_gen_scalar),
                         "gan/r12": r12_scalar,
                         "gan/orth": orth_g_scalar,
                         "gan/spec": spec_g_scalar,
@@ -5304,6 +5378,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--gan-gate-ramp", "--gan_gate_ramp", dest="gan_gate_ramp", type=int, default=100)
     parser.add_argument("--gan-ms-weight", "--gan_ms_weight", dest="gan_ms_weight", type=float, default=0.15)
     parser.add_argument("--gan-ms-target", "--gan_ms_target", dest="gan_ms_target", type=float, default=0.35)
+    parser.add_argument("--gan-freeze-high", "--gan_freeze_high", dest="gan_freeze_high", type=float, default=0.85)
+    parser.add_argument("--gan-unfreeze-low", "--gan_unfreeze_low", dest="gan_unfreeze_low", type=float, default=0.70)
+    parser.add_argument("--gan-max-pause-steps", "--gan_max_pause_steps", dest="gan_max_pause_steps", type=int, default=150)
+    parser.add_argument("--gan-radar-weight", "--gan_radar_weight", dest="gan_radar_weight", type=float, default=0.05)
+    parser.add_argument("--gan-radar-target", "--gan_radar_target", dest="gan_radar_target", type=float, default=0.05)
     parser.add_argument("--gan-latent-dim", "--gan_latent_dim", dest="gan_latent_dim", type=int, default=384)
     parser.add_argument("--gan-latent-heads", "--gan_latent_heads", dest="gan_latent_heads", type=int, default=6)
     parser.add_argument("--gan-latent-ff", "--gan_latent_ff", dest="gan_latent_ff", type=int, default=1024)
@@ -5580,7 +5659,22 @@ def main(args: Optional[argparse.Namespace] = None) -> None:
                     env.checkpoint_dir, env.gcs_checkpoints_dir if sync_gcs_flag else None
                 )
             else:
-                resume_path = args.resume_ckpt
+                req = str(args.resume_ckpt).strip()
+                if os.path.exists(req):
+                    resume_path = req
+                elif sync_gcs_flag and (req.startswith("gs://") or env.gcs_checkpoints_dir):
+                    gcs_uri = req if req.startswith("gs://") else (env.gcs_checkpoints_dir.rstrip("/") + "/" + os.path.basename(req))
+                    os.makedirs(env.checkpoint_dir, exist_ok=True)
+                    dest = os.path.join(env.checkpoint_dir, os.path.basename(gcs_uri))
+                    if not os.path.exists(dest):
+                        print(f"[GCS Resume] Скачивание указанного чекпоинта: {gcs_uri} -> {dest}", flush=True)
+                        dl = subprocess.run(["gsutil", "cp", gcs_uri, dest], capture_output=True, text=True)
+                        if dl.returncode != 0:
+                            print(f"[GCS Resume Warning] Не удалось скачать {gcs_uri}: {dl.stderr.strip()}", flush=True)
+                    if os.path.exists(dest):
+                        resume_path = dest
+                else:
+                    resume_path = req
         has_resume_ckpt = bool(resume_path and os.path.exists(resume_path))
     if is_ddp:
         resume_info = [resume_path, has_resume_ckpt]
@@ -5678,6 +5772,9 @@ def main(args: Optional[argparse.Namespace] = None) -> None:
             gate_high=float(getattr(args, "gan_d_gate_high", 0.88)),
             min_lr_mult=float(getattr(args, "gan_d_min_lr_mult", 0.05)),
             min_fake_weight=0.10,
+            freeze_high=float(getattr(args, "gan_freeze_high", 0.85)),
+            unfreeze_low=float(getattr(args, "gan_unfreeze_low", 0.70)),
+            max_pause_g_steps=int(getattr(args, "gan_max_pause_steps", 150)),
         )
         critic_gate = CriticReadinessGate(
             enabled=bool(int(getattr(args, "gan_metric_gate", 1))) and (disc_type == "latent_patch"),
@@ -5926,6 +6023,11 @@ TRAINING_CONFIG: Dict[str, Any] = {
     "gan_gate_ramp": 100,
     "gan_ms_weight": 0.15,
     "gan_ms_target": 0.35,
+    "gan_freeze_high": 0.85,
+    "gan_unfreeze_low": 0.70,
+    "gan_max_pause_steps": 150,
+    "gan_radar_weight": 0.05,
+    "gan_radar_target": 0.05,
     "gan_latent_dim": 384,
     "gan_latent_heads": 6,
     "gan_latent_ff": 1024,
