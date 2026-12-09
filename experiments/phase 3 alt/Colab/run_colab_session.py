@@ -185,10 +185,13 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--gan-freeze-high", type=float, default=0.85)
     p.add_argument("--gan-unfreeze-low", type=float, default=0.70)
     p.add_argument("--gan-max-pause-steps", type=int, default=150)
-    p.add_argument("--gan-radar-weight", type=float, default=0.005)
+    p.add_argument("--gan-radar-weight", type=float, default=0.05)
     p.add_argument("--gan-radar-target", type=float, default=0.05)
     p.add_argument("--gan-loss-type", type=str, default="rp_hinge", choices=["rp_softplus", "rp_hinge"])
     p.add_argument("--gan-hinge-margin", type=float, default=2.0)
+    p.add_argument("--gan-twostep-prob", type=float, default=0.40)
+    p.add_argument("--gan-twostep-t-min", type=float, default=0.50)
+    p.add_argument("--gan-twostep-t-max", type=float, default=0.85)
     p.add_argument("--gan-reset-disc", action="store_true")
     p.add_argument("--gan-latent-dim", type=int, default=384)
     p.add_argument("--gan-latent-heads", type=int, default=6)
@@ -405,6 +408,12 @@ def main() -> None:
             str(args.gan_loss_type),
             "--gan-hinge-margin",
             str(args.gan_hinge_margin),
+            "--gan-twostep-prob",
+            str(args.gan_twostep_prob),
+            "--gan-twostep-t-min",
+            str(args.gan_twostep_t_min),
+            "--gan-twostep-t-max",
+            str(args.gan_twostep_t_max),
             "--gan-latent-dim",
             str(args.gan_latent_dim),
             "--gan-latent-heads",

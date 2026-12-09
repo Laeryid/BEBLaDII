@@ -1054,11 +1054,18 @@ def rollout_pure_noise_ode_diff(
     t_start: float = 1.0,
     add_noise_fn: Optional[Callable[..., torch.Tensor]] = None,
     cfg_scale: float = 1.0,
+    detach_t_mid: Optional[float] = None,
 ) -> torch.Tensor:
     """
     Дифференцируемый ODE_euler rollout из t_start -> 0 (по умолчанию t_start=1.0, полный шум;
     при t_start < 1.0 и переданном V_0_ans — curriculum partial-noise rollout) с gradient checkpointing
     по шагам и опциональным CFG (uncond-ветка под no_grad для экономии VRAM и усиления cond-градиента).
+
+    Если задан detach_t_mid in (0.05, 0.98) (Stage 3f, ADR 160 — 2-Step Detached Euler Rollout):
+      - Шаг 0 (1.0 -> detach_t_mid) выполняется под torch.no_grad(), делая неполный Euler ODE шаг
+        с тем же шумом eps_1: V_mid = v0_1 + (t_mid_ax / t_1_ax) * (V_1 - v0_1).
+      - Шаг 1 (detach_t_mid -> 0.0) выполняется с with_grad (обучая модель исправлять и дожимать
+        собственный черновик на t_mid в точности по геометрии инференса).
     """
     B, _, K_ax, D_ax = sep_exp.shape
     N = int(n_canvas)
@@ -1071,17 +1078,24 @@ def rollout_pure_noise_ode_diff(
     p_zero = torch.zeros_like(p_valid)
     t_s = float(max(0.05, min(1.0, t_start)))
     cfg_val = float(cfg_scale)
+    use_detach_twostep = detach_t_mid is not None and 0.05 < float(detach_t_mid) < 0.98
 
     eps_raw = torch.randn((B, N - 1, K_ax, D_ax), device=device, dtype=torch.float32)
-    if t_s < 0.999 and V_0_ans is not None and add_noise_fn is not None:
+    if use_detach_twostep:
+        v_ans_init = eps_raw * float(sigma_noise)
+        t_grid = torch.tensor([1.0, float(detach_t_mid), 0.0], device=device, dtype=torch.float32)
+        eff_steps = 2
+    elif t_s < 0.999 and V_0_ans is not None and add_noise_fn is not None:
         t_init = torch.full((B, N - 1), t_s, device=device, dtype=torch.float32)
         v_ans_init = add_noise_fn(
             V_0_ans.float(), t_init, eps_raw, delta=float(axis_shift_delta), sigma_noise=float(sigma_noise)
         )
         t_grid = build_t_grid_fn(int(num_steps), device=device, mode="sd3", shift=0.55) * t_s
+        eff_steps = int(num_steps)
     else:
         v_ans_init = eps_raw * float(sigma_noise)
         t_grid = build_t_grid_fn(int(num_steps), device=device, mode="sd3", shift=0.55)
+        eff_steps = int(num_steps)
 
     V_cur = torch.cat([sep_f, v_ans_init], dim=1)
 
@@ -1124,7 +1138,7 @@ def rollout_pure_noise_ode_diff(
             return torch.cat([sep_f, v0_f[:, 1:]], dim=1)
         return torch.cat([sep_f, v0_f[:, 1:] + ratio_arg * (v_in[:, 1:] - v0_f[:, 1:])], dim=1)
 
-    for k in range(int(num_steps)):
+    for k in range(eff_steps):
         tc = float(t_grid[k].item())
         tn = float(t_grid[k + 1].item())
         is_final = tn <= 1e-6
@@ -1147,13 +1161,14 @@ def rollout_pure_noise_ode_diff(
         ratio_ax = tn_ax / tc_ax
         step_cfg = cfg_val if (abs(cfg_val - 1.0) > 1e-4 and 0.25 <= tc <= 0.95) else 1.0
 
-        if with_grad:
+        step_with_grad = bool(with_grad) and (not (use_detach_twostep and k == 0))
+        if step_with_grad:
             V_cur = torch.utils.checkpoint.checkpoint(
                 _ode_step_fn, V_cur, tm, rk, ratio_ax, is_final, step_cfg, use_reentrant=False
             )
         else:
             with torch.no_grad():
-                V_cur = _ode_step_fn(V_cur, tm, rk, ratio_ax, is_final, step_cfg)
+                V_cur = _ode_step_fn(V_cur, tm, rk, ratio_ax, is_final, step_cfg).detach()
 
     return V_cur
 

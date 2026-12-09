@@ -2354,6 +2354,13 @@ def build_or_load_latent_cache(
 
 
 # %% 7. Чекпоинты Phase 3 Alt и основной цикл обучения
+def _gcs_cmd(subcmd: str, *args: str) -> List[str]:
+    import shutil as _shutil
+    if _shutil.which("gsutil"):
+        return ["gsutil", subcmd, *args]
+    return ["gcloud", "storage", subcmd, *args]
+
+
 def find_latest_alt_checkpoint(checkpoint_dir: str, gcs_dir: Optional[str] = None) -> Optional[str]:
     local_latest: Optional[str] = None
     local_step = -1
@@ -2366,7 +2373,7 @@ def find_latest_alt_checkpoint(checkpoint_dir: str, gcs_dir: Optional[str] = Non
     if gcs_dir:
         try:
             res = subprocess.run(
-                ["gsutil", "ls", gcs_dir.rstrip("/") + "/phase3_alt_step_*.pt"],
+                _gcs_cmd("ls", gcs_dir.rstrip("/") + "/phase3_alt_step_*.pt"),
                 capture_output=True,
                 text=True,
             )
@@ -2379,7 +2386,7 @@ def find_latest_alt_checkpoint(checkpoint_dir: str, gcs_dir: Optional[str] = Non
                     os.makedirs(checkpoint_dir, exist_ok=True)
                     dest = os.path.join(checkpoint_dir, os.path.basename(latest))
                     print(f"[GCS Resume] Скачивание последнего чекпоинта: {latest} -> {dest}", flush=True)
-                    dl = subprocess.run(["gsutil", "cp", latest, dest], capture_output=True, text=True)
+                    dl = subprocess.run(_gcs_cmd("cp", latest, dest), capture_output=True, text=True)
                     if dl.returncode == 0 and os.path.exists(dest):
                         return dest
         except Exception as e:
@@ -3866,6 +3873,16 @@ def run_alt_training_loop(
                 else:
                     t_lo, t_hi = t_min_g, t_max_g
                 t_start_gan = float(t_lo + (t_hi - t_lo) * float(torch.rand(1).item()))
+                twostep_p = float(getattr(args, "gan_twostep_prob", 0.0))
+                if (not in_disc_warmup) and (not is_projected_disc) and twostep_p > 0.0 and (float(torch.rand(1).item()) < twostep_p):
+                    ts_lo = float(max(0.10, min(0.95, float(getattr(args, "gan_twostep_t_min", 0.50)))))
+                    ts_hi = float(max(ts_lo, min(0.95, float(getattr(args, "gan_twostep_t_max", 0.85)))))
+                    use_twostep_gan = 1
+                    detach_t_mid_gan = float(ts_lo + (ts_hi - ts_lo) * float(torch.rand(1).item()))
+                    t_start_gan = detach_t_mid_gan
+                else:
+                    use_twostep_gan = 0
+                    detach_t_mid_gan = 0.0
                 cfg_scale_gan = (
                     1.0
                     if in_disc_warmup
@@ -3877,9 +3894,19 @@ def run_alt_training_loop(
                 k_ode = gan_ode_choices[0]
                 t_start_gan = 1.0
                 cfg_scale_gan = 1.0
+                use_twostep_gan = 0
+                detach_t_mid_gan = 0.0
             if world_size > 1 and dist.is_initialized():
                 _gan_sync = torch.tensor(
-                    [float(do_disc_flag), float(do_gen_flag), float(k_ode), float(t_start_gan), float(cfg_scale_gan)],
+                    [
+                        float(do_disc_flag),
+                        float(do_gen_flag),
+                        float(k_ode),
+                        float(t_start_gan),
+                        float(cfg_scale_gan),
+                        float(use_twostep_gan),
+                        float(detach_t_mid_gan),
+                    ],
                     device=env.device,
                     dtype=torch.float32,
                 )
@@ -3889,6 +3916,8 @@ def run_alt_training_loop(
                 k_ode = int(round(float(_gan_sync[2].item())))
                 t_start_gan = float(_gan_sync[3].item())
                 cfg_scale_gan = float(_gan_sync[4].item())
+                use_twostep_gan = int(round(float(_gan_sync[5].item())))
+                detach_t_mid_gan = float(_gan_sync[6].item())
 
             if do_disc_flag == 1:
                 Vp_full, V0_full, pv_full, sep_full, p_ids_full, i_last_full = last_gan_batch
@@ -3924,6 +3953,7 @@ def run_alt_training_loop(
                         t_start=t_start_gan,
                         add_noise_fn=add_axis_shifted_noise,
                         cfg_scale=cfg_scale_gan,
+                        detach_t_mid=(detach_t_mid_gan if use_twostep_gan == 1 else None),
                     )
                     V_gen_ans = V_gen[:, 1:]
 
@@ -4163,6 +4193,7 @@ def run_alt_training_loop(
                         "gan/d_w_fake": float(w_fake_cur),
                         "gan/g_w_eff": float(g_w_eff_scalar),
                         "gan/t_start": float(t_start_gan),
+                        "gan/twostep": float(use_twostep_gan),
                         "gan/cfg_scale": float(cfg_scale_gan),
                         "gan/d_gap": d_m.get("d_gap", last_gan_metrics.get("gan/d_gap", 0.0)),
                         "gan/d_wrong_acc": d_m.get("d_wrong_acc", last_gan_metrics.get("gan/d_wrong_acc", 0.0)),
@@ -4452,7 +4483,7 @@ def run_alt_training_loop(
 
                             ms_w = float(getattr(args, "gan_ms_weight", 0.15))
                             ms_target = float(getattr(args, "gan_ms_target", 0.35))
-                            if ms_w > 0.0:
+                            if ms_w > 0.0 and use_twostep_gan == 0:
                                 V_gen_2 = rollout_pure_noise_ode_diff(
                                     model=raw_model,
                                     V_prompt=Vp_g,
@@ -4547,6 +4578,7 @@ def run_alt_training_loop(
                         "gan/d_w_fake": float(w_fake_cur),
                         "gan/g_w_eff": float(g_w_eff_scalar),
                         "gan/t_start": float(t_start_gan),
+                        "gan/twostep": float(use_twostep_gan),
                         "gan/cfg_scale": float(cfg_scale_gan),
                         "gan/d_gap": d_m.get("d_gap", last_gan_metrics.get("gan/d_gap", 0.0)),
                         "gan/d_wrong_acc": d_m.get("d_wrong_acc", last_gan_metrics.get("gan/d_wrong_acc", 0.0)),
@@ -5403,10 +5435,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--gan-freeze-high", "--gan_freeze_high", dest="gan_freeze_high", type=float, default=0.85)
     parser.add_argument("--gan-unfreeze-low", "--gan_unfreeze_low", dest="gan_unfreeze_low", type=float, default=0.70)
     parser.add_argument("--gan-max-pause-steps", "--gan_max_pause_steps", dest="gan_max_pause_steps", type=int, default=150)
-    parser.add_argument("--gan-radar-weight", "--gan_radar_weight", dest="gan_radar_weight", type=float, default=0.005)
+    parser.add_argument("--gan-radar-weight", "--gan_radar_weight", dest="gan_radar_weight", type=float, default=0.05)
     parser.add_argument("--gan-radar-target", "--gan_radar_target", dest="gan_radar_target", type=float, default=0.05)
     parser.add_argument("--gan-loss-type", "--gan_loss_type", dest="gan_loss_type", type=str, default="rp_hinge", choices=["rp_softplus", "rp_hinge"])
     parser.add_argument("--gan-hinge-margin", "--gan_hinge_margin", dest="gan_hinge_margin", type=float, default=2.0)
+    parser.add_argument("--gan-twostep-prob", "--gan_twostep_prob", dest="gan_twostep_prob", type=float, default=0.40)
+    parser.add_argument("--gan-twostep-t-min", "--gan_twostep_t_min", dest="gan_twostep_t_min", type=float, default=0.50)
+    parser.add_argument("--gan-twostep-t-max", "--gan_twostep_t_max", dest="gan_twostep_t_max", type=float, default=0.85)
     parser.add_argument(
         "--gan-reset-disc", "--gan_reset_disc", dest="gan_reset_disc", action="store_true",
         help="При resume сбросить веса критика, его оптимизатор, AdaptiveDiscController и CriticReadinessGate, сохранив генератор.",
@@ -5696,7 +5731,7 @@ def main(args: Optional[argparse.Namespace] = None) -> None:
                     dest = os.path.join(env.checkpoint_dir, os.path.basename(gcs_uri))
                     if not os.path.exists(dest):
                         print(f"[GCS Resume] Скачивание указанного чекпоинта: {gcs_uri} -> {dest}", flush=True)
-                        dl = subprocess.run(["gsutil", "cp", gcs_uri, dest], capture_output=True, text=True)
+                        dl = subprocess.run(_gcs_cmd("cp", gcs_uri, dest), capture_output=True, text=True)
                         if dl.returncode != 0:
                             print(f"[GCS Resume Warning] Не удалось скачать {gcs_uri}: {dl.stderr.strip()}", flush=True)
                     if os.path.exists(dest):
@@ -6055,10 +6090,13 @@ TRAINING_CONFIG: Dict[str, Any] = {
     "gan_freeze_high": 0.85,
     "gan_unfreeze_low": 0.70,
     "gan_max_pause_steps": 150,
-    "gan_radar_weight": 0.005,
+    "gan_radar_weight": 0.05,
     "gan_radar_target": 0.05,
     "gan_loss_type": "rp_hinge",
     "gan_hinge_margin": 2.0,
+    "gan_twostep_prob": 0.40,
+    "gan_twostep_t_min": 0.50,
+    "gan_twostep_t_max": 0.85,
     "gan_reset_disc": False,
     "gan_latent_dim": 384,
     "gan_latent_heads": 6,

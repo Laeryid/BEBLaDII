@@ -3471,12 +3471,19 @@ evaluate_phase2 = evaluate_phase3
 # ## 8. Чекпоинты, GCS и цикл обучения
 
 # %%
+def _gcs_cmd(subcmd: str, *args: str) -> List[str]:
+    import shutil as _shutil
+    if _shutil.which("gsutil"):
+        return ["gsutil", subcmd, *args]
+    return ["gcloud", "storage", subcmd, *args]
+
+
 def sync_to_gcs(local_path: str, gcs_dir: str) -> bool:
     if not gcs_dir:
         return False
     target = gcs_dir.rstrip("/") + "/" + os.path.basename(local_path)
     try:
-        res = subprocess.run(["gsutil", "-q", "cp", local_path, target], capture_output=True, text=True)
+        res = subprocess.run(_gcs_cmd("cp", local_path, target), capture_output=True, text=True)
         if res.returncode == 0:
             print(f"[GCS] Выгружено: {target}", flush=True)
             return True
@@ -3495,7 +3502,7 @@ def verify_gcs_write_access(gcs_dir: str) -> bool:
     try:
         with open(local_tmp, "w", encoding="utf-8") as f:
             f.write(f"BEBLaDII Phase 3 GCS write test at {time.strftime('%Y-%m-%d %H:%M:%S UTC', time.gmtime())}\n")
-        res = subprocess.run(["gsutil", "-q", "cp", local_tmp, target], capture_output=True, text=True)
+        res = subprocess.run(_gcs_cmd("cp", local_tmp, target), capture_output=True, text=True)
         if res.returncode == 0:
             print(f"[GCS Test] OK: тестовый файл успешно сохранён в {target}", flush=True)
             return True
@@ -3519,13 +3526,13 @@ def find_latest_checkpoint(checkpoint_dir: str, gcs_dir: Optional[str] = None) -
 
     if gcs_dir:
         try:
-            res = subprocess.run(["gsutil", "ls", gcs_dir.rstrip("/") + "/phase3_step_*.pt"], capture_output=True, text=True)
+            res = subprocess.run(_gcs_cmd("ls", gcs_dir.rstrip("/") + "/phase3_step_*.pt"), capture_output=True, text=True)
             if res.returncode == 0 and res.stdout.strip():
                 lines = [ln.strip() for ln in res.stdout.strip().split("\n") if ln.strip()]
                 lines.sort(key=lambda f: int(re.findall(r"\d+", os.path.basename(f))[-1]))
                 latest = lines[-1]
                 dest = os.path.join(checkpoint_dir, os.path.basename(latest))
-                dl = subprocess.run(["gsutil", "cp", latest, dest], capture_output=True, text=True)
+                dl = subprocess.run(_gcs_cmd("cp", latest, dest), capture_output=True, text=True)
                 if dl.returncode == 0 and os.path.exists(dest):
                     return dest
         except Exception:

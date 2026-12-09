@@ -1,9 +1,13 @@
 <!-- created: 2026-12-08 -->
-<!-- status: accepted -->
+<!-- status: superseded -->
+<!-- superseded_by: 160 -->
 <!-- supersedes: 158 -->
 # ADR 159: Phase 3 Alt v2 Stage 3e: Relativistic Hinge Loss (margin=2.0), лёгкий R1=0.1, radar_w=0.005 и сброс D с 57000
 
-**Status**: accepted  
+> [!WARNING]
+> **This ADR is superseded by [ADR 160: Phase 3 Alt v2 Stage 3f: 2-Step Detached Euler Rollout (1.0 -> t_mid -> 0) в GAN и radar_w=0.05](./160_phase3_alt_v2_stage3f_twostep_euler_gan.md).**
+
+**Status**: Superseded by [ADR 160](./160_phase3_alt_v2_stage3f_twostep_euler_gan.md)
 **Date**: 2026-12-08  
 **Supersedes**: [ADR 158](./158_phase3_alt_v2_stage3d_freeze_d_radar_anchor.md)  
 **Git Commit**: `5ae248a` (branch: `main`)  

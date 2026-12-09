@@ -152,6 +152,12 @@ def setup_repo(branch: str = "") -> None:
             print(f"[Repo] Применён локальный override -> {target_py}", flush=True)
 
 
+def _gcs_cmd(subcmd: str, *args: str) -> List[str]:
+    if shutil.which("gsutil"):
+        return ["gsutil", subcmd, *args]
+    return ["gcloud", "storage", subcmd, *args]
+
+
 def sync_datasets(env: Dict[str, str], skip_sync: bool = False, dataset_phase: str = "phase2") -> None:
     if skip_sync:
         print("[Data] Пропуск синхронизации GCS (--skip-data-sync).", flush=True)
@@ -161,13 +167,13 @@ def sync_datasets(env: Dict[str, str], skip_sync: bool = False, dataset_phase: s
     t0 = time.time()
     # Динамически находим точные префиксы в бакете (устойчиво к латинской 'C' / кириллической 'С')
     ls_res = subprocess.run(
-        ["gsutil", "ls", f"{GCS_DATASET_BUCKET}/"],
+        _gcs_cmd("ls", f"{GCS_DATASET_BUCKET}/"),
         capture_output=True,
         text=True,
         env=env,
     )
     if ls_res.returncode != 0:
-        raise RuntimeError(f"Не удалось выполнить gsutil ls {GCS_DATASET_BUCKET}/: {ls_res.stderr.strip()}")
+        raise RuntimeError(f"Не удалось выполнить GCS ls {GCS_DATASET_BUCKET}/: {ls_res.stderr.strip()}")
     bucket_entries = [ln.strip().rstrip("/") for ln in ls_res.stdout.splitlines() if ln.strip()]
     print(f"[Data] Содержимое {GCS_DATASET_BUCKET}: {bucket_entries}", flush=True)
 
@@ -205,7 +211,12 @@ def sync_datasets(env: Dict[str, str], skip_sync: bool = False, dataset_phase: s
         dst_path.parent.mkdir(parents=True, exist_ok=True)
         if dst_path.exists() and dst_path.stat().st_size > 0:
             return
-        res = subprocess.run(["gsutil", "-q", "cp", "-n", src_uri, str(dst_path)], capture_output=True, text=True, env=env)
+        cp_cmd = (
+            ["gsutil", "-q", "cp", "-n", src_uri, str(dst_path)]
+            if shutil.which("gsutil")
+            else ["gcloud", "storage", "cp", "--no-clobber", src_uri, str(dst_path)]
+        )
+        res = subprocess.run(cp_cmd, capture_output=True, text=True, env=env)
         if res.returncode != 0 and required:
             raise RuntimeError(f"Не удалось скачать {src_uri}: {res.stderr.strip()}")
         mb = dst_path.stat().st_size / (1024 * 1024) if dst_path.exists() else 0.0
@@ -283,10 +294,13 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--gan-freeze-high", type=float, default=0.85)
     p.add_argument("--gan-unfreeze-low", type=float, default=0.70)
     p.add_argument("--gan-max-pause-steps", type=int, default=150)
-    p.add_argument("--gan-radar-weight", type=float, default=0.005)
+    p.add_argument("--gan-radar-weight", type=float, default=0.05)
     p.add_argument("--gan-radar-target", type=float, default=0.05)
     p.add_argument("--gan-loss-type", type=str, default="rp_hinge", choices=["rp_softplus", "rp_hinge"])
     p.add_argument("--gan-hinge-margin", type=float, default=2.0)
+    p.add_argument("--gan-twostep-prob", type=float, default=0.40)
+    p.add_argument("--gan-twostep-t-min", type=float, default=0.50)
+    p.add_argument("--gan-twostep-t-max", type=float, default=0.85)
     p.add_argument("--gan-reset-disc", action="store_true")
     p.add_argument("--gan-latent-dim", type=int, default=384)
     p.add_argument("--gan-latent-heads", type=int, default=6)
@@ -393,6 +407,9 @@ def main() -> None:
     cfg["gan_radar_target"] = args.gan_radar_target
     cfg["gan_loss_type"] = args.gan_loss_type
     cfg["gan_hinge_margin"] = args.gan_hinge_margin
+    cfg["gan_twostep_prob"] = args.gan_twostep_prob
+    cfg["gan_twostep_t_min"] = args.gan_twostep_t_min
+    cfg["gan_twostep_t_max"] = args.gan_twostep_t_max
     cfg["gan_reset_disc"] = bool(args.gan_reset_disc)
     cfg["gan_latent_dim"] = args.gan_latent_dim
     cfg["gan_latent_heads"] = args.gan_latent_heads

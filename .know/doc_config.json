@@ -1736,12 +1736,22 @@
       "superseded_by": "159"
     },
     "decisions/159_phase3_alt_v2_stage3e_relativistic_hinge_reset_disc.md": {
-      "description": "ADR 159: Phase 3 Alt v2 Stage 3e: Relativistic Hinge Loss (margin=2.0), лёгкий R1=0.1, radar_w=0.005 и сброс D с 57000 (accepted)",
+      "description": "ADR 159: Phase 3 Alt v2 Stage 3e: Relativistic Hinge Loss (margin=2.0), лёгкий R1=0.1, radar_w=0.005 и сброс D с 57000 (Superseded by ADR 160)",
       "covers": [
         "Architecture Decisions"
       ],
       "depends_on": [],
       "summary": "ADR 159: Phase 3 Alt v2 Stage 3e: Relativistic Hinge Loss (margin=2.0), лёгкий R1=0.1, radar_w=0.005 и сброс D с 57000",
+      "status": "superseded",
+      "superseded_by": "160"
+    },
+    "decisions/160_phase3_alt_v2_stage3f_twostep_euler_gan.md": {
+      "description": "ADR 160: Phase 3 Alt v2 Stage 3f: 2-Step Detached Euler Rollout (1.0 -> t_mid -> 0) в GAN и radar_w=0.05 (accepted)",
+      "covers": [
+        "Architecture Decisions"
+      ],
+      "depends_on": [],
+      "summary": "ADR 160: Phase 3 Alt v2 Stage 3f: 2-Step Detached Euler Rollout (1.0 -> t_mid -> 0) в GAN и radar_w=0.05",
       "status": "accepted"
     }
   },
