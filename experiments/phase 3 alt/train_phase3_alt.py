@@ -2685,6 +2685,139 @@ def sample_per_cell_t(
     return t_cells
 
 
+def apply_concept_swap_corruption(
+    V_t: torch.Tensor,
+    V_0: torch.Tensor,
+    t_mat: torch.Tensor,
+    swap_prob: float = 0.25,
+    min_frac: float = 0.05,
+    max_frac: float = 0.25,
+    t_min: float = 0.35,
+    t_max: float = 0.85,
+    noise_mix_prob: float = 0.35,
+    delta: float = 0.35,
+    sigma_noise: float = SIGMA_NOISE,
+) -> Tuple[torch.Tensor, torch.Tensor, float]:
+    """
+    Uniform-State (Concept-Swap) Corruption (по мотивам Basil-1B):
+    с вероятностью `swap_prob` на пример заменяет `min_frac..max_frac` ячеек ответа (`1..N-1`)
+    на чужие реальные концепты из другого примера батча (при B=1 — перестановка позиций),
+    выставляя их `t_mat` в `[t_min, t_max]`.
+
+    Чужой концепт лежит на реальном многообразии (низкий `radar_sigma`), что отучает ядро
+    слепо доверять `radar_sigma` и учит переписывать ошибочные черновики по промпту и соседям.
+    Ячейка SEP (`idx=0`) никогда не затрагивается.
+    """
+    if swap_prob <= 0.0 or max_frac <= 0.0 or V_t.shape[1] <= 2:
+        return V_t, t_mat, 0.0
+
+    B, N = V_t.shape[0], V_t.shape[1]
+    n_ans = N - 1
+    device = V_t.device
+    lo_f = max(0.0, min(float(min_frac), float(max_frac)))
+    hi_f = max(lo_f, min(1.0, float(max_frac)))
+
+    do_swap = torch.rand(B, device=device) < float(swap_prob)
+    if not bool(do_swap.any().item()):
+        return V_t, t_mat, 0.0
+
+    V_out = V_t.clone()
+    t_out = t_mat.clone()
+    total_swapped = 0
+
+    for b in range(B):
+        if not bool(do_swap[b].item()):
+            continue
+        frac = float(torch.empty(1, device=device).uniform_(lo_f, hi_f).item())
+        n_swap = max(1, min(n_ans, int(round(n_ans * frac))))
+
+        # Предпочитаем не-якорные позиции (t > 0.05), чтобы не ломать чистые якоря
+        non_anchor = torch.nonzero(t_out[b, 1:] > 0.05, as_tuple=False).squeeze(-1)
+        if int(non_anchor.numel()) >= n_swap:
+            perm = torch.randperm(int(non_anchor.numel()), device=device)[:n_swap]
+            ans_idx = non_anchor[perm]
+        else:
+            ans_idx = torch.randperm(n_ans, device=device)[:n_swap]
+        cell_idx = ans_idx + 1  # смещение на SEP
+
+        if B >= 2:
+            shift = int(torch.randint(1, B, (1,), device=device).item())
+            src_b = (b + shift) % B
+            src_pos = torch.randint(1, N, (n_swap,), device=device)
+            foreign = V_0[src_b, src_pos].float()
+        else:
+            # При B=1 берём концепты с других позиций того же ответа (циклический сдвиг >= 1)
+            pos_shift = int(torch.randint(1, max(2, n_ans), (1,), device=device).item())
+            src_pos = ((ans_idx + pos_shift) % n_ans) + 1
+            foreign = V_0[0, src_pos].float()
+
+        # В (1 - noise_mix_prob) случаев подставляем чистый чужой концепт (низкий radar_sigma),
+        # в noise_mix_prob случаев — слегка зашумлённый чужой концепт (t_small in [0.05, 0.25]).
+        if float(torch.rand(1, device=device).item()) < float(noise_mix_prob):
+            t_small = torch.empty((1, n_swap), device=device, dtype=torch.float32).uniform_(0.05, 0.25)
+            foreign = add_axis_shifted_noise(
+                foreign.unsqueeze(0),
+                t_small,
+                torch.randn_like(foreign.unsqueeze(0)),
+                delta=delta,
+                sigma_noise=sigma_noise,
+            ).squeeze(0)
+
+        V_out[b, cell_idx] = foreign.to(V_out.dtype)
+        t_out[b, cell_idx] = torch.empty(n_swap, device=device, dtype=t_out.dtype).uniform_(
+            float(t_min), float(t_max)
+        )
+        total_swapped += n_swap
+
+    t_out[:, 0] = 0.0
+    swapped_frac = float(total_swapped) / float(max(1, B * n_ans))
+    return V_out, t_out, swapped_frac
+
+
+def eb_accept_mask(
+    scores: torch.Tensor,
+    gamma: float,
+    done_mask: Optional[torch.Tensor] = None,
+    max_gap: Optional[float] = None,
+    min_k: int = 1,
+) -> torch.Tensor:
+    """
+    Entropy-Bound acceptance mask (Basil-1B Eq. 6 + опциональный порог `max_gap` из Gated-OF).
+    Принимает максимальный префикс отсортированных по возрастанию неуверенности открытых ячеек:
+        sum_{j=1}^{k-1} s_(j) <= gamma   и   s_(j) - s_(1) <= max_gap,
+    с нижней границей `min_k` (для равномерного закрытия холста за `max_waves` волн).
+    """
+    if scores.ndim != 1:
+        raise ValueError(f"eb_accept_mask expects 1D scores tensor, got shape {tuple(scores.shape)}")
+    n = int(scores.numel())
+    if n == 0:
+        return torch.zeros(0, dtype=torch.bool, device=scores.device)
+    if done_mask is not None and bool(done_mask.all().item()):
+        return torch.zeros(n, dtype=torch.bool, device=scores.device)
+
+    eff = scores.float()
+    if done_mask is not None:
+        eff = eff.masked_fill(done_mask, float("inf"))
+        n_open = int((~done_mask).sum().item())
+    else:
+        n_open = n
+
+    order = torch.argsort(eff, descending=False)
+    sorted_s = eff[order[:n_open]]
+    err = torch.cumsum(sorted_s, dim=0) - sorted_s
+    n_eb = max(1, min(int((err <= float(gamma)).sum().item()), n_open))
+    if max_gap is not None and float(max_gap) > 0.0 and n_eb > 1:
+        within_gap = (sorted_s[:n_eb] - sorted_s[0]) <= float(max_gap)
+        n_eb = max(1, int(within_gap.sum().item()))
+
+    n_acc = max(int(min_k), n_eb)
+    n_acc = max(1, min(n_acc, n_open))
+
+    acc = torch.zeros(n, dtype=torch.bool, device=scores.device)
+    acc[order[:n_acc]] = True
+    return acc
+
+
 def sample_alt_noise_schedule(
     batch_size: int,
     device: torch.device,
@@ -3175,6 +3308,10 @@ def _run_alt_validation(
                     device=env.device,
                     use_amp=env.use_amp,
                     amp_dtype=env.amp_dtype,
+                    ao_eb_gamma=float(getattr(args, "ao_eb_gamma", 0.50)),
+                    ao_eb_max_gap=float(getattr(args, "ao_eb_max_gap", 0.35)),
+                    ao_eb_metric=str(getattr(args, "ao_eb_metric", "ent")),
+                    ao_max_waves=int(getattr(args, "ao_max_waves", 8)),
                 )
             )
             print(f"  [Alt Eval @ {step}] evaluate_rollout_t90_probe завершен за {time.time() - t_probe:.2f}s", flush=True)
@@ -3217,7 +3354,8 @@ def _run_alt_validation(
                 f"TokAcc={val_res['val/anchor_infill_tok_acc']:.3f} | "
                 f"AnyOrder: div={val_res.get('val/any_order_div', 0.0):.3f} "
                 f"rad={val_res.get('val/any_order_rad', 0.0):.3f} "
-                f"ent={val_res.get('val/any_order_ent', 0.0):.2f}"
+                f"ent={val_res.get('val/any_order_ent', 0.0):.2f} "
+                f"waves={val_res.get('val/any_order_waves', 0.0):.1f}"
             )
         print(
             f"  [Alt Probe @ {step}] Rollout(t65->0): SimGr={val_res['val/rollout_t65_sim_gr']:.4f} "
@@ -3687,6 +3825,20 @@ def run_alt_training_loop(
                         delta=axis_shift_delta,
                         sigma_noise=SIGMA_NOISE,
                     )
+                    cswap_prob = float(getattr(args, "concept_swap_prob", 0.0))
+                    if cswap_prob > 0.0:
+                        V_t, t_mat, _ = apply_concept_swap_corruption(
+                            V_t=V_t,
+                            V_0=V_0,
+                            t_mat=t_mat,
+                            swap_prob=cswap_prob,
+                            min_frac=float(getattr(args, "concept_swap_min_frac", 0.05)),
+                            max_frac=float(getattr(args, "concept_swap_max_frac", 0.25)),
+                            t_min=float(getattr(args, "concept_swap_t_min", 0.35)),
+                            t_max=float(getattr(args, "concept_swap_t_max", 0.85)),
+                            delta=axis_shift_delta,
+                            sigma_noise=SIGMA_NOISE,
+                        )
                     V_t[:, 0] = sep_exp[:, 0].float()
                     radar_sigma = (
                         compute_radar_sigma(radar_decoder, V_t, use_amp=env.use_amp, amp_dtype=env.amp_dtype)
@@ -4794,6 +4946,10 @@ def evaluate_rollout_t90_probe(
     amp_dtype: torch.dtype,
     num_steps: int = 12,
     seed: int = 2026,
+    ao_eb_gamma: float = 0.50,
+    ao_eb_max_gap: float = 0.35,
+    ao_eb_metric: str = "ent",
+    ao_max_waves: int = 8,
 ) -> Dict[str, float]:
     """
     Быстрый диагностический зонд (1 батч валидации, ~1.5s на L4):
@@ -5010,17 +5166,19 @@ def evaluate_rollout_t90_probe(
             tot_cnt_ai += float(m_b.sum().item())
     anchor_infill_tok_acc = (tot_corr_ai / tot_cnt_ai) if tot_cnt_ai > 0 else 0.0
 
-    # 5. Any-Order ConfAnchor (5 волн x 3 шага на Bg=2: оркестратор задаёт волны, ядро выбирает min radar_sigma)
-    ao_waves = (0.10, 0.25, 0.50, 0.75, 1.00)
+    # 5. Any-Order ConfAnchor (Entropy-Bound адаптивные волны x 3 шага на Bg=2: eb_accept_mask + max_gap)
     ao_steps = 3
+    max_waves = max(1, int(ao_max_waves))
     t_grid_ao = build_t_grid(ao_steps, device=device, mode="sd3", shift=0.55)
     V_ao = torch.cat([sep_exp[:Bg], eps[:Bg, 1:] * SIGMA_NOISE], dim=1)
     t_ao = torch.ones((Bg, N), device=device, dtype=torch.float32)
     t_ao[:, 0] = 0.0
     done_ao = torch.zeros((Bg, n_ans_p), device=device, dtype=torch.bool)
-    for w_frac in ao_waves:
-        target_k = min(n_ans_p, max(1, int(math.ceil(w_frac * n_ans_p))))
-        # Пробный шаг для выбора самых уверенных (min radar_sigma)
+    ao_waves_used = [0 for _ in range(Bg)]
+    for w_idx in range(max_waves):
+        if bool(done_ao.all().item()):
+            break
+        # Пробный шаг для оценки неуверенности открытых ячеек (ent декодера или radar_sigma)
         rk_p = compute_radar_sigma(decoder, V_ao, use_amp=use_amp, amp_dtype=amp_dtype)
         with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
             v0_p, _, _ = raw_model(
@@ -5028,16 +5186,32 @@ def evaluate_rollout_t90_probe(
                 prompt_valid_mask=pv_g, prompt_attn_mask=pv_g, m_prompt=mf_g,
                 radar_sigma=rk_p, return_sink_weights=False,
             )
-        rad_p = compute_radar_sigma(decoder, v0_p.float(), use_amp=use_amp, amp_dtype=amp_dtype)[:, 1:]
+        if str(ao_eb_metric) == "ent":
+            with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
+                logits_p = decoder(v0_p[:, 1:].to(dec_dtype)).float()
+            logits_p = logits_p.view(Bg, n_ans_p, 4, -1)
+            probs_p = F.softmax(logits_p, dim=-1)
+            log_p = F.log_softmax(logits_p, dim=-1)
+            score_p = (-(probs_p * log_p).sum(dim=-1)).mean(dim=-1)  # (Bg, n_ans_p)
+        else:
+            score_p = compute_radar_sigma(decoder, v0_p.float(), use_amp=use_amp, amp_dtype=amp_dtype)[:, 1:]
         act_ao = torch.zeros((Bg, n_ans_p), device=device, dtype=torch.bool)
+        waves_left = max(1, max_waves - w_idx)
         for b in range(Bg):
-            need = max(0, target_k - int(done_ao[b].sum().item()))
-            if need > 0:
-                sc = rad_p[b].clone()
-                sc[done_ao[b]] = float("inf")
-                act_ao[b, torch.topk(sc, k=need, largest=False).indices] = True
+            if bool(done_ao[b].all().item()):
+                continue
+            ao_waves_used[b] += 1
+            n_open_b = int((~done_ao[b]).sum().item())
+            min_k_b = max(1, int(math.ceil(n_open_b / float(waves_left))))
+            act_ao[b] = eb_accept_mask(
+                score_p[b],
+                gamma=float(ao_eb_gamma),
+                done_mask=done_ao[b],
+                max_gap=float(ao_eb_max_gap),
+                min_k=min_k_b,
+            )
         if not act_ao.any():
-            continue
+            break
         act_c = torch.zeros((Bg, N), device=device, dtype=torch.bool)
         act_c[:, 1:] = act_ao
         for k in range(ao_steps):
@@ -5091,6 +5265,7 @@ def evaluate_rollout_t90_probe(
         ao_ent_vals.append(float((-(pb * lpb).sum(dim=-1)).mean().item()))
     any_order_ent = float(sum(ao_ent_vals) / len(ao_ent_vals)) if ao_ent_vals else 0.0
     any_order_div = float(sum(ao_div_vals) / len(ao_div_vals)) if ao_div_vals else 0.0
+    any_order_waves = float(sum(ao_waves_used) / max(1, len(ao_waves_used)))
 
     # 6. OneStep(t=1.0 -> V_0_hat) на Bg=2: целевая метрика 1-шагового GAN (выход из барицентра на первом шаге)
     V_os_in = torch.cat([sep_exp[:Bg], eps[:Bg, 1:] * SIGMA_NOISE], dim=1)
@@ -5161,6 +5336,7 @@ def evaluate_rollout_t90_probe(
         "val/any_order_div": any_order_div,
         "val/any_order_rad": any_order_rad,
         "val/any_order_ent": any_order_ent,
+        "val/any_order_waves": any_order_waves,
         "val/onestep_t1_div": onestep_t1_div,
         "val/onestep_t1_rad": onestep_t1_rad,
         "val/onestep_t1_ent": onestep_t1_ent,
@@ -5336,6 +5512,43 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--cell-t-crystal-prob", "--cell_t_crystal_prob", dest="cell_t_crystal_prob", type=float, default=0.04,
         help="Базовая вероятность ранней кристаллизации отдельной ячейки в t_i~0 при t < 1.0 (умножается на 1-t).",
+    )
+    parser.add_argument(
+        "--concept-swap-prob", "--concept_swap_prob", dest="concept_swap_prob", type=float, default=0.25,
+        help="Вероятность Uniform-State (Concept-Swap) corruption на пример (0.0 = выкл).",
+    )
+    parser.add_argument(
+        "--concept-swap-min-frac", "--concept_swap_min_frac", dest="concept_swap_min_frac", type=float, default=0.05,
+        help="Минимальная доля подменяемых ячеек ответа при Concept-Swap corruption.",
+    )
+    parser.add_argument(
+        "--concept-swap-max-frac", "--concept_swap_max_frac", dest="concept_swap_max_frac", type=float, default=0.25,
+        help="Максимальная доля подменяемых ячеек ответа при Concept-Swap corruption.",
+    )
+    parser.add_argument(
+        "--concept-swap-t-min", "--concept_swap_t_min", dest="concept_swap_t_min", type=float, default=0.35,
+        help="Нижняя граница t_mat для подменённых ячеек Concept-Swap.",
+    )
+    parser.add_argument(
+        "--concept-swap-t-max", "--concept_swap_t_max", dest="concept_swap_t_max", type=float, default=0.85,
+        help="Верхняя граница t_mat для подменённых ячеек Concept-Swap.",
+    )
+    parser.add_argument(
+        "--ao-eb-gamma", "--ao_eb_gamma", dest="ao_eb_gamma", type=float, default=0.50,
+        help="Бюджет ошибки gamma для Entropy-Bound (eb_accept_mask) в Any-Order ConfAnchor.",
+    )
+    parser.add_argument(
+        "--ao-eb-max-gap", "--ao_eb_max_gap", dest="ao_eb_max_gap", type=float, default=0.35,
+        help="Максимальный разрыв неуверенности от лидера волны (max_gap) в eb_accept_mask.",
+    )
+    parser.add_argument(
+        "--ao-eb-metric", "--ao_eb_metric", dest="ao_eb_metric", type=str, default="ent",
+        choices=["ent", "radar"],
+        help="Метрика неуверенности для eb_accept_mask в Any-Order: ent (энтропия декодера) или radar (radar_sigma).",
+    )
+    parser.add_argument(
+        "--ao-max-waves", "--ao_max_waves", dest="ao_max_waves", type=int, default=8,
+        help="Максимальное число волн Any-Order EB (обеспечивает плавное закрытие холста через min_k).",
     )
     parser.add_argument("--lr-warmup-steps", "--lr_warmup_steps", dest="lr_warmup_steps", type=int, default=500)
     parser.add_argument(
@@ -6097,6 +6310,15 @@ TRAINING_CONFIG: Dict[str, Any] = {
     "gan_twostep_prob": 0.40,
     "gan_twostep_t_min": 0.50,
     "gan_twostep_t_max": 0.85,
+    "concept_swap_prob": 0.25,
+    "concept_swap_min_frac": 0.05,
+    "concept_swap_max_frac": 0.25,
+    "concept_swap_t_min": 0.35,
+    "concept_swap_t_max": 0.85,
+    "ao_eb_gamma": 0.50,
+    "ao_eb_max_gap": 0.35,
+    "ao_eb_metric": "ent",
+    "ao_max_waves": 8,
     "gan_reset_disc": False,
     "gan_latent_dim": 384,
     "gan_latent_heads": 6,

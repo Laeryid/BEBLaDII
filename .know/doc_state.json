@@ -172,8 +172,8 @@
         "mtime": 1794671092.7107418
     },
     ".know\\knowledge\\KI_experiments.md": {
-        "hash": "d9f5f7240bddb775c5cb56fa9580226272d7ff3ab37d2106628047acf595e962",
-        "mtime": 1796321964.68435
+        "hash": "b7ae02298a999d38f0ac66a37105328422ed1d85201d403ef7206dd4378ea620",
+        "mtime": 1796922725.7904394
     },
     ".know\\knowledge\\KI_huggingface_ecosystem.md": {
         "hash": "0b1d9e94c278343338ac77e1cededa6f2a7e20a5b48af860c4152df9266d34ca",
@@ -188,8 +188,8 @@
         "mtime": 1794671092.7260642
     },
     ".know\\knowledge\\KI_knowledge_infrastructure.md": {
-        "hash": "f16b8d215205aa1ede05ce28fa42e80047c53f2e7974ef51cd2a323fed00e01a",
-        "mtime": 1796840120.4726937
+        "hash": "9502c53b17097f3c699e1a51d284648b26626c135f8f0199da7ce95c221431bc",
+        "mtime": 1796922725.7938645
     },
     ".know\\knowledge\\KI_knowledge_management.md": {
         "hash": "13fda0c55903bc5cba7f2f1ec67b4b1fef6e485b1e659a95e14046d7da71258a",
@@ -264,8 +264,8 @@
         "mtime": 1794734892.705766
     },
     ".know\\doc_config.json": {
-        "hash": "a6dfc3ebd5fd95bddb9028f1c6448d51f87e3cd46ddd708dbd8f074e8e8e3d59",
-        "mtime": 1796840088.8875842
+        "hash": "8291d2ac90d15d0b438ef605304ce2127768e1939dea04c19b5b229d569433e2",
+        "mtime": 1796922720.7919436
     },
     "storage\\components\\build_quantized_weights.py": {
         "hash": "dfc8772ca09428927088db1f9d56f2d80f4914d996342c3aa3949c0421d2a99a",
@@ -524,8 +524,8 @@
         "mtime": 1794743131.402553
     },
     "experiments\\phase 3\\train_phase3.py": {
-        "hash": "9f64007c8a985d07c6f2aefeca23200718ee9211b23842cf9be25650d4c0f28b",
-        "mtime": 1796318263.6764238
+        "hash": "8c35ab27b1ad0eec2dc6eb78988cd0e54af6a95a7f7680621c85d5f808eb4ca7",
+        "mtime": 1796840435.6442616
     },
     "experiments\\phase 3\\train_phase3_tpu.py": {
         "hash": "7fc8ad1232dfc1305ca76bee02fc49142334dfb2e3bcb023dfb0376ebc2a1dd6",

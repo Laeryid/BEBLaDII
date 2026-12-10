@@ -1,0 +1,829 @@
+{
+  "timestamp": "2026-12-10 16:52:33",
+  "device": "cpu",
+  "amp_dtype": "fp32",
+  "val_data_path": "C:\\Experiments\\BEBLaDII\\BEBLaDII-planB-Phase6-Data\\phase 6\\data\\val_phase6.parquet",
+  "models": {
+    "step64750": {
+      "load_info": {
+        "checkpoint": "experiments/phase 3 alt/checkpoints/planC_Phase3_Alt_Diffusion_v2_safe_all5_checkpoints_phase3_alt_step_64750.pt",
+        "step": 64750,
+        "inferred_arch": {
+          "arch_version": "v2",
+          "arch_preset": "standard",
+          "matrix_mode": "safe",
+          "phm_rank": 4,
+          "adaln_bottleneck_r": 64,
+          "output_head_phm_rank": 8,
+          "full_ffn_dim": 2048,
+          "grass_ffn_dim": 512,
+          "axis_shift_delta": 0.35,
+          "num_layers": 10
+        },
+        "total_params": 22941418,
+        "total_params_m": 22.941,
+        "model_fp16_mb": 43.76,
+        "used_ema": true,
+        "ema_num_updates": 64750,
+        "ema_vs_raw_mean_rel_diff": 0.02406,
+        "ema_vs_raw_max_rel_diff": 0.12033,
+        "ckpt_train_metrics": {
+          "loss/total": 0.138042276725173,
+          "loss/basis": 0.015046862186864018,
+          "loss/gr": 0.21525136940181255,
+          "loss/energy": 0.08817760366946459,
+          "loss/spec_diag": 0.0439341776072979,
+          "loss/orth_offdiag": 0.060563355684280396,
+          "loss/anchor": 0.00028344001202640356,
+          "loss/adj": 6.869731350889197e-06,
+          "loss/bary": 0.00018199895458792525,
+          "loss/sink": 7.919299820358106e-07,
+          "loss/adaln_raw": 0.0,
+          "loss/w_adaln": 0.05,
+          "adaln/sigma_mean": 0.2451690398156643,
+          "adaln/sigma_min": 0.1365954764187336,
+          "loss/ce": 0.02920109685510397,
+          "loss/w_ce": 0.11249999999999999,
+          "train/ce_tok_acc": 0.62255859375
+        },
+        "optimizer_summary": {
+          "muon_lr": [
+            0.0002
+          ],
+          "adamw_lr": [
+            6e-05,
+            6e-05,
+            0.0012,
+            0.0003
+          ]
+        }
+      },
+      "weight_geometry": {
+        "max_q_weight_sphere_err": 2.384185791015625e-07,
+        "mean_row_scale": 0.58025,
+        "mean_v_gate": 0.97894,
+        "prompt_adapter_layer_scales": {
+          "prompt_adapter.layers.0.ls_attn": 0.22429,
+          "prompt_adapter.layers.0.ls_mlp": 0.27907,
+          "prompt_adapter.layers.1.ls_attn": 0.29026,
+          "prompt_adapter.layers.1.ls_mlp": 0.33903
+        },
+        "k_sink_mean_head_norms": {
+          "layers.1.k_sink": 0.22046,
+          "layers.5.k_sink": 0.22314
+        },
+        "dca_summary": {
+          "dca/b_in_abs": 0.3705,
+          "dca/b_ca_abs": 0.2327,
+          "dca/b_prev_mean": 1.0094,
+          "dca/w_abs": 0.1901
+        },
+        "dca_per_layer": {
+          "layers.0.dca_q": {
+            "b_in_abs": 0.1957,
+            "b_ca_abs": 0.0,
+            "b_prev_mean": 1.056,
+            "w_abs": 0.2543
+          },
+          "layers.0.dca_kv": {
+            "b_in_abs": 0.2316,
+            "b_ca_abs": 0.0,
+            "b_prev_mean": 1.0755,
+            "w_abs": 0.2602
+          },
+          "layers.1.dca_q": {
+            "b_in_abs": 0.2584,
+            "b_ca_abs": 0.0,
+            "b_prev_mean": 1.0756,
+            "w_abs": 0.2364
+          },
+          "layers.2.dca_q": {
+            "b_in_abs": 0.2442,
+            "b_ca_abs": 0.2059,
+            "b_prev_mean": 1.0213,
+            "w_abs": 0.2065
+          },
+          "layers.2.dca_kv": {
+            "b_in_abs": 0.2792,
+            "b_ca_abs": 0.2076,
+            "b_prev_mean": 1.0841,
+            "w_abs": 0.1947
+          },
+          "layers.3.dca_q": {
+            "b_in_abs": 0.2835,
+            "b_ca_abs": 0.23,
+            "b_prev_mean": 1.074,
+            "w_abs": 0.215
+          },
+          "layers.3.dca_kv": {
+            "b_in_abs": 0.3327,
+            "b_ca_abs": 0.2426,
+            "b_prev_mean": 0.9502,
+            "w_abs": 0.1976
+          },
+          "layers.4.dca_q": {
+            "b_in_abs": 0.2428,
+            "b_ca_abs": 0.2285,
+            "b_prev_mean": 1.014,
+            "w_abs": 0.2354
+          },
+          "layers.4.dca_kv": {
+            "b_in_abs": 0.2603,
+            "b_ca_abs": 0.2345,
+            "b_prev_mean": 1.0195,
+            "w_abs": 0.2387
+          },
+          "layers.5.dca_q": {
+            "b_in_abs": 0.2867,
+            "b_ca_abs": 0.1809,
+            "b_prev_mean": 1.0342,
+            "w_abs": 0.2141
+          },
+          "layers.6.dca_q": {
+            "b_in_abs": 0.2876,
+            "b_ca_abs": 0.2176,
+            "b_prev_mean": 1.0322,
+            "w_abs": 0.1789
+          },
+          "layers.6.dca_kv": {
+            "b_in_abs": 0.4325,
+            "b_ca_abs": 0.2228,
+            "b_prev_mean": 0.9039,
+            "w_abs": 0.1438
+          },
+          "layers.7.dca_q": {
+            "b_in_abs": 0.3013,
+            "b_ca_abs": 0.2213,
+            "b_prev_mean": 1.0704,
+            "w_abs": 0.1429
+          },
+          "layers.7.dca_kv": {
+            "b_in_abs": 0.3016,
+            "b_ca_abs": 0.2336,
+            "b_prev_mean": 0.9908,
+            "w_abs": 0.1861
+          },
+          "layers.8.dca_q": {
+            "b_in_abs": 0.3235,
+            "b_ca_abs": 0.2232,
+            "b_prev_mean": 0.9382,
+            "w_abs": 0.1468
+          },
+          "layers.8.dca_kv": {
+            "b_in_abs": 0.2811,
+            "b_ca_abs": 0.2399,
+            "b_prev_mean": 0.9734,
+            "w_abs": 0.1943
+          },
+          "layers.9.dca_q": {
+            "b_in_abs": 0.2718,
+            "b_ca_abs": 0.206,
+            "b_prev_mean": 0.9945,
+            "w_abs": 0.1916
+          },
+          "layers.9.dca_kv": {
+            "b_in_abs": 0.2805,
+            "b_ca_abs": 0.2183,
+            "b_prev_mean": 1.0309,
+            "w_abs": 0.1674
+          },
+          "final_dca": {
+            "b_in_abs": 1.9441,
+            "b_ca_abs": 0.4102,
+            "b_prev_mean": 0.8408,
+            "w_abs": 0.0081
+          }
+        },
+        "output_head_v2": {
+          "output_gain_per_axis": [
+            0.3151,
+            0.2624,
+            0.1947,
+            0.1853,
+            0.1703,
+            0.1955,
+            0.3891,
+            0.2483
+          ],
+          "axis_sigma": [
+            0.08262,
+            0.06817,
+            0.05464,
+            0.04386,
+            0.03318,
+            0.0267,
+            0.02064,
+            0.01688
+          ],
+          "keep_bias": -3.0,
+          "axis_shift_delta": 0.35
+        },
+        "energy_gate_w_rad_mean_norm": 3.6995,
+        "energy_gate_w_rad_norms": {
+          "prompt_adapter.layers.0.w_rad.weight": 2.56554,
+          "prompt_adapter.layers.1.w_rad.weight": 3.49893,
+          "layers.0.w_rad.weight": 9.68624,
+          "layers.1.w_rad.weight": 2.26099,
+          "layers.3.w_rad.weight": 3.33397,
+          "layers.4.w_rad.weight": 3.03085,
+          "layers.5.w_rad.weight": 2.46286,
+          "layers.7.w_rad.weight": 2.81513,
+          "layers.8.w_rad.weight": 3.64098
+        },
+        "phm_diag_energy_ratio_mean": 0.6402,
+        "phm_diag_energy_ratios": {
+          "layers.2.q_proj": 0.7885,
+          "layers.2.kv_proj": 0.658,
+          "layers.2.o_proj": 0.6852,
+          "layers.6.q_proj": 0.6744,
+          "layers.6.kv_proj": 0.6604,
+          "layers.6.o_proj": 0.5501,
+          "layers.9.q_proj": 0.6259,
+          "layers.9.kv_proj": 0.604,
+          "layers.9.o_proj": 0.583,
+          "output_head.out_proj": 0.5721
+        },
+        "bilinear_eye_dev_mean": 0.7055,
+        "grass_align_score_temps": {
+          "layers.0.score_temp": 0.0452,
+          "layers.4.score_temp": 0.11656
+        },
+        "blockdiag_energy_ratio_mean": 0.741,
+        "blockdiag_energy_ratios": {
+          "layers.1.q_proj": 0.6628,
+          "layers.1.kv_proj": 0.8026,
+          "layers.5.q_proj": 0.7678,
+          "layers.5.kv_proj": 0.7308
+        },
+        "cond_embedder_weight_col_norms": {
+          "fourier_time_mean_col_norm": 0.8582,
+          "s0_energy": 2.9385,
+          "s1_purity": 2.3736,
+          "s3_void_sim": 2.1859,
+          "s4_radar_clean": 2.8562,
+          "s5_m_prompt": 0.9812,
+          "s6_cryst_frac": 1.9119,
+          "s7_radar_sigma": 2.2987,
+          "offdiag_ratio": 3.3383,
+          "ax_e0": 4.5838,
+          "ax_e1": 3.4364,
+          "ax_e2": 3.3975,
+          "ax_e3": 3.1498,
+          "ax_e4": 3.187,
+          "ax_e5": 2.9787,
+          "ax_e6": 4.2677,
+          "ax_e7": 4.793,
+          "blk_sem": 2.3452,
+          "blk_syn": 1.8812,
+          "blk_pos": 3.5747
+        }
+      },
+      "v2_diagnostics": {
+        "summary": {
+          "adaln_r_eff_mean": 2.52,
+          "adaln_r_eff_max": 2.83,
+          "adaln_k99_max": 7.0,
+          "adaln_tail_mean": 0.0,
+          "adaln_dead_mean": 0.0
+        },
+        "adaln_per_layer": {
+          "layers.0.adaln_proj": {
+            "r_eff": 2.3473,
+            "k_99": 5.0,
+            "tail_ratio": 0.0,
+            "dead_frac": 0.0
+          },
+          "layers.1.adaln_proj": {
+            "r_eff": 2.5119,
+            "k_99": 5.0,
+            "tail_ratio": 0.0,
+            "dead_frac": 0.0
+          },
+          "layers.2.adaln_proj": {
+            "r_eff": 2.4955,
+            "k_99": 6.0,
+            "tail_ratio": 0.0,
+            "dead_frac": 0.0
+          },
+          "layers.3.adaln_proj": {
+            "r_eff": 2.766,
+            "k_99": 6.0,
+            "tail_ratio": 0.0,
+            "dead_frac": 0.0
+          },
+          "layers.4.adaln_proj": {
+            "r_eff": 2.8304,
+            "k_99": 6.0,
+            "tail_ratio": 0.0,
+            "dead_frac": 0.0
+          },
+          "layers.5.adaln_proj": {
+            "r_eff": 2.2836,
+            "k_99": 5.0,
+            "tail_ratio": 0.0,
+            "dead_frac": 0.0
+          },
+          "layers.6.adaln_proj": {
+            "r_eff": 2.5607,
+            "k_99": 6.0,
+            "tail_ratio": 0.0,
+            "dead_frac": 0.0
+          },
+          "layers.7.adaln_proj": {
+            "r_eff": 2.7138,
+            "k_99": 6.0,
+            "tail_ratio": 0.0,
+            "dead_frac": 0.0
+          },
+          "layers.8.adaln_proj": {
+            "r_eff": 2.7236,
+            "k_99": 7.0,
+            "tail_ratio": 0.0,
+            "dead_frac": 0.0
+          },
+          "layers.9.adaln_proj": {
+            "r_eff": 2.4159,
+            "k_99": 5.0,
+            "tail_ratio": 0.0,
+            "dead_frac": 0.0
+          },
+          "output_head.adaln_out": {
+            "r_eff": 2.1047,
+            "k_99": 5.0,
+            "tail_ratio": 0.0,
+            "dead_frac": 0.0
+          }
+        },
+        "sensor_importance_ranked": {
+          "s7_radar_sigma": 0.87198,
+          "ax_e0": 0.80117,
+          "s0_energy": 0.7258,
+          "s5_m_prompt": 0.49067,
+          "s4_radar_clean": 0.46359,
+          "ax_e7": 0.42083,
+          "ax_e1": 0.40306,
+          "ax_e6": 0.36155,
+          "ax_e2": 0.2868,
+          "offdiag_ratio": 0.25812,
+          "ax_e4": 0.23811,
+          "ax_e3": 0.23483,
+          "ax_e5": 0.23442,
+          "s1_purity": 0.135,
+          "blk_sem": 0.1054,
+          "blk_pos": 0.09392,
+          "s6_cryst_frac": 0.08506,
+          "s3_void_sim": 0.07782,
+          "blk_syn": 0.06315
+        }
+      },
+      "cfg_dsim": {
+        "val/cfg_dsim_t50": 0.00054,
+        "val/sim_cond_t50": 0.85517,
+        "val/cfg_dsim_t75": 0.00409,
+        "val/sim_cond_t75": 0.60375,
+        "val/cfg_dsim_t95": 0.0136,
+        "val/sim_cond_t95": 0.10283
+      },
+      "evaluation_gate": {
+        "metrics": {
+          "val/sim_gr_denoising": 0.966439,
+          "val/cfg_contrast": 0.016825,
+          "val/sim_gr_hi": 0.504414,
+          "val/cfg_contrast_hi": 0.24053,
+          "val/rk_eff_content": 4.47021,
+          "val/radar_sigma_cell": 0.019116,
+          "val/dict_cos_max": 0.214246,
+          "val/tok_acc_low": 0.988932,
+          "val/tok_acc_hi": 0.326172,
+          "val/ce_loss_hi": 5.336105,
+          "val/void_f1": 1.0,
+          "val/void_start_exact": 1.0,
+          "val/void_start_pm1": 1.0,
+          "val/full_canvas_no_void_acc": 0.0,
+          "val/sink_attn_content": 0.138031,
+          "val/sink_attn_void": 0.113949,
+          "val/sink_attn_content_hi": 0.147586,
+          "val/sink_attn_void_hi": 0.178273,
+          "val/sigma_adaln_mean": 0.225881,
+          "val/sigma_adaln_min": 0.146606,
+          "val/orth_err": 0.126671,
+          "val/spec_l1": 0.035495,
+          "val/err_sem": 0.010696,
+          "val/err_syn": 0.011514,
+          "val/err_pos": 0.012154
+        },
+        "checks": {
+          "1_sim_gr_low_gt_0.82": true,
+          "1_sim_gr_hi_gt_0.45": true,
+          "2_cfg_contrast_hi_gt_0.25": false,
+          "2_cfg_dsim_t50_gt_0": true,
+          "2_cfg_dsim_t75_gt_0": true,
+          "3_void_f1_gt_0.95": true,
+          "3_void_start_pm1_gt_0.95": true,
+          "4_sink_content_hi_in_0.10_0.45": true,
+          "4_sink_void_gt_0.70": false,
+          "4_sigma_adaln_ge_1e-2": true,
+          "4_rk_eff_ge_1.5": true,
+          "5_radar_sigma_lt_0.06": true,
+          "5_dict_cos_max_gt_0.20": true,
+          "6_adaln_r_eff_not_saturated_lt_48": true
+        }
+      },
+      "t_profile": [
+        {
+          "t": 0.1,
+          "sim_gr_cond": 0.9919,
+          "sim_gr_uncond": 0.9919,
+          "cfg_dsim": -0.0,
+          "cfg_contrast": 0.0095,
+          "tok_acc": 0.9922,
+          "ce_loss": 0.031,
+          "orth_err": 0.028,
+          "spec_l1": 0.02572,
+          "err_sem": 9.7e-05,
+          "err_syn": 0.000105,
+          "err_pos": 0.000159,
+          "energy_hat": 2.557,
+          "energy_gt": 2.5566,
+          "energy_void": 0.0555,
+          "rk_eff": 4.596,
+          "void_f1": 1.0,
+          "radar_sigma_in": 0.033,
+          "radar_sigma_hat": 0.017,
+          "dict_cos_max": 0.2144,
+          "sink_by_ca": [
+            0.186,
+            0.2017
+          ],
+          "sink_void": 0.1391,
+          "axis_mse": [
+            8.1e-05,
+            2.8e-05,
+            3.6e-05,
+            0.000445,
+            4.1e-05,
+            0.000112,
+            4.7e-05,
+            5.9e-05
+          ],
+          "axis_abs_cos": [
+            0.9986,
+            0.9976,
+            0.9919,
+            0.9093,
+            0.9704,
+            0.8966,
+            0.9297,
+            0.8677
+          ]
+        },
+        {
+          "t": 0.35,
+          "sim_gr_cond": 0.9331,
+          "sim_gr_uncond": 0.9329,
+          "cfg_dsim": 0.0002,
+          "cfg_contrast": 0.0261,
+          "tok_acc": 0.9824,
+          "ce_loss": 0.045,
+          "orth_err": 0.0409,
+          "spec_l1": 0.03727,
+          "err_sem": 0.000406,
+          "err_syn": 0.000448,
+          "err_pos": 0.000703,
+          "energy_hat": 2.5591,
+          "energy_gt": 2.5566,
+          "energy_void": 0.0676,
+          "rk_eff": 4.432,
+          "void_f1": 1.0,
+          "radar_sigma_in": 0.1893,
+          "radar_sigma_hat": 0.0239,
+          "dict_cos_max": 0.2107,
+          "sink_by_ca": [
+            0.1903,
+            0.2092
+          ],
+          "sink_void": 0.1576,
+          "axis_mse": [
+            0.000293,
+            0.000278,
+            0.000363,
+            0.000813,
+            0.000398,
+            0.000442,
+            0.000502,
+            0.000499
+          ],
+          "axis_abs_cos": [
+            0.9818,
+            0.9713,
+            0.9341,
+            0.8257,
+            0.774,
+            0.5946,
+            0.4186,
+            0.231
+          ]
+        },
+        {
+          "t": 0.65,
+          "sim_gr_cond": 0.7512,
+          "sim_gr_uncond": 0.7489,
+          "cfg_dsim": 0.0023,
+          "cfg_contrast": 0.0987,
+          "tok_acc": 0.8672,
+          "ce_loss": 0.686,
+          "orth_err": 0.0979,
+          "spec_l1": 0.07736,
+          "err_sem": 0.001455,
+          "err_syn": 0.001629,
+          "err_pos": 0.002081,
+          "energy_hat": 2.544,
+          "energy_gt": 2.5566,
+          "energy_void": 0.0712,
+          "rk_eff": 4.244,
+          "void_f1": 1.0,
+          "radar_sigma_in": 0.6743,
+          "radar_sigma_hat": 0.0342,
+          "dict_cos_max": 0.2072,
+          "sink_by_ca": [
+            0.1996,
+            0.2208
+          ],
+          "sink_void": 0.1866,
+          "axis_mse": [
+            0.001473,
+            0.001461,
+            0.001574,
+            0.001813,
+            0.003043,
+            0.001269,
+            0.001084,
+            0.000725
+          ],
+          "axis_abs_cos": [
+            0.8913,
+            0.8461,
+            0.7386,
+            0.5999,
+            0.166,
+            0.2616,
+            0.2429,
+            0.1615
+          ]
+        },
+        {
+          "t": 0.9,
+          "sim_gr_cond": 0.3195,
+          "sim_gr_uncond": 0.2847,
+          "cfg_dsim": 0.0348,
+          "cfg_contrast": 0.547,
+          "tok_acc": 0.0605,
+          "ce_loss": 10.284,
+          "orth_err": 0.0741,
+          "spec_l1": 0.17457,
+          "err_sem": 0.003079,
+          "err_syn": 0.003937,
+          "err_pos": 0.008338,
+          "energy_hat": 2.5539,
+          "energy_gt": 2.5566,
+          "energy_void": 0.0581,
+          "rk_eff": 4.72,
+          "void_f1": 1.0,
+          "radar_sigma_in": 0.9141,
+          "radar_sigma_hat": 0.0497,
+          "dict_cos_max": 0.1979,
+          "sink_by_ca": [
+            0.2295,
+            0.2125
+          ],
+          "sink_void": 0.2432,
+          "axis_mse": [
+            0.006888,
+            0.005958,
+            0.004136,
+            0.00369,
+            0.005712,
+            0.0017,
+            0.001547,
+            0.001115
+          ],
+          "axis_abs_cos": [
+            0.4886,
+            0.3253,
+            0.19,
+            0.2044,
+            0.117,
+            0.1806,
+            0.1646,
+            0.1012
+          ]
+        }
+      ],
+      "anchor_probe": {
+        "noisy_t": 0.5,
+        "anchor_l1_err": 0.00139,
+        "anchor_sim_gr": 0.9946,
+        "anchor_tok_acc": 0.9796,
+        "noisy_neighbor_sim_gr": 0.8661,
+        "lambda_keep_clean_mean": 0.9149,
+        "lambda_keep_noisy_mean": 0.3521,
+        "lambda_keep_void_mean": 0.2936,
+        "lambda_keep_clean_per_axis": [
+          0.9669,
+          0.9454,
+          0.9147,
+          0.871,
+          0.9086,
+          0.8271,
+          0.9779,
+          0.9073
+        ]
+      },
+      "generation": {
+        "euler_heun": {
+          "sampler": "euler_heun",
+          "num_steps": 12,
+          "cfg_scale": 3.0,
+          "batch_size": 4,
+          "wall_sec": 107.292,
+          "sec_per_step": 8.941,
+          "cross_answer_latent_sim_0_vs_1": 0.4519,
+          "cross_answer_lexical_jaccard_0_vs_1": 0.1,
+          "samples": [
+            {
+              "source": "fixed",
+              "prompt": "Explain why normalized Grassmannian density similarity stays bounded in [0, 1].",
+              "reference": "",
+              "answer": "Theient n MMestervent  un enatedign12 z with� NN out Fated n1E n2\nстianersont n un zormin z1's new st2 n N nial nous we N11 Nens n3 thennnt81ap2ers0 inter21 11N2\none.12167 W2 s FB1133.P, Uent usov whichO $11 b for whichו�_i pro2211 setX21nnens2 Fكent E1 os,gnZ Yי =�1,�if sum x1nn we is such,6 c's l Renvent f1, z� no or le z's set then n me в2fclf1 not =nn2f221 mers's2 iו� S Fine14 trα3 E0 n Icet 1",
+              "answer_len_chars": 986,
+              "bad_utf8_count": 20,
+              "pad_slot_ratio_content": 0.0886,
+              "void_start_cell": -1,
+              "num_void_cells": 0,
+              "content_energy_mean": 2.4046,
+              "void_energy_mean": 0.0,
+              "content_rk_eff_mean": 4.518,
+              "content_orth_err": 0.0248,
+              "radar_sigma_content": 0.0401,
+              "dict_cos_max_content": 0.2107,
+              "sink_attn_content": 0.221,
+              "sink_attn_void": null
+            },
+            {
+              "source": "fixed",
+              "prompt": "Write a short Python function that checks whether an integer is prime.",
+              "reference": "",
+              "answer": " can о� not'sem do Y n n trma's y\u0018 or the number of  Y the inter interes Yia n 1 nu aí moded Yстст1us we noted nnt X22 n is no on not Fion'ss unes  an one ne  z b  belem2 n numberéne la n n diend n n_2 le le 's thea bres nin s s the n nat the n1 jч N n  Ki11ч Mn, F R1 the1ésk inter n n theн N de66 n N_1 n_1n22 then set the1 mod,1n sn_1 наz n_n, the2 not ernn n n n1\f F n66ign n n T121t2 a ne new Fс",
+              "answer_len_chars": 935,
+              "bad_utf8_count": 6,
+              "pad_slot_ratio_content": 0.128,
+              "void_start_cell": -1,
+              "num_void_cells": 0,
+              "content_energy_mean": 2.231,
+              "void_energy_mean": 0.0,
+              "content_rk_eff_mean": 4.468,
+              "content_orth_err": 0.029,
+              "radar_sigma_content": 0.0807,
+              "dict_cos_max_content": 0.2214,
+              "sink_attn_content": 0.2413,
+              "sink_attn_void": null
+            },
+            {
+              "source": "val_0",
+              "prompt": "I'm quite stumped as to how to answer the question because it would be rather difficult to correct the interpretations of others...",
+              "reference": "It sounds like you’re facing a challenging situation, possibly related to misunderstandings or differing interpretations of information or ideas. Here are some steps you might consider to navigate this:\n\n1. **Clarify Your Thoughts**: Before",
+              "answer": "Theeaceioов im am desен des st un ass com ma assysيةify Fist in, we we we notificaceail not imata us2 stable us loו�ction J which which we o youaceJprann t desationsieventו�ableAIie notו� usall H0 such se ne be us partace 9 re, the b ors hatA entated the pre agin st st� Cacction7 partessations7 theо imions weו� not [ V� 1ions us us theоistal�/li.^{ return return7 the al valieA222P2conual64ion8 me8",
+              "answer_len_chars": 1260,
+              "bad_utf8_count": 21,
+              "pad_slot_ratio_content": 0.0787,
+              "void_start_cell": -1,
+              "num_void_cells": 0,
+              "content_energy_mean": 2.57,
+              "void_energy_mean": 0.0,
+              "content_rk_eff_mean": 4.714,
+              "content_orth_err": 0.0286,
+              "radar_sigma_content": 0.0346,
+              "dict_cos_max_content": 0.1967,
+              "sink_attn_content": 0.2121,
+              "sink_attn_void": null
+            },
+            {
+              "source": "val_1",
+              "prompt": "What is the Hausdorff dimension of the Sierpinski triangle if the iteration process is repeated 7 times, and the original triangle has a side length of 1 unit?",
+              "reference": "The Hausdorff dimension of the Sierpinski triangle does not depend on the number of iterations or the side length of the original triangle. It is a constant value that characterizes the fractal's self-similarity and scaling properties.\n\nTo ",
+              "answer": "The S des f f of fileistв2 ity aiveive F� о n NM chMeters FMel ave the partelity of SabierكentM f  theinile ch number theity< N l l TреThe leDDKстent z the3 n11y и11 w d P1iteistInInIn g of the st theaiteent partM f the  z DD Sierpmgре fd b n sb the n stve le- CC n3� the b/1� z{ m4InInα11rdд z the t the m ch� theреled1 n line ail/dThe n can the1rf the3 s fре n на8 e is the1em the33hInInIn� на1 f t",
+              "answer_len_chars": 702,
+              "bad_utf8_count": 11,
+              "pad_slot_ratio_content": 0.0714,
+              "void_start_cell": 106,
+              "num_void_cells": 19,
+              "content_energy_mean": 2.1685,
+              "void_energy_mean": 0.9985,
+              "content_rk_eff_mean": 4.448,
+              "content_orth_err": 0.029,
+              "radar_sigma_content": 0.0809,
+              "dict_cos_max_content": 0.2221,
+              "sink_attn_content": 0.1967,
+              "sink_attn_void": 0.1453
+            }
+          ]
+        },
+        "crystal_radar": {
+          "sampler": "crystal_radar",
+          "num_steps": 12,
+          "cfg_scale": 3.0,
+          "batch_size": 4,
+          "wall_sec": 73.682,
+          "sec_per_step": 6.1402,
+          "cross_answer_latent_sim_0_vs_1": 0.3606,
+          "cross_answer_lexical_jaccard_0_vs_1": 0.0797,
+          "samples": [
+            {
+              "source": "fixed",
+              "prompt": "Explain why normalized Grassmannian density similarity stays bounded in [0, 1].",
+              "reference": "",
+              "answer": "Theions $ iiaryα im  un edventign1one z4 which3 nB00 n 12Z2 стianers theant n ab zorm canz1 st Fed n n n n noian�1�1,Oens n theнnignZens's zin0 $ whichone1119z2�11�1C7 ChC c F1ul2,3.S, U1 ab2 unO с which set we st down which G_i proS2 zupelX12nnens, nim2 fx more,gi p Yיr 1,�m s [ x are1nS�2 is such, aV s g the Stvent f1, z� he or le $ z\\)S.\n\n one i_n3Cf9f1 not not2\\)_n221 Oст's [йapase Cic dventα3",
+              "answer_len_chars": 977,
+              "bad_utf8_count": 26,
+              "pad_slot_ratio_content": 0.0768,
+              "void_start_cell": -1,
+              "num_void_cells": 0,
+              "content_energy_mean": 2.2934,
+              "void_energy_mean": 0.0,
+              "content_rk_eff_mean": 4.554,
+              "content_orth_err": 0.0335,
+              "radar_sigma_content": 0.0471,
+              "dict_cos_max_content": 0.2135,
+              "sink_attn_content": 0.2233,
+              "sink_attn_void": null
+            },
+            {
+              "source": "fixed",
+              "prompt": "Write a short Python function that checks whether an integer is prime.",
+              "reference": "",
+              "answer": "The1� we'sM n unian nmama's A as the number1 theual theст� textMim f amz n aí modлad� {1� not noted nign X22 nian un K\u001d not Fter'ss Les  an one ne sur me�ma  belel FI not oneéne laст n i int n not n22 le о� b \"стian autь St un  n n п N21 n c c c,в1 we a� nater one onen, R R R2 the nгстj i ( iн n w F�ign i_ k f_1� i i27jed11 mod F�'sn�4с, n mod, the2li ervou n all k c.:aceace2о i integer s14251n'sо",
+              "answer_len_chars": 944,
+              "bad_utf8_count": 21,
+              "pad_slot_ratio_content": 0.1043,
+              "void_start_cell": -1,
+              "num_void_cells": 0,
+              "content_energy_mean": 2.198,
+              "void_energy_mean": 0.0,
+              "content_rk_eff_mean": 4.401,
+              "content_orth_err": 0.0365,
+              "radar_sigma_content": 0.0831,
+              "dict_cos_max_content": 0.2237,
+              "sink_attn_content": 0.2422,
+              "sink_attn_void": null
+            },
+            {
+              "source": "val_0",
+              "prompt": "I'm quite stumped as to how to answer the question because it would be rather difficult to correct the interpretations of others...",
+              "reference": "It sounds like you’re facing a challenging situation, possibly related to misunderstandings or differing interpretations of information or ideas. Here are some steps you might consider to navigate this:\n\n1. **Clarify Your Thoughts**: Before",
+              "answer": "Theè with out 0 return am  B you em P ch com leacection con F4's weis we6e9 not im inter us we youableors 1ו�ч us C�am_ e8S  theThe12TheS0,prathable (PIV, ntr110 such se -Z can theNN9 n of � q return orsIn pro oAentated  not interated1 of4�C (acN1 oneions3071SI�cl\n\n н P��1, us with  theоSed年/li.me4 to7 the1 she DBBBf (2Vpl new D5.\n\n31comц O adV82The's2 O us k� we9edр11CC whichem res we. **2iaxn z3",
+              "answer_len_chars": 1087,
+              "bad_utf8_count": 17,
+              "pad_slot_ratio_content": 0.0177,
+              "void_start_cell": -1,
+              "num_void_cells": 0,
+              "content_energy_mean": 2.344,
+              "void_energy_mean": 0.0,
+              "content_rk_eff_mean": 4.635,
+              "content_orth_err": 0.0332,
+              "radar_sigma_content": 0.034,
+              "dict_cos_max_content": 0.2129,
+              "sink_attn_content": 0.2187,
+              "sink_attn_void": null
+            },
+            {
+              "source": "val_1",
+              "prompt": "What is the Hausdorff dimension of the Sierpinski triangle if the iteration process is repeated 7 times, and the original triangle has a side length of 1 unit?",
+              "reference": "The Hausdorff dimension of the Sierpinski triangle does not depend on the number of iterations or the side length of the original triangle. It is a constant value that characterizes the fractal's self-similarity and scaling properties.\n\nTo ",
+              "answer": "Theient des f f is fреist n arely aile bey a n N E to pro etSin weo z ain�edеons of  Fгic trum with's itin�en line  b one�6 leреThe me3DKст� z N331M m� b b f d дC<tr su3 s part на the which theяesction fle s leper z Dions to11ug3 theinimст�C to< the n st le� стtus's one K  set. ne z1ug le123д  the t�M् O� 2 F  n line�ailjN can, иaff the + s fре of b1181 \\1 log наel3InInIn на zé f the1 s( 1C266/ th",
+              "answer_len_chars": 746,
+              "bad_utf8_count": 20,
+              "pad_slot_ratio_content": 0.088,
+              "void_start_cell": 109,
+              "num_void_cells": 11,
+              "content_energy_mean": 2.126,
+              "void_energy_mean": 0.8597,
+              "content_rk_eff_mean": 4.387,
+              "content_orth_err": 0.0373,
+              "radar_sigma_content": 0.0951,
+              "dict_cos_max_content": 0.2246,
+              "sink_attn_content": 0.1921,
+              "sink_attn_void": 0.1439
+            }
+          ]
+        }
+      }
+    }
+  },
+  "recommendations": [
+    "[step64750] AxisBlockAdaLN имеет большой запас (r_eff_max=2.83, k99_max=7.0/64) -> можно оставить r=64 или ужать до 32.",
+    "[step64750] Слабый CFG-ΔSim на высоком шуме (t50=+0.0005, t75=+0.0041, t95=+0.0136) -> промпт слабо направляет генерацию с нуля.",
+    "[step64750] При t=0.1: |cos| осей 0..3 = 0.974 vs осей 4..7 = 0.916 (разрыв +0.058). Баланс осей здоровый.",
+    "[step64750] Anchor probe: lambda_keep(clean=0.915 vs noisy=0.352), anchor_sim=0.9946, anchor_tok_acc=0.980.",
+    "[step64750] Ошибки блоков [sem/syn/pos] = 0.01070 / 0.01151 / 0.01215, orth_err=0.1267, spec_l1=0.03549."
+  ]
+}

@@ -1,0 +1,67 @@
+{#- Chat template of mathcode-tok-v1 (ChatML turns + <think> reasoning + tool calls).
+
+Turns:      <|im_start|>{role}\n{content}<|im_end|>\n
+Assistant:  <think>\n{reasoning}\n</think>\n\n{answer}   (reasoning from message.reasoning_content;
+            only the last assistant turn keeps its reasoning, earlier ones get the answer alone)
+Tool calls: <tool_call>\n{"name": ..., "arguments": {...}}\n</tool_call>   after the answer
+Tools:      listed as JSON in the system turn; tool results go back in a user turn as
+            <tool_response>\n{content}\n</tool_response>
+Generation: add_generation_prompt opens the assistant turn; enable_thinking=false pre-fills an
+            empty <think></think> block so the model answers directly.
+-#}
+{%- if tools %}
+    {{- '<|im_start|>system\n' }}
+    {%- if messages[0].role == 'system' %}
+        {{- messages[0].content + '\n\n' }}
+    {%- endif %}
+    {{- 'You can call the following tools. Each tool is described as JSON:\n' }}
+    {%- for tool in tools %}
+        {{- '\n' + (tool | tojson) }}
+    {%- endfor %}
+    {{- '\n\nTo call a tool, write <tool_call>\n{"name": <tool name>, "arguments": <arguments as JSON>}\n</tool_call>' }}
+    {{- '<|im_end|>\n' }}
+{%- elif messages[0].role == 'system' %}
+    {{- '<|im_start|>system\n' + messages[0].content + '<|im_end|>\n' }}
+{%- endif %}
+{%- set ns = namespace(last_assistant=-1) %}
+{%- for message in messages %}
+    {%- if message.role == 'assistant' %}
+        {%- set ns.last_assistant = loop.index0 %}
+    {%- endif %}
+{%- endfor %}
+{%- for message in messages %}
+    {%- if message.role == 'system' and loop.first %}
+    {%- elif message.role == 'user' or message.role == 'system' %}
+        {{- '<|im_start|>' + message.role + '\n' + message.content + '<|im_end|>\n' }}
+    {%- elif message.role == 'assistant' %}
+        {{- '<|im_start|>assistant\n' }}
+        {%- if loop.index0 == ns.last_assistant and message.reasoning_content is defined and message.reasoning_content is not none %}
+            {{- '<think>\n' + message.reasoning_content.strip() + '\n</think>\n\n' }}
+        {%- endif %}
+        {{- (message.content or '') }}
+        {%- if message.tool_calls %}
+            {%- for call in message.tool_calls %}
+                {%- set call = call.function if call.function is defined else call %}
+                {%- if (message.content or '') or not loop.first %}{{- '\n' }}{%- endif %}
+                {{- '<tool_call>\n{"name": "' + call.name + '", "arguments": ' }}
+                {%- if call.arguments is string %}{{- call.arguments }}{%- else %}{{- call.arguments | tojson }}{%- endif %}
+                {{- '}\n</tool_call>' }}
+            {%- endfor %}
+        {%- endif %}
+        {{- '<|im_end|>\n' }}
+    {%- elif message.role == 'tool' %}
+        {%- if loop.first or messages[loop.index0 - 1].role != 'tool' %}
+            {{- '<|im_start|>user' }}
+        {%- endif %}
+        {{- '\n<tool_response>\n' + message.content + '\n</tool_response>' }}
+        {%- if loop.last or messages[loop.index0 + 1].role != 'tool' %}
+            {{- '<|im_end|>\n' }}
+        {%- endif %}
+    {%- endif %}
+{%- endfor %}
+{%- if add_generation_prompt %}
+    {{- '<|im_start|>assistant\n' }}
+    {%- if enable_thinking is defined and enable_thinking is false %}
+        {{- '<think>\n\n</think>\n\n' }}
+    {%- endif %}
+{%- endif %}

@@ -1753,6 +1753,15 @@
       "depends_on": [],
       "summary": "ADR 160: Phase 3 Alt v2 Stage 3f: 2-Step Detached Euler Rollout (1.0 -> t_mid -> 0) в GAN и radar_w=0.05",
       "status": "accepted"
+    },
+    "decisions/161_phase3_alt_v2_stage3g_concept_swap_and_eb_any_order.md": {
+      "description": "ADR 161: Phase 3 Alt v2 Stage 3g: Concept-Swap Corruption (Uniform-State) и Entropy-Bound Any-Order декодирование (eb_accept_mask + max_gap) (accepted)",
+      "covers": [
+        "Architecture Decisions"
+      ],
+      "depends_on": [],
+      "summary": "ADR 161: Phase 3 Alt v2 Stage 3g: Concept-Swap Corruption (Uniform-State) и Entropy-Bound Any-Order декодирование (eb_accept_mask + max_gap)",
+      "status": "accepted"
     }
   },
   "knowledge_system": {

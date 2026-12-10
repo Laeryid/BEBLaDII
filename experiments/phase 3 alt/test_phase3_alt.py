@@ -636,7 +636,64 @@ def main() -> None:
         flush=True,
     )
 
-    print("=== ALL 13 PHASE 3 ALT (STAGE 0 + 1 + 2 v2) + VOCAB + MATRIX + QUANT TESTS PASSED ===", flush=True)
+    # 14. Concept-Swap Corruption (Uniform-State) & Entropy-Bound (eb_accept_mask)
+    print("[14] Проверка apply_concept_swap_corruption и eb_accept_mask...", flush=True)
+    from train_phase3_alt import apply_concept_swap_corruption, eb_accept_mask
+
+    torch.manual_seed(14)
+    V_0_cs = torch.randn(3, 16, 8, 128)
+    V_t_cs = torch.randn(3, 16, 8, 128)
+    t_cs = torch.full((3, 16), 0.70, dtype=torch.float32)
+    t_cs[:, 0] = 0.0
+    t_cs[:, 1:3] = 0.0  # чистые якоря
+    V_t_sep_before = V_t_cs[:, 0].clone()
+
+    # 14a. swap_prob=0 -> no-op
+    V_noop, t_noop, fr_noop = apply_concept_swap_corruption(V_t_cs, V_0_cs, t_cs, swap_prob=0.0)
+    assert fr_noop == 0.0 and torch.equal(V_noop, V_t_cs) and torch.equal(t_noop, t_cs)
+
+    # 14b. swap_prob=1.0, B=3 -> SEP и чистые якоря сохранены, t_mat в [0.35, 0.85], подмены реально есть
+    V_sw, t_sw, fr_sw = apply_concept_swap_corruption(
+        V_t_cs, V_0_cs, t_cs, swap_prob=1.0, min_frac=0.15, max_frac=0.25, t_min=0.35, t_max=0.85, noise_mix_prob=0.0
+    )
+    assert 0.10 <= fr_sw <= 0.30, f"Неожиданная доля swap: {fr_sw}"
+    assert torch.equal(V_sw[:, 0], V_t_sep_before), "SEP (idx=0) был затронут при Concept-Swap!"
+    assert torch.all(t_sw[:, 0] == 0.0), "t_mat[:, 0] для SEP должен оставаться 0.0"
+    assert torch.all(t_sw[:, 1:3] == 0.0), "Чистые якоря (t<=0.05) не должны затираться при достаточном числе не-якорей"
+    changed_mask = (V_sw[:, 1:] - V_t_cs[:, 1:]).abs().sum(dim=(-2, -1)) > 1e-6
+    assert int(changed_mask.sum().item()) >= 3, "Concept-Swap не изменил ячейки при swap_prob=1.0"
+    t_changed = t_sw[:, 1:][changed_mask]
+    assert float(t_changed.min().item()) >= 0.35 - 1e-5 and float(t_changed.max().item()) <= 0.85 + 1e-5
+
+    # 14c. B=1 (внутрипримерная перестановка)
+    V_sw1, t_sw1, fr_sw1 = apply_concept_swap_corruption(
+        V_t_cs[:1], V_0_cs[:1], t_cs[:1], swap_prob=1.0, min_frac=0.20, max_frac=0.20, noise_mix_prob=0.0
+    )
+    assert fr_sw1 > 0.0 and torch.equal(V_sw1[:, 0], V_t_sep_before[:1])
+
+    # 14d. eb_accept_mask: строгий бюджет gamma, max_gap, done_mask и min_k
+    scores_eb = torch.tensor([0.05, 0.06, 0.08, 0.50, 2.00, 0.04])
+    done_eb = torch.tensor([False, False, False, False, False, True])  # idx=5 уже закрыт
+    # Отсортированные открытые: idx0(0.05), idx1(0.06), idx2(0.08), idx3(0.50), idx4(2.00)
+    # err = [0.0, 0.05, 0.11, 0.19, 0.69] -> при gamma=0.15 должно пройти 3 ячейки (0, 1, 2)
+    m_eb = eb_accept_mask(scores_eb, gamma=0.15, done_mask=done_eb, max_gap=0.10, min_k=1)
+    assert not bool(m_eb[5].item()), "Закрытая ячейка не должна выбираться повторно"
+    assert int(m_eb.sum().item()) == 3 and bool(m_eb[0]) and bool(m_eb[1]) and bool(m_eb[2]), f"Неожиданная маска EB: {m_eb}"
+
+    # При жёстком max_gap=0.02 должна пройти только 2 ячейки (0.05 и 0.06)
+    m_gap = eb_accept_mask(scores_eb, gamma=0.50, done_mask=done_eb, max_gap=0.02, min_k=1)
+    assert int(m_gap.sum().item()) == 2 and bool(m_gap[0]) and bool(m_gap[1]), f"max_gap не сработал: {m_gap}"
+
+    # При min_k=4 должно вернуться ровно 4 открытые ячейки
+    m_mink = eb_accept_mask(scores_eb, gamma=0.01, done_mask=done_eb, max_gap=0.001, min_k=4)
+    assert int(m_mink.sum().item()) == 4 and not bool(m_mink[5].item()), f"min_k=4 не сработал: {m_mink}"
+
+    # Все закрыты -> пустая маска
+    m_done = eb_accept_mask(scores_eb, gamma=1.0, done_mask=torch.ones_like(done_eb))
+    assert int(m_done.sum().item()) == 0
+    print(f"    -> swap_frac(B=3)={fr_sw:.3f}, swap_frac(B=1)={fr_sw1:.3f}, eb_masks OK", flush=True)
+
+    print("=== ALL 14 PHASE 3 ALT (STAGE 0 + 1 + 2 v2) + VOCAB + MATRIX + QUANT + BASIL TESTS PASSED ===", flush=True)
 
 
 if __name__ == "__main__":

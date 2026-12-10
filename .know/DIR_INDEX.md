@@ -4,14 +4,14 @@
 > Only folders are shown (depth up to 3). Files are not included.
 > Automatically updated when running `/sync-knowledge`.
 
-**Total files in project:** ~1135 (excluding excluded directories)
-**Updated:** 2026-12-09
+**Total files in project:** ~1183 (excluding excluded directories)
+**Updated:** 2026-12-10
 
 ```
 BEBLaDII/
 |-- .know/  *(empty)*
 |-- data/  *(empty)*
-|-- experiments/  *624 files*
+|-- experiments/  *626 files*
 |   |-- Plan A/  *15 files*
 |   |   |-- phase 1/  *4 files*
 |   |   |-- phase 2/  *3 files*
@@ -35,20 +35,26 @@ BEBLaDII/
 |   |   |-- Kaggle/  *4 files*
 |   |   |-- checkpoints/  *1 files*
 |   |   `-- output/  *1 files*
-|   `-- phase 3 alt/  *35 files*
+|   `-- phase 3 alt/  *37 files*
 |       |-- Colab/  *3 files*
 |       |-- Kaggle/  *3 files*
 |       |-- checkpoints/  *8 files*
-|       `-- output/  *4 files*
+|       `-- output/  *6 files*
 |-- hugging face/  *2 files*
-|-- ideas/  *99 files*
+|-- ideas/  *100 files*
 |   `-- LaDiR_ Latent Diffusion Enhances LLMs for Text Reasoning_files/  *18 files*
 |-- kaggle_upload_1_2/  *1 files*
 |-- posts/  *30 files*
 |-- reports/  *11 files*
 |   |-- plan_A/  *6 files*
 |   `-- plan_B/  *5 files*
-|-- scratch/  *65 files*
+|-- scratch/  *110 files*
+|   |-- basil-1b/  *24 files*
+|   |   |-- assets/  *4 files*
+|   |   `-- tokenizer/  *4 files*
+|   `-- basil-repo/  *21 files*
+|       |-- assets/  *7 files*
+|       `-- src/  *10 files*
 |-- scripts/  *33 files*
 |-- src/  *28 files*
 |   |-- beb_la_dii/  *23 files*

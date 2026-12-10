@@ -1,0 +1,42 @@
+{
+  "model_type": "basil_duodit",
+  "name": "basil-1b",
+  "vocab_size": 65536,
+  "dim": 2048,
+  "n_layers": 14,
+  "n_heads": 32,
+  "cond_dim": 128,
+  "mlp_ratio": 4,
+  "dropout": 0.0,
+  "adaLN": true,
+  "rotary_base": 500000,
+  "max_seq_len": 16384,
+  "pad_token_id": 1,
+  "block_size": 32,
+  "noise_schedule": "log-linear",
+  "noise_eps": 0.001,
+  "sampling_eps": 0.001,
+  "align_prompt_to_block": true,
+  "loophole": true,
+  "loop_layers": [
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "loop_train_max_loops": 4,
+  "loop_inference_loops": 4,
+  "loop_seed": 42,
+  "loop_iter_conditioning": false,
+  "loop_input_injection": "prelude",
+  "loop_state_init": "noise",
+  "special_tokens": {
+    "im_start": "<|im_start|>",
+    "im_end": "<|im_end|>",
+    "think": "<think>",
+    "think_end": "</think>",
+    "eos": "<|endoftext|>",
+    "pad": "<|pad|>"
+  }
+}

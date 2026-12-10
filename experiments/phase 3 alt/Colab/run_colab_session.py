@@ -192,6 +192,15 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--gan-twostep-prob", type=float, default=0.40)
     p.add_argument("--gan-twostep-t-min", type=float, default=0.50)
     p.add_argument("--gan-twostep-t-max", type=float, default=0.85)
+    p.add_argument("--concept-swap-prob", type=float, default=0.25)
+    p.add_argument("--concept-swap-min-frac", type=float, default=0.05)
+    p.add_argument("--concept-swap-max-frac", type=float, default=0.25)
+    p.add_argument("--concept-swap-t-min", type=float, default=0.35)
+    p.add_argument("--concept-swap-t-max", type=float, default=0.85)
+    p.add_argument("--ao-eb-gamma", type=float, default=0.50)
+    p.add_argument("--ao-eb-max-gap", type=float, default=0.35)
+    p.add_argument("--ao-eb-metric", type=str, default="ent", choices=["ent", "radar"])
+    p.add_argument("--ao-max-waves", type=int, default=8)
     p.add_argument("--gan-reset-disc", action="store_true")
     p.add_argument("--gan-latent-dim", type=int, default=384)
     p.add_argument("--gan-latent-heads", type=int, default=6)
@@ -414,6 +423,24 @@ def main() -> None:
             str(args.gan_twostep_t_min),
             "--gan-twostep-t-max",
             str(args.gan_twostep_t_max),
+            "--concept-swap-prob",
+            str(args.concept_swap_prob),
+            "--concept-swap-min-frac",
+            str(args.concept_swap_min_frac),
+            "--concept-swap-max-frac",
+            str(args.concept_swap_max_frac),
+            "--concept-swap-t-min",
+            str(args.concept_swap_t_min),
+            "--concept-swap-t-max",
+            str(args.concept_swap_t_max),
+            "--ao-eb-gamma",
+            str(args.ao_eb_gamma),
+            "--ao-eb-max-gap",
+            str(args.ao_eb_max_gap),
+            "--ao-eb-metric",
+            str(args.ao_eb_metric),
+            "--ao-max-waves",
+            str(args.ao_max_waves),
             "--gan-latent-dim",
             str(args.gan_latent_dim),
             "--gan-latent-heads",
