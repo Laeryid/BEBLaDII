@@ -1762,6 +1762,15 @@
       "depends_on": [],
       "summary": "ADR 161: Phase 3 Alt v2 Stage 3g: Concept-Swap Corruption (Uniform-State) и Entropy-Bound Any-Order декодирование (eb_accept_mask + max_gap)",
       "status": "accepted"
+    },
+    "decisions/162_phase3_alt_v2_stage3g2_concept_swap_clean_anchor_guard.md": {
+      "description": "ADR 162: Phase 3 Alt v2 Stage 3g2: Аудит step_69750 (+5000 шагов) и жёсткая защита чистых якорей в Concept-Swap Corruption (accepted)",
+      "covers": [
+        "Architecture Decisions"
+      ],
+      "depends_on": [],
+      "summary": "ADR 162: Phase 3 Alt v2 Stage 3g2: Аудит step_69750 (+5000 шагов) и жёсткая защита чистых якорей в Concept-Swap Corruption",
+      "status": "accepted"
     }
   },
   "knowledge_system": {

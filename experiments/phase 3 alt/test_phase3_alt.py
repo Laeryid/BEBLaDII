@@ -671,6 +671,16 @@ def main() -> None:
     )
     assert fr_sw1 > 0.0 and torch.equal(V_sw1[:, 0], V_t_sep_before[:1])
 
+    # 14c2. Почти чистый холст (mean t < 0.25) и чистые якоря никогда не затрагиваются
+    t_clean_cs = torch.full((2, 16), 0.03, dtype=torch.float32)
+    t_clean_cs[:, 0] = 0.0
+    V_cl_out, t_cl_out, fr_cl = apply_concept_swap_corruption(
+        V_t_cs[:2], V_0_cs[:2], t_clean_cs, swap_prob=1.0, min_frac=0.20, max_frac=0.25, noise_mix_prob=0.0
+    )
+    assert fr_cl == 0.0 and torch.equal(V_cl_out, V_t_cs[:2]) and torch.equal(t_cl_out, t_clean_cs), (
+        "Concept-Swap не должен трогать почти чистые примеры (mean t < 0.25)!"
+    )
+
     # 14d. eb_accept_mask: строгий бюджет gamma, max_gap, done_mask и min_k
     scores_eb = torch.tensor([0.05, 0.06, 0.08, 0.50, 2.00, 0.04])
     done_eb = torch.tensor([False, False, False, False, False, True])  # idx=5 уже закрыт

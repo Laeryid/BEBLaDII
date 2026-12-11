@@ -2731,19 +2731,22 @@ def apply_concept_swap_corruption(
         frac = float(torch.empty(1, device=device).uniform_(lo_f, hi_f).item())
         n_swap = max(1, min(n_ans, int(round(n_ans * frac))))
 
-        # Предпочитаем не-якорные позиции (t > 0.05), чтобы не ломать чистые якоря
+        # Строго не трогаем почти чистые примеры (mean t < 0.25) и чистые якоря (t <= 0.05)
+        if float(t_out[b, 1:].mean().item()) < 0.25:
+            continue
         non_anchor = torch.nonzero(t_out[b, 1:] > 0.05, as_tuple=False).squeeze(-1)
-        if int(non_anchor.numel()) >= n_swap:
-            perm = torch.randperm(int(non_anchor.numel()), device=device)[:n_swap]
-            ans_idx = non_anchor[perm]
-        else:
-            ans_idx = torch.randperm(n_ans, device=device)[:n_swap]
+        n_non_anchor = int(non_anchor.numel())
+        if n_non_anchor == 0:
+            continue
+        n_swap_b = min(n_swap, n_non_anchor)
+        perm = torch.randperm(n_non_anchor, device=device)[:n_swap_b]
+        ans_idx = non_anchor[perm]
         cell_idx = ans_idx + 1  # смещение на SEP
 
         if B >= 2:
             shift = int(torch.randint(1, B, (1,), device=device).item())
             src_b = (b + shift) % B
-            src_pos = torch.randint(1, N, (n_swap,), device=device)
+            src_pos = torch.randint(1, N, (n_swap_b,), device=device)
             foreign = V_0[src_b, src_pos].float()
         else:
             # При B=1 берём концепты с других позиций того же ответа (циклический сдвиг >= 1)
@@ -2754,7 +2757,7 @@ def apply_concept_swap_corruption(
         # В (1 - noise_mix_prob) случаев подставляем чистый чужой концепт (низкий radar_sigma),
         # в noise_mix_prob случаев — слегка зашумлённый чужой концепт (t_small in [0.05, 0.25]).
         if float(torch.rand(1, device=device).item()) < float(noise_mix_prob):
-            t_small = torch.empty((1, n_swap), device=device, dtype=torch.float32).uniform_(0.05, 0.25)
+            t_small = torch.empty((1, n_swap_b), device=device, dtype=torch.float32).uniform_(0.05, 0.25)
             foreign = add_axis_shifted_noise(
                 foreign.unsqueeze(0),
                 t_small,
@@ -2764,10 +2767,10 @@ def apply_concept_swap_corruption(
             ).squeeze(0)
 
         V_out[b, cell_idx] = foreign.to(V_out.dtype)
-        t_out[b, cell_idx] = torch.empty(n_swap, device=device, dtype=t_out.dtype).uniform_(
+        t_out[b, cell_idx] = torch.empty(n_swap_b, device=device, dtype=t_out.dtype).uniform_(
             float(t_min), float(t_max)
         )
-        total_swapped += n_swap
+        total_swapped += n_swap_b
 
     t_out[:, 0] = 0.0
     swapped_frac = float(total_swapped) / float(max(1, B * n_ans))

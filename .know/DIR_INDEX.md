@@ -4,14 +4,14 @@
 > Only folders are shown (depth up to 3). Files are not included.
 > Automatically updated when running `/sync-knowledge`.
 
-**Total files in project:** ~1183 (excluding excluded directories)
-**Updated:** 2026-12-10
+**Total files in project:** ~1185 (excluding excluded directories)
+**Updated:** 2026-12-11
 
 ```
 BEBLaDII/
 |-- .know/  *(empty)*
 |-- data/  *(empty)*
-|-- experiments/  *626 files*
+|-- experiments/  *628 files*
 |   |-- Plan A/  *15 files*
 |   |   |-- phase 1/  *4 files*
 |   |   |-- phase 2/  *3 files*
@@ -35,11 +35,11 @@ BEBLaDII/
 |   |   |-- Kaggle/  *4 files*
 |   |   |-- checkpoints/  *1 files*
 |   |   `-- output/  *1 files*
-|   `-- phase 3 alt/  *37 files*
+|   `-- phase 3 alt/  *39 files*
 |       |-- Colab/  *3 files*
 |       |-- Kaggle/  *3 files*
 |       |-- checkpoints/  *8 files*
-|       `-- output/  *6 files*
+|       `-- output/  *8 files*
 |-- hugging face/  *2 files*
 |-- ideas/  *100 files*
 |   `-- LaDiR_ Latent Diffusion Enhances LLMs for Text Reasoning_files/  *18 files*
