@@ -35,8 +35,10 @@ def _run(cmd: List[str], check: bool = True) -> int:
 
 
 def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="Run Cloze/Latent-MLM probe on Google Colab GPU")
+    p = argparse.ArgumentParser(description="Run isolated diagnostic probe on Google Colab GPU")
     p.add_argument("--gpu", type=str, default="T4", choices=["T4", "L4", "A100"])
+    p.add_argument("--fallback-gpu", type=str, default="L4", choices=["", "T4", "L4", "A100"])
+    p.add_argument("--script", type=str, default="exp_cloze_mlm_probe.py", help="Probe script filename in experiments/phase 3 alt/")
     p.add_argument("--auth", type=str, default="oauth2", choices=["oauth2", "adc"])
     p.add_argument("--dataset-phase", type=str, default="phase3", choices=["phase2", "phase3"])
     p.add_argument("--ckpt-gcs", type=str, default=DEFAULT_CKPT_GCS)
@@ -53,16 +55,32 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
-    session_name = f"bebladii-cloze-{int(time.time()) % 100000}"
+    probe_script = ALT_DIR / args.script
+    if not probe_script.exists():
+        raise FileNotFoundError(f"Probe script not found: {probe_script}")
+    session_name = f"bebladii-probe-{int(time.time()) % 100000}"
     created = False
+    chosen_gpu = args.gpu
     try:
-        _run(_colab_cmd(args.auth, "new", "-s", session_name, "--gpu", args.gpu))
-        created = True
+        gpu_plan = [args.gpu]
+        if args.fallback_gpu and args.fallback_gpu != args.gpu:
+            gpu_plan.append(args.fallback_gpu)
+        for target_gpu in gpu_plan:
+            print(f"[Probe Launcher] Trying GPU={target_gpu}...", flush=True)
+            rc = _run(_colab_cmd(args.auth, "new", "-s", session_name, "--gpu", target_gpu), check=False)
+            if rc == 0:
+                created = True
+                chosen_gpu = target_gpu
+                break
+        if not created:
+            raise RuntimeError(f"Failed to allocate Colab VM (tried: {gpu_plan})")
 
         if GCP_SA_LOCAL.exists():
             _run(_colab_cmd(args.auth, "upload", "-s", session_name, str(GCP_SA_LOCAL), "/tmp/gcp_sa.json"))
         _run(_colab_cmd(args.auth, "upload", "-s", session_name, str(REMOTE_HELPER), "/content/colab_remote_train.py"))
-        _run(_colab_cmd(args.auth, "upload", "-s", session_name, str(PROBE_SCRIPT), "/tmp/exp_cloze_mlm_probe.py"))
+        _run(_colab_cmd(args.auth, "upload", "-s", session_name, str(probe_script), f"/tmp/{args.script}"))
+
+        extra_lr_args = "" if "mar_flowhead" in args.script else f"'--lr', '{args.lr}',"
 
         remote_py = f"""
 import os, shutil, subprocess, sys
@@ -76,12 +94,12 @@ env = crt.setup_auth()
 crt.setup_repo()
 crt.sync_datasets(env, skip_sync=False, dataset_phase={args.dataset_phase!r})
 
-dst_probe = crt.PROJECT_ROOT / 'experiments' / 'phase 3 alt' / 'exp_cloze_mlm_probe.py'
-shutil.copy2('/tmp/exp_cloze_mlm_probe.py', dst_probe)
+dst_probe = crt.PROJECT_ROOT / 'experiments' / 'phase 3 alt' / {args.script!r}
+shutil.copy2('/tmp/{args.script}', dst_probe)
 
 ckpt_local = Path('/content/step_76500.pt')
 if not ckpt_local.exists():
-    print('[Cloze Remote] Downloading checkpoint from GCS...', flush=True)
+    print('[Probe Remote] Downloading checkpoint from GCS...', flush=True)
     subprocess.run(crt._gcs_cmd('cp', {args.ckpt_gcs!r}, str(ckpt_local)), check=True, env=env)
 
 ds_dir = crt.DATA_ROOT / {args.dataset_phase!r} / 'data'
@@ -102,20 +120,20 @@ cmd = [
     '--steps', '{args.steps}',
     '--batch-size', '{args.batch_size}',
     '--grad-accum', '{args.grad_accum}',
-    '--lr', '{args.lr}',
+    {extra_lr_args}
     '--eval-every', '{args.eval_every}',
     '--eval-batches', '{args.eval_batches}',
     '--log-every', '{args.log_every}',
 ]
-print('[Cloze Remote] Running:', ' '.join(cmd), flush=True)
+print('[Probe Remote] Running:', ' '.join(cmd), flush=True)
 proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1, env=env)
 for line in proc.stdout:
     print(line, end='', flush=True)
 rc = proc.wait()
 if rc != 0:
-    raise RuntimeError(f'exp_cloze_mlm_probe.py exited with code {{rc}}')
+    raise RuntimeError(f'{args.script} exited with code {{rc}}')
 """
-        print(f"[Cloze Launcher] Starting probe on {args.gpu} session '{session_name}'...", flush=True)
+        print(f"[Probe Launcher] Starting {args.script} on {chosen_gpu} session '{session_name}'...", flush=True)
         proc = subprocess.run(
             _colab_cmd(args.auth, "exec", "-s", session_name, "--timeout", str(args.timeout)),
             input=remote_py,

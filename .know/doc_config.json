@@ -1771,6 +1771,15 @@
       "depends_on": [],
       "summary": "ADR 162: Phase 3 Alt v2 Stage 3g2: Аудит step_69750 (+5000 шагов) и жёсткая защита чистых якорей в Concept-Swap Corruption",
       "status": "accepted"
+    },
+    "decisions/163_plan_c_phase3_audit_and_plan_d_mar_flowhead_transition.md": {
+      "description": "ADR 163: Plan C Phase 3 Alt v2 Audit (step 76500), Masked Diffusion & FlowHead PoC -> Transition to Plan D (accepted)",
+      "covers": [
+        "Architecture Decisions"
+      ],
+      "depends_on": [],
+      "summary": "ADR 163: Plan C Phase 3 Alt v2 Audit (step 76500), Masked Diffusion & FlowHead PoC -> Transition to Plan D",
+      "status": "accepted"
     }
   },
   "knowledge_system": {

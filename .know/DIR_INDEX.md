@@ -4,14 +4,14 @@
 > Only folders are shown (depth up to 3). Files are not included.
 > Automatically updated when running `/sync-knowledge`.
 
-**Total files in project:** ~1185 (excluding excluded directories)
-**Updated:** 2026-12-11
+**Total files in project:** ~1209 (excluding excluded directories)
+**Updated:** 2026-12-12
 
 ```
 BEBLaDII/
 |-- .know/  *(empty)*
 |-- data/  *(empty)*
-|-- experiments/  *628 files*
+|-- experiments/  *645 files*
 |   |-- Plan A/  *15 files*
 |   |   |-- phase 1/  *4 files*
 |   |   |-- phase 2/  *3 files*
@@ -23,10 +23,16 @@ BEBLaDII/
 |   |   |-- phase 4/  *109 files*
 |   |   |-- phase 5/  *26 files*
 |   |   `-- phase 6/  *147 files*
+|   |-- Plan D/  *1 files*
 |   |-- phase 1/  *8 files*
 |   |   |-- Kaggle/  *1 files*
 |   |   |-- checkpoints/  *(empty)*
 |   |   `-- output/  *1 files*
+|   |-- phase 1 alt/  *11 files*
+|   |   |-- Colab/  *3 files*
+|   |   |-- Kaggle/  *1 files*
+|   |   |-- checkpoints/  *(empty)*
+|   |   `-- output/  *3 files*
 |   |-- phase 2/  *9 files*
 |   |   |-- Kaggle/  *1 files*
 |   |   |-- checkpoints/  *1 files*
@@ -35,13 +41,13 @@ BEBLaDII/
 |   |   |-- Kaggle/  *4 files*
 |   |   |-- checkpoints/  *1 files*
 |   |   `-- output/  *1 files*
-|   `-- phase 3 alt/  *39 files*
-|       |-- Colab/  *3 files*
+|   `-- phase 3 alt/  *44 files*
+|       |-- Colab/  *4 files*
 |       |-- Kaggle/  *3 files*
 |       |-- checkpoints/  *8 files*
-|       `-- output/  *8 files*
+|       `-- output/  *10 files*
 |-- hugging face/  *2 files*
-|-- ideas/  *100 files*
+|-- ideas/  *102 files*
 |   `-- LaDiR_ Latent Diffusion Enhances LLMs for Text Reasoning_files/  *18 files*
 |-- kaggle_upload_1_2/  *1 files*
 |-- posts/  *30 files*
@@ -55,7 +61,7 @@ BEBLaDII/
 |   `-- basil-repo/  *21 files*
 |       |-- assets/  *7 files*
 |       `-- src/  *10 files*
-|-- scripts/  *33 files*
+|-- scripts/  *38 files*
 |-- src/  *28 files*
 |   |-- beb_la_dii/  *23 files*
 |   |   |-- data/  *1 files*
