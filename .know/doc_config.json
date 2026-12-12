@@ -1780,6 +1780,15 @@
       "depends_on": [],
       "summary": "ADR 163: Plan C Phase 3 Alt v2 Audit (step 76500), Masked Diffusion & FlowHead PoC -> Transition to Plan D",
       "status": "accepted"
+    },
+    "decisions/164_plan_d_poc_results_and_flowhead_supervision.md": {
+      "description": "ADR 164: Plan D Laboratory PoC Results: System 1 Validated, Pure-MSE FlowHead Fails to Train Core Language Modeling (accepted)",
+      "covers": [
+        "Architecture Decisions"
+      ],
+      "depends_on": [],
+      "summary": "ADR 164: Plan D Laboratory PoC Results: System 1 Validated, Pure-MSE FlowHead Fails to Train Core Language Modeling",
+      "status": "accepted"
     }
   },
   "knowledge_system": {
