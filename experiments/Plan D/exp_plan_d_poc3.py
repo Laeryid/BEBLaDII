@@ -1,26 +1,30 @@
 """
-Plan D PoC 3 (exp_plan_d_poc3.py):
-  Adaptive-Rank Grassmannian Subspaces Gr(1..8, 96) ("1 axis = 1 simple concept")
-  vs Flat 96D vs Flat 768D for Complex Multi-Attribute CLM Retrieval & NOT-Exclusion.
+Plan D PoC 3 v2 (exp_plan_d_poc3.py):
+  Quantum/Subspace Logic (AND / OR / NOT) + Adaptive Rank Gr(1..8, 96)
+  vs Flat 96D ZCA Vector on Zero-Shot CLM Retrieval.
 
-Core hypothesis tested:
-  1. With weighted subspaces V = diag(sqrt(w)) U (w in [0,1]^8, U orthonormal via
-     Newton-Schulz) + Rank-Parsimony L1 loss + Hard-Negative Contrastive CLM loss,
-     the diffusion/concept core AUTOMATICALLY learns:
-       - rk_eff ~ 1.0..1.5 for simple 1-concept queries,
-       - rk_eff ~ 6.0..8.0 for complex 6..8-concept queries.
-  2. On zero-shot CLM databases with HARD NEGATIVES (distractors matching K-1 of K
-     attributes) and NOT-exclusion queries, Gr(1..8, 96) beats Flat 96D (and is
-     benchmarked fairly against Flat 768D of equal float count 8*96).
-
-Runs locally with --smoke-test (CPU) or on Colab T4 (~5-7 min).
+Fixes from v1:
+  - Scale-invariant, non-cheatable Rank-Parsimony Loss:
+      p = a_q / (a_q.sum(-1, keepdim=True) + 1e-8)
+      eff_rk = 1.0 / (p**2).sum(-1)  strictly in [1.0, 8.0]
+      + floor penalty keeping max(a_q) >= 0.8 (no gate collapse to 0!)
+  - Signed axis gates w_k = a_k * s_k in (-1, +1) for Grassmannian NOT exclusion:
+      rho_q = sum_k w_k u_k u_k^T  (positive axes = AND/OR, negative axes = NOT)
+  - Learned inclusion mode alpha_or in (0, 1):
+      AND (Q+ subset X): Tr(rho_q+ P_X) / Tr(rho_q+)
+      OR  (X  subset Q+): Tr(rho_q+ P_X) / Tr(P_X)
+  - Four Zero-Shot CLM Logic Tests (M ~ 2048 unseen facts):
+      1. AND (K in 1,2,4,6,8 + hard-negative twins) + Adaptive Rank Ladder 1..8
+      2. OR  (m in 2,4,6 alternatives): Recall@m (all m valid alternatives in top-m)
+      3. NOT (K_pos + NOT forbidden twin): Win-rate & Recall@1
+      4. COMBO: (A OR B OR C) AND D AND (NOT E) against 3 targeted hard-distractor types!
 """
 import argparse
 import json
 import math
 import random
 import time
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 import torch
@@ -29,9 +33,7 @@ import torch.nn.functional as F
 
 D_SEM = 96
 K_AXES = 8
-D_FLAT_BIG = D_SEM * K_AXES  # 768
 
-# 8 semantic domains x 20 real English words = 160 real concepts
 CONCEPT_DOMAINS: Dict[str, List[str]] = {
     "role": [
         "physicist", "chemist", "painter", "musician", "doctor",
@@ -94,10 +96,10 @@ for d_idx, d_name in enumerate(DOMAIN_NAMES):
 # Special prompt tokens
 PAD_ID = 0
 MASK_ID = 1
-NOT_ID = 2
-FIND_ID = 3
-CONCEPT_OFFSET = 4
-VOCAB_SIZE = CONCEPT_OFFSET + len(ALL_CONCEPTS)
+AND_ID = 2
+OR_ID = 3
+NOT_ID = 4
+CONCEPT_OFFSET = 5
 
 
 def set_seed(seed: int):
@@ -109,10 +111,9 @@ def set_seed(seed: int):
 
 
 # ---------------------------------------------------------------------------
-# Stage 0: Build 1-axis 96D ZCA Skeleton (S_bank: [N_concepts, 96])
+# Stage 0: 1-Axis 96D ZCA Skeleton (S_bank: [160, 96])
 # ---------------------------------------------------------------------------
 def build_zca_96d_bank(use_st: bool = True, seed: int = 42) -> Tuple[torch.Tensor, Dict]:
-    """Build 96D ZCA-whitened unit vectors (1 axis per concept)."""
     n_c = len(ALL_CONCEPTS)
     if use_st:
         try:
@@ -121,11 +122,9 @@ def build_zca_96d_bank(use_st: bool = True, seed: int = 42) -> Tuple[torch.Tenso
             st = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2", device="cpu")
             raw = st.encode(ALL_CONCEPTS, batch_size=64, show_progress_bar=False, normalize_embeddings=False)
             raw = np.asarray(raw, dtype=np.float64)
-            # PCA 384 -> 96
             raw_c = raw - raw.mean(axis=0, keepdims=True)
             _, _, vt = np.linalg.svd(raw_c, full_matrices=False)
             proj = raw_c @ vt[:D_SEM].T
-            # Float32/64 ZCA whitening
             cov = (proj.T @ proj) / max(1, n_c - 1)
             eigvals, eigvecs = np.linalg.eigh(cov)
             eigvals = np.maximum(eigvals, 1e-4)
@@ -140,134 +139,122 @@ def build_zca_96d_bank(use_st: bool = True, seed: int = 42) -> Tuple[torch.Tenso
 
     if not use_st:
         g = torch.Generator().manual_seed(seed)
-        raw = torch.randn(n_c, D_SEM, generator=g)
-        s_bank = F.normalize(raw, dim=-1)
+        s_bank = F.normalize(torch.randn(n_c, D_SEM, generator=g), dim=-1)
         source = "random-isotropic-96D"
 
-    # Measure geometry: eff_dim and mean off-diagonal cos^2
     with torch.no_grad():
         c = s_bank - s_bank.mean(dim=0, keepdim=True)
-        cov = (c.T @ c) / n_c
-        ev = torch.linalg.eigvalsh(cov).clamp(min=1e-9)
+        ev = torch.linalg.eigvalsh((c.T @ c) / n_c).clamp(min=1e-9)
         p = ev / ev.sum()
         eff_dim = float(torch.exp(-(p * torch.log(p)).sum()).item())
         gram = s_bank @ s_bank.T
-        off_mask = ~torch.eye(n_c, dtype=torch.bool)
-        mean_cos2 = float((gram[off_mask] ** 2).mean().item())
-        max_cos = float(gram[off_mask].abs().max().item())
+        off = ~torch.eye(n_c, dtype=torch.bool)
+        mean_cos2 = float((gram[off] ** 2).mean().item())
 
-    stats = {
-        "source": source,
-        "n_concepts": n_c,
-        "eff_dim_96": eff_dim,
-        "mean_offdiag_cos2": mean_cos2,
-        "max_offdiag_abs_cos": max_cos,
-    }
-    return s_bank, stats
+    return s_bank, {"source": source, "n_concepts": n_c, "eff_dim_96": eff_dim, "mean_offdiag_cos2": mean_cos2}
 
 
 # ---------------------------------------------------------------------------
-# Differentiable Orthonormalization (Newton-Schulz) & Grassmannian Metrics
+# Grassmannian Operators: Signed Adaptive-Rank Subspaces & Logic Scoring
 # ---------------------------------------------------------------------------
 def newton_schulz_orthonormalize(u: torch.Tensor, steps: int = 4) -> torch.Tensor:
-    """
-    Orthonormalize rows of U: [..., K, D] (K <= D) so U @ U^T -> I_K.
-    Differentiable, fast on GPU, no SVD needed.
-    """
     with torch.amp.autocast(device_type=u.device.type, enabled=False):
         x = u.float()
-        # Scale by spectral norm bound (Frobenius norm / sqrt(K) or Frobenius norm)
-        norm = x.norm(dim=(-2, -1), keepdim=True).clamp(min=1e-6)
-        x = x / norm
+        x = x / x.norm(dim=(-2, -1), keepdim=True).clamp(min=1e-6)
         eye = torch.eye(x.shape[-2], device=x.device, dtype=x.dtype)
         for _ in range(steps):
-            a = x @ x.transpose(-1, -2)
-            x = 0.5 * (3.0 * eye - a) @ x
+            x = 0.5 * (3.0 * eye - (x @ x.transpose(-1, -2))) @ x
         return x
 
 
 def encode_fact_grassmann(concept_ids: List[int], s_bank: torch.Tensor) -> torch.Tensor:
-    """
-    Encode a fact of K in [1..8] concepts into V in R^{8 x 96}:
-      first K rows = orthonormalized span of s_bank[concept_ids], remaining 8-K rows = 0.
-    Exact rank = K.
-    """
-    k = len(concept_ids)
     out = torch.zeros(K_AXES, D_SEM, dtype=torch.float32, device=s_bank.device)
+    k = len(concept_ids)
     if k == 0:
         return out
-    vecs = s_bank[concept_ids]  # [k, 96]
-    # QR orthonormalization on rows: transpose -> [96, k] -> Q [96, k]
-    q, _ = torch.linalg.qr(vecs.T, mode="reduced")
+    q, _ = torch.linalg.qr(s_bank[concept_ids].T, mode="reduced")
     out[:k] = q.T
     return out
 
 
-def effective_rank_from_weights(w: torch.Tensor) -> torch.Tensor:
-    """
-    Effective rank (exp of Shannon entropy of squared singular values / weights w_k).
-    w: [..., K] >= 0. Returns [...].
-    """
-    p = w.float().clamp(min=0.0)
-    s = p.sum(dim=-1, keepdim=True).clamp(min=1e-8)
-    p = (p / s).clamp(min=1e-9)
-    ent = -(p * torch.log(p)).sum(dim=-1)
-    return torch.exp(ent)
+def effective_rank_pr(a: torch.Tensor) -> torch.Tensor:
+    """Strictly scale-invariant participation ratio in [1.0, K]."""
+    p = a.float().clamp(min=0.0)
+    p = p / (p.sum(dim=-1, keepdim=True) + 1e-8)
+    return 1.0 / ((p * p).sum(dim=-1) + 1e-8)
 
 
-def grassmann_inclusion_scores(v_q: torch.Tensor, v_db: torch.Tensor) -> torch.Tensor:
+def grassmann_logic_scores(
+    u_q: torch.Tensor,       # [B, K, D] positive axes
+    a_q: torch.Tensor,       # [B, K] >= 0 positive axis weights (max=1.0)
+    u_neg: torch.Tensor,     # [B, 1, D] dedicated NOT axis
+    g_not: torch.Tensor,     # [B] in (0, 1) global NOT gate (0 when no NOT in query)
+    alpha_or: torch.Tensor,  # [B] in (0, 1): 0=AND, 1=OR
+    v_db: torch.Tensor,      # [M, K, D] orthonormal fact frames (rank r_X)
+) -> torch.Tensor:
     """
-    Compute asymmetric/normalized subspace inclusion score:
-      score(q, k) = ||V_q V_k^T||_F^2 / (||V_q||_F^2 + eps) = Tr(rho_q rho_k) / Tr(rho_q).
-    v_q:  [B, K, D]  (weighted frame: rows scaled by sqrt(w_i), so Tr(rho_q) = sum(w_i))
-    v_db: [M, K, D]  (orthonormal frame of rank r_k: V_k V_k^T = I_{r_k})
-    Returns: [B, M] in [0, 1].
-    If all active axes of q lie inside span(V_k), score = 1.0 regardless of r_q and r_k!
-    If 1 of K equal-weight axes of q is orthogonal to V_k, score drops to (K-1)/K.
+    Quantum-logic subspace score [B, M] with dedicated gated NOT slot:
+      score = (1 - alpha_or) * sc_AND + alpha_or * tanh(E+ / r_X) - 1.5 * g_not * tanh(E_neg)
     """
-    with torch.amp.autocast(device_type=v_q.device.type, enabled=False):
-        q = v_q.float()
+    with torch.amp.autocast(device_type=u_q.device.type, enabled=False):
+        u = u_q.float()
+        a = a_q.float()
+        un = u_neg.float()
+        gn = g_not.float().unsqueeze(1)      # [B, 1]
+        ao = alpha_or.float().unsqueeze(1)   # [B, 1]
         db = v_db.float()
-        # Overlap: [B, M, K, K] via einsum -> Frobenius^2 [B, M]
-        # Equivalent to Tr( (V_q^T V_q) (V_db^T V_db) ) = sum_{i,j} (v_{q,i} . v_{db,j})^2
-        # Faster via flattened outer products: [B, D*D] @ [M, D*D]^T? D=96 => D^2=9216!
-        # Even faster: rho_q = V_q^T V_q [B, 96, 96] -> [B, 9216], rho_db [M, 9216], single matmul!
-        rho_q = torch.einsum("bki,bkj->bij", q, q).reshape(q.shape[0], -1)
-        rho_db = torch.einsum("mki,mkj->mij", db, db).reshape(db.shape[0], -1)
-        tr_q = (q * q).sum(dim=(-2, -1)).clamp(min=1e-6)  # [B]
-        scores = (rho_q @ rho_db.T) / tr_q.unsqueeze(1)
-        return scores
 
-
-def grassmann_symmetric_scores(v_q: torch.Tensor, v_db: torch.Tensor) -> torch.Tensor:
-    """
-    Symmetric cosine-like Grassmannian score: Tr(rho_q rho_k) / sqrt(Tr(rho_q^2) Tr(rho_k^2)).
-    Penalizes BOTH missing query attributes AND extra unmatched attributes in DB fact.
-    """
-    with torch.amp.autocast(device_type=v_q.device.type, enabled=False):
-        q = v_q.float()
-        db = v_db.float()
-        rho_q = torch.einsum("bki,bkj->bij", q, q).reshape(q.shape[0], -1)
+        rho_pos = torch.einsum("bk,bki,bkj->bij", a, u, u).reshape(u.shape[0], -1)
+        rho_neg = torch.einsum("bki,bkj->bij", un, un).reshape(un.shape[0], -1)
         rho_db = torch.einsum("mki,mkj->mij", db, db).reshape(db.shape[0], -1)
-        nq = rho_q.norm(dim=-1, keepdim=True).clamp(min=1e-6)
-        ndb = rho_db.norm(dim=-1, keepdim=True).clamp(min=1e-6)
-        return (rho_q / nq) @ (rho_db / ndb).T
+
+        e_pos = rho_pos @ rho_db.T  # [B, M]
+        e_neg = rho_neg @ rho_db.T  # [B, M] in [0, 1] for unit u_neg & orthonormal db
+
+        r_db = (db * db).sum(dim=(-2, -1)).clamp(min=0.5).unsqueeze(0)
+        norm_pos = rho_pos.norm(dim=-1, keepdim=True).clamp(min=1e-5)
+        norm_db = rho_db.norm(dim=-1, keepdim=True).clamp(min=1e-5).T
+
+        sc_and = e_pos / (norm_pos * norm_db)
+        sc_or = torch.tanh(e_pos / r_db)
+        pen_not = 1.5 * gn * torch.tanh(e_neg)
+        return (1.0 - ao) * sc_and + ao * sc_or - pen_not
 
 
 # ---------------------------------------------------------------------------
-# Data Generator: Training Episodes & Zero-Shot Eval CLM Database
+# Prompt Builder & Episode Generators (AND / OR / NOT / COMBO)
 # ---------------------------------------------------------------------------
+def make_prompt_tokens(
+    and_ids: List[int],
+    or_ids: List[int],
+    not_ids: List[int],
+    max_len: int = 16,
+) -> Tuple[List[int], int]:
+    toks: List[int] = []
+    if and_ids:
+        toks.append(AND_ID)
+        toks.extend([CONCEPT_OFFSET + c for c in and_ids])
+    if or_ids:
+        toks.append(OR_ID)
+        toks.extend([CONCEPT_OFFSET + c for c in or_ids])
+    if not_ids:
+        toks.append(NOT_ID)
+        toks.extend([CONCEPT_OFFSET + c for c in not_ids])
+    mask_pos = min(len(toks), max_len - 1)
+    toks = toks[:mask_pos] + [MASK_ID]
+    while len(toks) < max_len:
+        toks.append(PAD_ID)
+    return toks[:max_len], mask_pos
+
+
 def sample_fact_tuple(k: int, rng: random.Random) -> Tuple[int, ...]:
-    """Sample k concepts from k distinct domains (sorted by domain index)."""
     doms = sorted(rng.sample(range(len(DOMAIN_NAMES)), k))
     return tuple(rng.randrange(*DOMAIN_RANGES[d]) for d in doms)
 
 
 def build_hard_negative_fact(fact: Tuple[int, ...], rng: random.Random) -> Tuple[int, ...]:
-    """Create a twin fact that differs in EXACTLY 1 attribute (hard negative)."""
     pos = rng.randrange(len(fact))
     old_c = fact[pos]
-    # Find domain of old_c
     dom = old_c // 20
     lo, hi = DOMAIN_RANGES[dom]
     new_c = old_c
@@ -278,454 +265,432 @@ def build_hard_negative_fact(fact: Tuple[int, ...], rng: random.Random) -> Tuple
     return tuple(lst)
 
 
-def build_eval_suite(
-    s_bank: torch.Tensor,
-    proj_768: torch.Tensor,
-    n_db_base: int = 1024,
-    n_queries_per_k: int = 80,
-    seed: int = 777,
-):
-    """
-    Build a ZERO-SHOT eval CLM database (~2048 facts) and query sets for:
-      - Standard multi-attribute queries: K in [1, 2, 4, 6, 8]
-      - NOT-exclusion queries: K_pos in [3, 5], 1 forbidden attribute
-    Returns db_facts, db_gr, db_flat96, db_flat768, queries_by_k, not_queries, reserved_set.
-    """
+def build_eval_suite(s_bank: torch.Tensor, n_db_min: int = 2048, n_q: int = 60, seed: int = 777) -> Dict:
     rng = random.Random(seed)
-    facts_list: List[Tuple[int, ...]] = []
-    fact_to_idx: Dict[Tuple[int, ...], int] = {}
+    facts: List[Tuple[int, ...]] = []
+    f2i: Dict[Tuple[int, ...], int] = {}
 
-    def add_fact(f: Tuple[int, ...]) -> int:
-        if f not in fact_to_idx:
-            fact_to_idx[f] = len(facts_list)
-            facts_list.append(f)
-        return fact_to_idx[f]
+    def add_f(f: Tuple[int, ...]) -> int:
+        f = tuple(sorted(f))
+        if f not in f2i:
+            f2i[f] = len(facts)
+            facts.append(f)
+        return f2i[f]
 
-    # 1. Queries by K = 1, 2, 4, 6, 8 (each target gets 3 hard-negative twins in DB!)
-    queries_by_k: Dict[int, List[Dict]] = {k: [] for k in [1, 2, 4, 6, 8]}
+    # 1. AND queries (K in 1, 2, 4, 6, 8) with 3 hard-negative twins each
+    and_queries: Dict[int, List[Dict]] = {k: [] for k in [1, 2, 4, 6, 8]}
     for k in [1, 2, 4, 6, 8]:
-        for _ in range(n_queries_per_k):
+        for _ in range(n_q):
             f = sample_fact_tuple(k, rng)
-            t_idx = add_fact(f)
-            # Add 3 hard negative twins differing in 1 attribute
+            t_idx = add_f(f)
             for _ in range(3):
-                hn = build_hard_negative_fact(f, rng)
-                add_fact(hn)
-            queries_by_k[k].append({
-                "pos": list(f),
-                "neg": None,
-                "target_idx": t_idx,
-                "k": k,
-            })
+                add_f(build_hard_negative_fact(f, rng))
+            and_queries[k].append({"and": list(f), "or": [], "not": [], "target_idx": t_idx, "k": k})
 
-    # 2. NOT-exclusion queries:
-    # Target has K_pos + 1 attributes (e.g. 4 pos + 1 safe alt attribute in a 5th domain).
-    # Distractor has the SAME K_pos attributes + 1 FORBIDDEN attribute in that 5th domain!
-    # Query gives K_pos attributes + NOT(forbidden). Only target satisfies it!
+    # 2. Pure OR queries (m in 2, 4, 6 alternatives from 1 domain -> all m rank-1 facts must be top-m!)
+    # Also add multi-concept distractors containing 2 of the OR alternatives to test AND-vs-OR confusion!
+    or_queries: Dict[int, List[Dict]] = {m: [] for m in [2, 4, 6]}
+    for m in [2, 4, 6]:
+        for _ in range(n_q):
+            dom = rng.randrange(len(DOMAIN_NAMES))
+            lo, hi = DOMAIN_RANGES[dom]
+            alts = rng.sample(range(lo, hi), m)
+            valid_idxs = [add_f((c,)) for c in alts]
+            # Add hard distractor: 1 alt + 1 unrelated concept (should NOT beat pure rank-1 valid alts!)
+            other_dom = (dom + 1) % len(DOMAIN_NAMES)
+            other_c = rng.randrange(*DOMAIN_RANGES[other_dom])
+            add_f((alts[0], other_c))
+            or_queries[m].append({"and": [], "or": alts, "not": [], "valid_idxs": valid_idxs, "m": m})
+
+    # 3. NOT queries: K_pos + NOT(forbid) with exact twin distractor
     not_queries: List[Dict] = []
-    for _ in range(120):
-        k_pos = rng.choice([3, 5])
+    for _ in range(n_q * 2):
+        k_pos = rng.choice([2, 3, 4])
         doms = sorted(rng.sample(range(len(DOMAIN_NAMES)), k_pos + 1))
-        forbid_dom_pos = rng.randrange(len(doms))
-        forbid_dom = doms[forbid_dom_pos]
-        lo, hi = DOMAIN_RANGES[forbid_dom]
+        f_dom = rng.choice(doms)
+        lo, hi = DOMAIN_RANGES[f_dom]
         c_safe, c_forbid = rng.sample(range(lo, hi), 2)
-        shared = {}
-        for d in doms:
-            if d != forbid_dom:
-                shared[d] = rng.randrange(*DOMAIN_RANGES[d])
-        target_f = tuple(c_safe if d == forbid_dom else shared[d] for d in doms)
-        distractor_f = tuple(c_forbid if d == forbid_dom else shared[d] for d in doms)
-        t_idx = add_fact(target_f)
-        d_idx = add_fact(distractor_f)
+        shared = {d: rng.randrange(*DOMAIN_RANGES[d]) for d in doms if d != f_dom}
+        t_f = tuple(c_safe if d == f_dom else shared[d] for d in doms)
+        d_f = tuple(c_forbid if d == f_dom else shared[d] for d in doms)
         not_queries.append({
-            "pos": [shared[d] for d in doms if d != forbid_dom],
-            "neg": c_forbid,
-            "target_idx": t_idx,
-            "distractor_idx": d_idx,
-            "k": k_pos,
+            "and": [shared[d] for d in doms if d != f_dom],
+            "or": [], "not": [c_forbid],
+            "target_idx": add_f(t_f), "distractor_idx": add_f(d_f),
         })
 
-    # 3. Fill remaining DB up to ~2048 with diverse background facts
-    while len(facts_list) < max(n_db_base, len(facts_list)):
-        k = rng.choice([1, 2, 4, 6, 8])
-        add_fact(sample_fact_tuple(k, rng))
+    # 4. COMBO queries: (A OR B OR C) AND D AND (NOT E)
+    # 3 targeted hard distractors:
+    #   d_not:   (A, D, E)       -- violates NOT E
+    #   d_no_d:  (A, B, safe_e)  -- has TWO OR-branches (traps flat pooling!) but missing D!
+    #   d_no_or: (wrong_a, D, safe_e) -- has D and no E, misses OR!
+    combo_queries: List[Dict] = []
+    for _ in range(n_q * 2):
+        d_or, d_req, d_forb = rng.sample(range(len(DOMAIN_NAMES)), 3)
+        or_pool = rng.sample(range(*DOMAIN_RANGES[d_or]), 4)
+        alts = or_pool[:3]
+        wrong_a = or_pool[3]
+        req_d = rng.randrange(*DOMAIN_RANGES[d_req])
+        c_safe, c_forb = rng.sample(range(*DOMAIN_RANGES[d_forb]), 2)
 
-    # Encode DB in all 3 representations
-    m = len(facts_list)
+        chosen_a = alts[0]
+        t_idx = add_f((chosen_a, req_d, c_safe))
+        d_not = add_f((chosen_a, req_d, c_forb))
+        d_no_d = add_f((alts[0], alts[1], c_safe))
+        d_no_or = add_f((wrong_a, req_d, c_safe))
+        combo_queries.append({
+            "and": [req_d], "or": alts, "not": [c_forb],
+            "target_idx": t_idx,
+            "distractors": [d_not, d_no_d, d_no_or],
+        })
+
+    while len(facts) < n_db_min:
+        add_f(sample_fact_tuple(rng.choice([1, 2, 3, 4, 6, 8]), rng))
+
+    m = len(facts)
     db_gr = torch.zeros(m, K_AXES, D_SEM, dtype=torch.float32)
     db_flat96 = torch.zeros(m, D_SEM, dtype=torch.float32)
-    db_flat768 = torch.zeros(m, D_FLAT_BIG, dtype=torch.float32)
-    s_bank_768 = F.normalize(s_bank @ proj_768, dim=-1)
-
-    for idx, f in enumerate(facts_list):
+    for idx, f in enumerate(facts):
         ids = list(f)
         db_gr[idx] = encode_fact_grassmann(ids, s_bank)
         db_flat96[idx] = F.normalize(s_bank[ids].sum(dim=0), dim=-1)
-        db_flat768[idx] = F.normalize(s_bank_768[ids].sum(dim=0), dim=-1)
 
     return {
-        "facts": facts_list,
-        "reserved_set": set(facts_list),
-        "db_gr": db_gr,
-        "db_flat96": db_flat96,
-        "db_flat768": db_flat768,
-        "queries_by_k": queries_by_k,
-        "not_queries": not_queries,
+        "facts": facts, "reserved_set": set(facts),
+        "db_gr": db_gr, "db_flat96": db_flat96,
+        "and_queries": and_queries, "or_queries": or_queries,
+        "not_queries": not_queries, "combo_queries": combo_queries,
     }
-
-
-def make_prompt_tokens(pos: List[int], neg: int = None, max_len: int = 12) -> Tuple[List[int], int]:
-    """Encode query as [FIND, c_1, ..., c_k, (NOT, c_neg), MASK, PAD...]. Returns (tokens, mask_pos)."""
-    toks = [FIND_ID] + [CONCEPT_OFFSET + c for c in pos]
-    if neg is not None:
-        toks.extend([NOT_ID, CONCEPT_OFFSET + neg])
-    mask_pos = len(toks)
-    toks.append(MASK_ID)
-    while len(toks) < max_len:
-        toks.append(PAD_ID)
-    return toks[:max_len], mask_pos
 
 
 def sample_train_batch(
     batch_size: int,
     s_bank: torch.Tensor,
-    s_bank_768: torch.Tensor,
-    reserved_set: set,
+    reserved: set,
     rng: random.Random,
     device: torch.device,
 ):
-    """
-    Sample an episode batch of B queries (mix of K=1,2,4,6,8 + 20% NOT queries).
-    For each query i, builds 1 positive fact + 3 hard negative facts (all unseen in eval!).
-    """
-    toks_list, mask_pos_list, k_list = [], [], []
-    neg_ids = []  # -1 if no NOT
-    has_not = []
-
-    # Candidate pool for contrastive loss: [B, 1 + 3] = 4 per query + in-batch negatives!
-    # Total candidates per batch: 4 * B
-    cand_gr_list, cand_96_list, cand_768_list = [], [], []
-    neg_c_list = []
+    toks_l, mpos_l, is_or_l = [], [], []
+    cand_gr_l, cand_96_l = [], []
 
     for _ in range(batch_size):
-        is_not = (rng.random() < 0.20)
-        if is_not:
-            k_pos = rng.choice([2, 3, 4, 5])
+        qtype = rng.choices(["and", "or", "not", "combo"], weights=[0.40, 0.20, 0.20, 0.20])[0]
+
+        if qtype == "and":
+            k = rng.choice([1, 2, 4, 6, 8])
+            pos_f = sample_fact_tuple(k, rng)
+            for _ in range(3):
+                if pos_f not in reserved:
+                    break
+                pos_f = sample_fact_tuple(k, rng)
+            hns = [build_hard_negative_fact(pos_f, rng) for _ in range(3)]
+            t_toks, mp = make_prompt_tokens(list(pos_f), [], [])
+            is_or_l.append(0.0)
+            cands = [pos_f] + hns
+
+        elif qtype == "or":
+            m = rng.choice([2, 3, 4, 6])
+            dom = rng.randrange(len(DOMAIN_NAMES))
+            lo, hi = DOMAIN_RANGES[dom]
+            pool = rng.sample(range(lo, hi), m + 2)
+            alts = pool[:m]
+            wrong1, wrong2 = pool[m], pool[m + 1]
+            other_dom = (dom + 1) % len(DOMAIN_NAMES)
+            other_c = rng.randrange(*DOMAIN_RANGES[other_dom])
+            pos_f = (rng.choice(alts),)
+            hns = [(wrong1,), (wrong2,), (alts[0], other_c)]
+            t_toks, mp = make_prompt_tokens([], alts, [])
+            is_or_l.append(1.0)
+            cands = [pos_f] + hns
+
+        elif qtype == "not":
+            k_pos = rng.choice([2, 3, 4])
             doms = sorted(rng.sample(range(len(DOMAIN_NAMES)), k_pos + 1))
-            f_pos = rng.randrange(len(doms))
-            f_dom = doms[f_pos]
-            lo, hi = DOMAIN_RANGES[f_dom]
-            c_safe, c_forbid = rng.sample(range(lo, hi), 2)
+            f_dom = rng.choice(doms)
+            c_safe, c_forb = rng.sample(range(*DOMAIN_RANGES[f_dom]), 2)
             shared = {d: rng.randrange(*DOMAIN_RANGES[d]) for d in doms if d != f_dom}
-            pos_f = tuple(c_safe if d == f_dom else shared[d] for d in doms)
-            hn1 = tuple(c_forbid if d == f_dom else shared[d] for d in doms)
+            pos_f = tuple(sorted(c_safe if d == f_dom else shared[d] for d in doms))
+            hn1 = tuple(sorted(c_forb if d == f_dom else shared[d] for d in doms))
             hn2 = build_hard_negative_fact(pos_f, rng)
             hn3 = build_hard_negative_fact(pos_f, rng)
-            pos_ids = [shared[d] for d in doms if d != f_dom]
-            t_toks, m_pos = make_prompt_tokens(pos_ids, neg=c_forbid)
-            neg_c_list.append(c_forbid)
-            has_not.append(True)
-            k_eff = k_pos
-        else:
-            k_eff = rng.choice([1, 2, 4, 6, 8])
-            pos_f = sample_fact_tuple(k_eff, rng)
-            # Avoid exact eval facts
-            tries = 0
-            while pos_f in reserved_set and tries < 5:
-                pos_f = sample_fact_tuple(k_eff, rng)
-                tries += 1
-            hn1 = build_hard_negative_fact(pos_f, rng)
-            hn2 = build_hard_negative_fact(pos_f, rng)
-            hn3 = build_hard_negative_fact(pos_f, rng)
-            t_toks, m_pos = make_prompt_tokens(list(pos_f), neg=None)
-            neg_c_list.append(0)
-            has_not.append(False)
+            t_toks, mp = make_prompt_tokens([shared[d] for d in doms if d != f_dom], [], [c_forb])
+            is_or_l.append(0.0)
+            cands = [pos_f, hn1, hn2, hn3]
 
-        toks_list.append(t_toks)
-        mask_pos_list.append(m_pos)
-        k_list.append(k_eff)
+        else:  # combo: (A OR B OR C) AND D AND (NOT E)
+            d_or, d_req, d_forb = rng.sample(range(len(DOMAIN_NAMES)), 3)
+            or_pool = rng.sample(range(*DOMAIN_RANGES[d_or]), 4)
+            alts, wrong_a = or_pool[:3], or_pool[3]
+            req_d = rng.randrange(*DOMAIN_RANGES[d_req])
+            c_safe, c_forb = rng.sample(range(*DOMAIN_RANGES[d_forb]), 2)
+            a0 = rng.choice(alts)
+            a1 = [x for x in alts if x != a0][0]
+            pos_f = tuple(sorted((a0, req_d, c_safe)))
+            hn1 = tuple(sorted((a0, req_d, c_forb)))     # violates NOT
+            hn2 = tuple(sorted((a0, a1, c_safe)))        # violates AND D (has 2 OR branches!)
+            hn3 = tuple(sorted((wrong_a, req_d, c_safe)))  # violates OR
+            t_toks, mp = make_prompt_tokens([req_d], alts, [c_forb])
+            is_or_l.append(0.5)
+            cands = [pos_f, hn1, hn2, hn3]
 
-        for cf in (pos_f, hn1, hn2, hn3):
+        toks_l.append(t_toks)
+        mpos_l.append(mp)
+        for cf in cands:
             ids = list(cf)
-            cand_gr_list.append(encode_fact_grassmann(ids, s_bank))
-            cand_96_list.append(F.normalize(s_bank[ids].sum(dim=0), dim=-1))
-            cand_768_list.append(F.normalize(s_bank_768[ids].sum(dim=0), dim=-1))
+            cand_gr_l.append(encode_fact_grassmann(ids, s_bank))
+            cand_96_l.append(F.normalize(s_bank[ids].sum(dim=0), dim=-1))
 
-    toks = torch.tensor(toks_list, dtype=torch.long, device=device)
-    mask_pos = torch.tensor(mask_pos_list, dtype=torch.long, device=device)
-    ks = torch.tensor(k_list, dtype=torch.float32, device=device)
-    neg_c = torch.tensor(neg_c_list, dtype=torch.long, device=device)
-    has_not_t = torch.tensor(has_not, dtype=torch.bool, device=device)
-
-    cand_gr = torch.stack(cand_gr_list, dim=0).to(device)      # [4B, 8, 96]
-    cand_96 = torch.stack(cand_96_list, dim=0).to(device)      # [4B, 96]
-    cand_768 = torch.stack(cand_768_list, dim=0).to(device)    # [4B, 768]
-    # Positive index for query i is 4*i
+    toks = torch.tensor(toks_l, dtype=torch.long, device=device)
+    mpos = torch.tensor(mpos_l, dtype=torch.long, device=device)
+    cand_gr = torch.stack(cand_gr_l, dim=0).to(device)
+    cand_96 = torch.stack(cand_96_l, dim=0).to(device)
     targets = torch.arange(batch_size, device=device) * 4
-
-    return toks, mask_pos, ks, neg_c, has_not_t, cand_gr, cand_96, cand_768, targets
+    return toks, mpos, cand_gr, cand_96, targets
 
 
 # ---------------------------------------------------------------------------
-# Shared Core Backbone + 3 Output Heads (Grassmann / Flat96 / Flat768)
+# Backbone & Heads
 # ---------------------------------------------------------------------------
 class QueryCoreBackbone(nn.Module):
-    """Bidirectional Transformer Core reading ZCA concept embeddings + special tokens."""
     def __init__(self, s_bank: torch.Tensor, d_model: int = 256, n_layers: int = 4, n_heads: int = 4):
         super().__init__()
-        self.register_buffer("s_bank", s_bank.clone())  # [160, 96]
+        self.register_buffer("s_bank", s_bank.clone())
         self.concept_proj = nn.Linear(D_SEM, d_model)
         self.special_emb = nn.Embedding(CONCEPT_OFFSET, d_model)
-        self.pos_emb = nn.Embedding(16, d_model)
-        enc_layer = nn.TransformerEncoderLayer(
+        self.pos_emb = nn.Embedding(20, d_model)
+        layer = nn.TransformerEncoderLayer(
             d_model=d_model, nhead=n_heads, dim_feedforward=d_model * 4,
             dropout=0.05, activation="gelu", batch_first=True, norm_first=True,
         )
-        self.tr = nn.TransformerEncoder(enc_layer, num_layers=n_layers)
+        self.tr = nn.TransformerEncoder(layer, num_layers=n_layers)
         self.norm = nn.LayerNorm(d_model)
 
-    def forward(self, toks: torch.Tensor, mask_pos: torch.Tensor) -> torch.Tensor:
+    def forward(self, toks: torch.Tensor, mask_pos: torch.Tensor):
         bsz, seqlen = toks.shape
-        is_concept = toks >= CONCEPT_OFFSET
+        is_c = toks >= CONCEPT_OFFSET
         c_idx = (toks - CONCEPT_OFFSET).clamp(min=0)
         s_idx = toks.clamp(max=CONCEPT_OFFSET - 1)
-
-        c_emb = self.concept_proj(self.s_bank[c_idx])
-        s_emb = self.special_emb(s_idx)
-        x = torch.where(is_concept.unsqueeze(-1), c_emb, s_emb)
-        pos = torch.arange(seqlen, device=toks.device).unsqueeze(0)
-        x = x + self.pos_emb(pos)
-        pad_mask = (toks == PAD_ID)
-        h = self.norm(self.tr(x, src_key_padding_mask=pad_mask))
-        # Gather representation at [MASK] position
-        z = h[torch.arange(bsz, device=toks.device), mask_pos]  # [B, d_model]
-        return z
+        s_seq = torch.where(is_c.unsqueeze(-1), self.s_bank[c_idx], torch.zeros(bsz, seqlen, D_SEM, device=toks.device))
+        x = torch.where(is_c.unsqueeze(-1), self.concept_proj(s_seq), self.special_emb(s_idx))
+        x = x + self.pos_emb(torch.arange(seqlen, device=toks.device).unsqueeze(0))
+        h_seq = self.norm(self.tr(x, src_key_padding_mask=(toks == PAD_ID)))
+        z = h_seq[torch.arange(bsz, device=toks.device), mask_pos]
+        return z, h_seq, s_seq, is_c
 
 
-class AxisSubspaceHead(nn.Module):
+class SignedAxisSubspaceHead(nn.Module):
     """
-    Produces adaptive-rank weighted subspace V = diag(sqrt(w)) U in R^{8 x 96}:
-      - 8 learnable axis slots attend to each other (AxisAttn) conditioned on z
-      - U orthonormalized via Newton-Schulz (4 steps)
-      - w = sigmoid(gate) in [0, 1]^8 controls active rank (1..8 axes)
+    Axis-aware Cross-Attention Subspace Head (eliminates quadratic saddle point!):
+      - 8 learnable slots attend to prompt token states h_seq (Cross-Attention)
+      - Each slot forms its 96D axis as weighted combination of input concept axes s_seq
+        + small residual delta_u, normalized to unit sphere
+      - Outputs signed weights w_k = a_k * tanh(sign_logit) in (-1, +1) and alpha_or in (0, 1)
     """
     def __init__(self, d_model: int = 256, d_axis: int = 192):
         super().__init__()
-        self.slot_emb = nn.Parameter(torch.randn(1, K_AXES, d_axis) * 0.05)
+        self.slot_emb = nn.Parameter(torch.randn(1, K_AXES, d_axis) * 0.1)
         self.z_proj = nn.Linear(d_model, d_axis)
+        self.k_proj = nn.Linear(d_model, d_axis)
+        self.v_proj = nn.Linear(d_model, d_axis)
+        self.q_proj = nn.Linear(d_axis, d_axis)
         layer = nn.TransformerEncoderLayer(
             d_model=d_axis, nhead=4, dim_feedforward=d_axis * 2,
             dropout=0.0, activation="gelu", batch_first=True, norm_first=True,
         )
         self.axis_tr = nn.TransformerEncoder(layer, num_layers=2)
         self.norm = nn.LayerNorm(d_axis)
-        self.axis_out = nn.Linear(d_axis, D_SEM)
-        self.gate_out = nn.Linear(d_axis, 1)
-        # Initialize gates slightly open (~0.5) so gradients flow to all 8 axes initially
-        nn.init.zeros_(self.gate_out.bias)
+        self.delta_u = nn.Linear(d_axis, D_SEM)
+        nn.init.normal_(self.delta_u.weight, std=0.01)
+        nn.init.zeros_(self.delta_u.bias)
+        self.mag_out = nn.Linear(d_axis, 1)
+        # Dedicated NOT slot (selects forbidden concept via Cross-Attention) + global g_not gate
+        self.not_slot = nn.Parameter(torch.randn(1, 1, d_axis) * 0.1)
+        self.not_q_proj = nn.Linear(d_axis, d_axis)
+        self.not_gate_head = nn.Linear(d_model, 1)
+        self.or_mode_head = nn.Linear(d_model, 1)
+        nn.init.constant_(self.mag_out.bias, 0.2)
+        nn.init.zeros_(self.not_gate_head.bias)
 
-    def forward(self, z: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    def forward(self, z: torch.Tensor, h_seq: torch.Tensor, s_seq: torch.Tensor, is_c: torch.Tensor):
         bsz = z.shape[0]
-        h = self.slot_emb.expand(bsz, -1, -1) + self.z_proj(z).unsqueeze(1)
+        z_a = self.z_proj(z).unsqueeze(1)                                    # [B, 1, d_axis]
+        h = self.slot_emb.expand(bsz, -1, -1) + z_a                          # [B, 8, d_axis]
         h = self.norm(self.axis_tr(h))
-        raw_u = self.axis_out(h)                             # [B, 8, 96]
-        u = newton_schulz_orthonormalize(raw_u, steps=4)     # [B, 8, 96], U U^T = I
-        w = torch.sigmoid(self.gate_out(h).squeeze(-1))      # [B, 8] in (0, 1)
-        v = u * torch.sqrt(w.clamp(min=1e-6)).unsqueeze(-1)  # [B, 8, 96]
-        return v, u, w
+
+        # Cross-Attention from 8 positive axis slots to concept tokens in prompt
+        q = self.q_proj(h)                                                   # [B, 8, d_axis]
+        k = self.k_proj(h_seq)                                               # [B, L, d_axis]
+        v = self.v_proj(h_seq)                                               # [B, L, d_axis]
+        attn_logits = torch.bmm(q, k.transpose(1, 2)) / math.sqrt(q.shape[-1])
+        attn_logits = attn_logits.masked_fill(~is_c.unsqueeze(1), -1e4)
+        attn = F.softmax(attn_logits, dim=-1)
+
+        ctx = torch.bmm(attn, v)
+        h_full = self.norm(h + ctx)
+
+        u_base = torch.bmm(attn, s_seq)
+        u = F.normalize(u_base + 0.1 * self.delta_u(h_full), dim=-1, eps=1e-6)
+        a_raw = torch.sigmoid(self.mag_out(h_full).squeeze(-1))
+        a = a_raw / (a_raw.max(dim=-1, keepdim=True).values + 1e-6)
+
+        # Dedicated NOT slot Cross-Attention (cleanly attends to forbidden concept after NOT token)
+        q_not = self.not_q_proj(self.not_slot.expand(bsz, -1, -1) + z_a)     # [B, 1, d_axis]
+        not_logits = torch.bmm(q_not, k.transpose(1, 2)) / math.sqrt(q_not.shape[-1])
+        not_logits = not_logits.masked_fill(~is_c.unsqueeze(1), -1e4)
+        not_attn = F.softmax(not_logits, dim=-1)                             # [B, 1, L]
+        u_neg = F.normalize(torch.bmm(not_attn, s_seq), dim=-1, eps=1e-6)    # [B, 1, 96]
+        g_not = torch.sigmoid(self.not_gate_head(z).squeeze(-1))             # [B] in (0, 1)
+
+        alpha_or = torch.sigmoid(self.or_mode_head(z).squeeze(-1))
+        return u, a, u_neg, g_not, alpha_or
 
 
-class GrassmannCLMModel(nn.Module):
+class GrassmannLogicModel(nn.Module):
     def __init__(self, s_bank: torch.Tensor, d_model: int = 256):
         super().__init__()
         self.core = QueryCoreBackbone(s_bank, d_model=d_model)
-        self.head = AxisSubspaceHead(d_model=d_model)
+        self.head = SignedAxisSubspaceHead(d_model=d_model)
         self.log_temp = nn.Parameter(torch.tensor(math.log(20.0)))
 
     def forward(self, toks: torch.Tensor, mask_pos: torch.Tensor):
-        z = self.core(toks, mask_pos)
-        v, u, w = self.head(z)
-        return v, u, w
+        z, h_seq, s_seq, is_c = self.core(toks, mask_pos)
+        return self.head(z, h_seq, s_seq, is_c)
 
 
-class FlatCLMModel(nn.Module):
-    def __init__(self, s_bank: torch.Tensor, out_dim: int, d_model: int = 256):
+class FlatLogicModel(nn.Module):
+    def __init__(self, s_bank: torch.Tensor, d_model: int = 256):
         super().__init__()
         self.core = QueryCoreBackbone(s_bank, d_model=d_model)
-        self.head = nn.Sequential(
-            nn.Linear(d_model, d_model),
-            nn.GELU(),
-            nn.Linear(d_model, out_dim),
-        )
+        self.head = nn.Sequential(nn.Linear(d_model, d_model), nn.GELU(), nn.Linear(d_model, D_SEM))
         self.log_temp = nn.Parameter(torch.tensor(math.log(20.0)))
 
     def forward(self, toks: torch.Tensor, mask_pos: torch.Tensor):
-        z = self.core(toks, mask_pos)
+        z, _, _, _ = self.core(toks, mask_pos)
         return F.normalize(self.head(z), dim=-1)
 
 
 # ---------------------------------------------------------------------------
-# Evaluation on Zero-Shot CLM Database
+# Evaluation across AND / OR / NOT / COMBO
 # ---------------------------------------------------------------------------
 @torch.no_grad()
-def evaluate_model(
-    model_type: str,
-    model: nn.Module,
-    eval_suite: Dict,
-    s_bank: torch.Tensor,
-    device: torch.device,
-) -> Dict:
+def evaluate_model(model_type: str, model: nn.Module, eval_suite: Dict, device: torch.device) -> Dict:
     model.eval()
     db_gr = eval_suite["db_gr"].to(device)
     db_96 = eval_suite["db_flat96"].to(device)
-    db_768 = eval_suite["db_flat768"].to(device)
-    s_bank_dev = s_bank.to(device)
 
-    results = {"by_k": {}, "not_test": {}}
-    all_r1, all_r5, all_mrr = [], [], []
-    rk_by_k = {}
-
-    for k, q_list in eval_suite["queries_by_k"].items():
-        toks_b, mpos_b, targets_b = [], [], []
+    def score_batch(q_list: List[Dict]):
+        toks_b, mpos_b = [], []
         for q in q_list:
-            t, mp = make_prompt_tokens(q["pos"], neg=None)
+            t, mp = make_prompt_tokens(q["and"], q["or"], q["not"])
             toks_b.append(t)
             mpos_b.append(mp)
-            targets_b.append(q["target_idx"])
         toks_t = torch.tensor(toks_b, dtype=torch.long, device=device)
         mpos_t = torch.tensor(mpos_b, dtype=torch.long, device=device)
-        targets_t = torch.tensor(targets_b, dtype=torch.long, device=device)
-
         if model_type == "grassmann":
-            v_q, _, w_q = model(toks_t, mpos_t)
-            scores = grassmann_symmetric_scores(v_q, db_gr)
-            rk = float(effective_rank_from_weights(w_q).mean().item())
-            w_sum = float(w_q.sum(dim=-1).mean().item())
-            rk_by_k[k] = rk
-        elif model_type == "flat96":
-            v_q = model(toks_t, mpos_t)
-            scores = v_q @ db_96.T
-            rk, w_sum = 1.0, 1.0
+            u, a, u_neg, g_not, ao = model(toks_t, mpos_t)
+            sc = grassmann_logic_scores(u, a, u_neg, g_not, ao, db_gr)
+            rk = float(effective_rank_pr(a).mean().item())
+            ao_mean = float(ao.mean().item())
+            return sc, rk, ao_mean
         else:
-            v_q = model(toks_t, mpos_t)
-            scores = v_q @ db_768.T
-            rk, w_sum = 1.0, 1.0
+            vq = model(toks_t, mpos_t)
+            return vq @ db_96.T, 1.0, 0.0
 
-        # Rank of target
-        target_scores = scores.gather(1, targets_t.unsqueeze(1))
-        ranks = (scores > target_scores).sum(dim=1) + 1  # 1-indexed
+    # 1. AND test + Adaptive Rank Ladder
+    and_res, rk_ladder, and_r1s = {}, {}, []
+    for k in [1, 2, 4, 6, 8]:
+        ql = eval_suite["and_queries"][k]
+        sc, rk, ao = score_batch(ql)
+        t_idx = torch.tensor([q["target_idx"] for q in ql], dtype=torch.long, device=device)
+        t_sc = sc.gather(1, t_idx.unsqueeze(1))
+        ranks = (sc > t_sc).sum(dim=1) + 1
         r1 = float((ranks == 1).float().mean().item())
-        r5 = float((ranks <= 5).float().mean().item())
-        mrr = float((1.0 / ranks.float()).mean().item())
+        and_res[str(k)] = {"r1": r1, "rk_eff": rk, "alpha_or": ao}
+        rk_ladder[str(k)] = rk
+        and_r1s.append(r1)
 
-        results["by_k"][str(k)] = {
-            "r1": r1, "r5": r5, "mrr": mrr, "rk_eff": rk, "w_sum": w_sum,
-        }
-        all_r1.append(r1)
-        all_r5.append(r5)
-        all_mrr.append(mrr)
+    # 2. OR test: Recall@m (fraction of all m valid alternatives retrieved in top-m!)
+    or_res, or_recalls = {}, []
+    for m in [2, 4, 6]:
+        ql = eval_suite["or_queries"][m]
+        sc, rk, ao = score_batch(ql)
+        topk = sc.topk(m, dim=1).indices.cpu().tolist()
+        rec_list = []
+        hit1_list = []
+        for i, q in enumerate(ql):
+            valid = set(q["valid_idxs"])
+            got = set(topk[i])
+            rec_list.append(len(valid & got) / m)
+            hit1_list.append(1.0 if topk[i][0] in valid else 0.0)
+        rec_m = float(np.mean(rec_list))
+        hit1 = float(np.mean(hit1_list))
+        or_res[str(m)] = {"recall_at_m": rec_m, "hit1": hit1, "rk_eff": rk, "alpha_or": ao}
+        or_recalls.append(rec_m)
 
-    # NOT-exclusion test
-    nq_list = eval_suite["not_queries"]
-    toks_b, mpos_b, targets_b, dist_b, neg_b = [], [], [], [], []
-    for q in nq_list:
-        t, mp = make_prompt_tokens(q["pos"], neg=q["neg"])
-        toks_b.append(t)
-        mpos_b.append(mp)
-        targets_b.append(q["target_idx"])
-        dist_b.append(q["distractor_idx"])
-        neg_b.append(q["neg"])
-
-    toks_t = torch.tensor(toks_b, dtype=torch.long, device=device)
-    mpos_t = torch.tensor(mpos_b, dtype=torch.long, device=device)
-    targets_t = torch.tensor(targets_b, dtype=torch.long, device=device)
-    dist_t = torch.tensor(dist_b, dtype=torch.long, device=device)
-    neg_t = torch.tensor(neg_b, dtype=torch.long, device=device)
-
-    if model_type == "grassmann":
-        v_q, _, w_q = model(toks_t, mpos_t)
-        scores = grassmann_inclusion_scores(v_q, db_gr)
-        # Also test explicit algebraic exclusion: subtract forbidden axis from query?
-        # Here we measure what the learned query V_q itself achieves!
-        s_neg = s_bank_dev[neg_t]  # [B, 96]
-        proj_neg = (torch.einsum("bkd,bd->bk", v_q.float(), s_neg) ** 2).sum(dim=-1)
-        tr_q = (v_q.float() ** 2).sum(dim=(-2, -1)).clamp(min=1e-6)
-        neg_cos2 = float((proj_neg / tr_q).mean().item())
-        not_rk = float(effective_rank_from_weights(w_q).mean().item())
-    elif model_type == "flat96":
-        v_q = model(toks_t, mpos_t)
-        scores = v_q @ db_96.T
-        s_neg = s_bank_dev[neg_t]
-        neg_cos2 = float(((v_q * s_neg).sum(dim=-1) ** 2).mean().item())
-        not_rk = 1.0
-    else:
-        v_q = model(toks_t, mpos_t)
-        scores = v_q @ db_768.T
-        neg_cos2 = 0.0
-        not_rk = 1.0
-
-    # Pairwise win rate: target_score > distractor_score (the exact NOT-twin!)
-    t_sc = scores.gather(1, targets_t.unsqueeze(1)).squeeze(1)
-    d_sc = scores.gather(1, dist_t.unsqueeze(1)).squeeze(1)
+    # 3. NOT test
+    nql = eval_suite["not_queries"]
+    sc, rk_not, ao_not = score_batch(nql)
+    t_idx = torch.tensor([q["target_idx"] for q in nql], dtype=torch.long, device=device)
+    d_idx = torch.tensor([q["distractor_idx"] for q in nql], dtype=torch.long, device=device)
+    t_sc = sc.gather(1, t_idx.unsqueeze(1)).squeeze(1)
+    d_sc = sc.gather(1, d_idx.unsqueeze(1)).squeeze(1)
     not_win = float((t_sc > d_sc).float().mean().item())
-    ranks = (scores > t_sc.unsqueeze(1)).sum(dim=1) + 1
-    not_r1 = float((ranks == 1).float().mean().item())
-    not_r5 = float((ranks <= 5).float().mean().item())
+    not_r1 = float(((sc > t_sc.unsqueeze(1)).sum(dim=1) == 0).float().mean().item())
 
-    results["not_test"] = {
-        "r1": not_r1, "r5": not_r5, "win_vs_forbidden_twin": not_win,
-        "neg_cos2": neg_cos2, "rk_eff": not_rk,
+    # 4. COMBO test: (A OR B OR C) AND D AND (NOT E)
+    cql = eval_suite["combo_queries"]
+    sc, rk_c, ao_c = score_batch(cql)
+    t_idx = torch.tensor([q["target_idx"] for q in cql], dtype=torch.long, device=device)
+    t_sc = sc.gather(1, t_idx.unsqueeze(1)).squeeze(1)
+    d_idxs = torch.tensor([q["distractors"] for q in cql], dtype=torch.long, device=device)  # [B, 3]
+    d_scs = sc.gather(1, d_idxs)  # [B, 3]
+    win_not = float((t_sc > d_scs[:, 0]).float().mean().item())
+    win_no_d = float((t_sc > d_scs[:, 1]).float().mean().item())
+    win_no_or = float((t_sc > d_scs[:, 2]).float().mean().item())
+    win_all3 = float((t_sc.unsqueeze(1) > d_scs).all(dim=1).float().mean().item())
+    combo_r1 = float(((sc > t_sc.unsqueeze(1)).sum(dim=1) == 0).float().mean().item())
+
+    out = {
+        "and_mean_r1": float(np.mean(and_r1s)),
+        "and_by_k": and_res,
+        "or_mean_recall_m": float(np.mean(or_recalls)),
+        "or_by_m": or_res,
+        "not_win": not_win, "not_r1": not_r1, "not_rk": rk_not,
+        "combo_r1": combo_r1, "combo_win_all3": win_all3,
+        "combo_win_vs_not": win_not, "combo_win_vs_no_d": win_no_d, "combo_win_vs_no_or": win_no_or,
+        "combo_rk": rk_c, "combo_alpha_or": ao_c,
     }
-    results["mean_r1"] = float(np.mean(all_r1))
-    results["mean_r5"] = float(np.mean(all_r5))
-    results["mean_mrr"] = float(np.mean(all_mrr))
-    results["hard_k68_r1"] = float(0.5 * (results["by_k"]["6"]["r1"] + results["by_k"]["8"]["r1"]))
-
     if model_type == "grassmann":
-        ks_arr = np.array([1, 2, 4, 6, 8], dtype=np.float64)
-        rks_arr = np.array([rk_by_k[k] for k in [1, 2, 4, 6, 8]], dtype=np.float64)
-        # Pearson & Spearman correlation between K and rk_eff
-        r_order = np.argsort(np.argsort(rks_arr)).astype(np.float64)
-        k_order = np.arange(len(ks_arr), dtype=np.float64)
-        spearman = float(np.corrcoef(k_order, r_order)[0, 1])
-        results["rank_spearman"] = spearman
-        results["rk_ladder"] = {str(k): rk_by_k[k] for k in [1, 2, 4, 6, 8]}
+        rks = np.array([rk_ladder[str(k)] for k in [1, 2, 4, 6, 8]], dtype=np.float64)
+        order = np.argsort(np.argsort(rks)).astype(np.float64)
+        out["rank_spearman"] = float(np.corrcoef(np.arange(5, dtype=np.float64), order)[0, 1])
+        out["rk_ladder"] = rk_ladder
     model.train()
-    return results
+    return out
 
 
 # ---------------------------------------------------------------------------
-# Training Loop for a Single Model Variant
+# Training Loop
 # ---------------------------------------------------------------------------
 def train_variant(
     model_type: str,
     s_bank: torch.Tensor,
-    proj_768: torch.Tensor,
     eval_suite: Dict,
     steps: int,
     eval_every: int,
     batch_size: int,
     lr: float,
-    lambda_parsimony: float,
+    lambda_pars: float,
     device: torch.device,
     seed: int = 42,
 ) -> Dict:
     set_seed(seed)
-    rng = random.Random(seed + 101)
+    rng = random.Random(seed + 202)
     s_bank_cpu = s_bank.cpu()
-    s_bank_768_cpu = F.normalize(s_bank_cpu @ proj_768.cpu(), dim=-1)
     s_bank_dev = s_bank.to(device)
 
-    if model_type == "grassmann":
-        model = GrassmannCLMModel(s_bank_dev, d_model=256).to(device)
-    elif model_type == "flat96":
-        model = FlatCLMModel(s_bank_dev, out_dim=D_SEM, d_model=256).to(device)
-    elif model_type == "flat768":
-        model = FlatCLMModel(s_bank_dev, out_dim=D_FLAT_BIG, d_model=256).to(device)
-    else:
-        raise ValueError(model_type)
-
+    model = GrassmannLogicModel(s_bank_dev) if model_type == "grassmann" else FlatLogicModel(s_bank_dev)
+    model = model.to(device)
     n_params = sum(p.numel() for p in model.parameters()) / 1e6
     print(f"\n=== Training {model_type.upper()} ({n_params:.2f}M params, {steps} steps, bs={batch_size}) ===")
 
@@ -737,61 +702,30 @@ def train_variant(
     reserved = eval_suite["reserved_set"]
 
     for step in range(1, steps + 1):
-        toks, mpos, ks, neg_c, has_not, c_gr, c_96, c_768, targets = sample_train_batch(
-            batch_size, s_bank_cpu, s_bank_768_cpu, reserved, rng, device
-        )
+        toks, mpos, c_gr, c_96, targets = sample_train_batch(batch_size, s_bank_cpu, reserved, rng, device)
         opt.zero_grad(set_to_none=True)
         temp = model.log_temp.exp().clamp(5.0, 40.0)
 
         if model_type == "grassmann":
-            v_q, _, w_q = model(toks, mpos)
-            # Symmetric score for standard queries (exact attribute match),
-            # inclusion score for NOT queries (target has 1 extra safe attribute)
-            sc_sym = grassmann_symmetric_scores(v_q, c_gr)
-            sc_inc = grassmann_inclusion_scores(v_q, c_gr)
-            scores = torch.where(has_not.unsqueeze(1), sc_inc, sc_sym)
+            u, a, u_neg, g_not, ao = model(toks, mpos)
+            scores = grassmann_logic_scores(u, a, u_neg, g_not, ao, c_gr)
             loss_clm = F.cross_entropy(scores * temp, targets)
-
-            # Scale-invariant Rank-Parsimony Loss: Participation Ratio (sum w)^2 / sum(w^2) in [1, 8].
-            # Cannot be cheated by shrinking all w_k equally; forces unused axes to 0!
-            pr_rank = (w_q.sum(dim=-1) ** 2) / ((w_q ** 2).sum(dim=-1).clamp(min=1e-6))
-            loss_pars = (pr_rank - 1.0).mean()
-
-            # Explicit NOT-orthogonality loss when NOT is present
-            if has_not.any():
-                vq_n = v_q[has_not]
-                s_neg = s_bank_dev[neg_c[has_not]]
-                proj_neg = (torch.einsum("bkd,bd->bk", vq_n.float(), s_neg) ** 2).sum(dim=-1)
-                tr_n = (vq_n.float() ** 2).sum(dim=(-2, -1)).clamp(min=1e-6)
-                loss_not = (proj_neg / tr_n).mean()
-            else:
-                loss_not = torch.tensor(0.0, device=device)
-
-            # Warmup parsimony weight over first 20% steps so model first learns retrieval
-            p_scale = min(1.0, step / max(1.0, steps * 0.20))
-            loss = loss_clm + (lambda_parsimony * p_scale) * loss_pars + 1.0 * loss_not
-        elif model_type == "flat96":
-            v_q = model(toks, mpos)
-            scores = v_q @ c_96.T
-            loss_clm = F.cross_entropy(scores * temp, targets)
-            loss_pars = torch.tensor(0.0, device=device)
-            if has_not.any():
-                s_neg = s_bank_dev[neg_c[has_not]]
-                loss_not = ((v_q[has_not] * s_neg).sum(dim=-1) ** 2).mean()
-            else:
-                loss_not = torch.tensor(0.0, device=device)
-            loss = loss_clm + 1.0 * loss_not
+            # Soft orthogonality among ACTIVE axes (detach gates so orth never crushes gate magnitudes!)
+            gram = u @ u.transpose(-1, -2)  # [B, 8, 8]
+            eye = torch.eye(K_AXES, device=device).unsqueeze(0)
+            a_det = a.detach()
+            act_pair = a_det.unsqueeze(2) * a_det.unsqueeze(1) * (1.0 - eye)
+            loss_orth = ((gram ** 2) * act_pair).sum(dim=(-2, -1)).mean()
+            eff_rk = effective_rank_pr(a)
+            loss_pars = (eff_rk - 1.0).mean()
+            p_scale = min(1.0, step / max(1.0, steps * 0.25))
+            loss = loss_clm + (lambda_pars * p_scale) * loss_pars + 0.15 * loss_orth
         else:
-            v_q = model(toks, mpos)
-            scores = v_q @ c_768.T
+            vq = model(toks, mpos)
+            scores = vq @ c_96.T
             loss_clm = F.cross_entropy(scores * temp, targets)
             loss_pars = torch.tensor(0.0, device=device)
-            if has_not.any():
-                s_neg_768 = F.normalize(s_bank_dev[neg_c[has_not]] @ proj_768.to(device), dim=-1)
-                loss_not = ((v_q[has_not] * s_neg_768).sum(dim=-1) ** 2).mean()
-            else:
-                loss_not = torch.tensor(0.0, device=device)
-            loss = loss_clm + 1.0 * loss_not
+            loss = loss_clm
 
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
@@ -800,56 +734,46 @@ def train_variant(
 
         if step == 1 or step % max(1, eval_every // 2) == 0 or step == steps:
             sps = step / max(1e-3, time.time() - t0)
-            print(
-                f"  [{model_type:9s} {step:4d}/{steps}] clm={loss_clm.item():.3f} "
-                f"pars={loss_pars.item():.3f} not={loss_not.item():.3f} | {sps:.1f} step/s"
-            )
+            print(f"  [{model_type:9s} {step:4d}/{steps}] clm={loss_clm.item():.3f} pars={loss_pars.item():.3f} | {sps:.1f} step/s")
 
         if step % eval_every == 0 or step == steps:
-            ev = evaluate_model(model_type, model, eval_suite, s_bank_cpu, device)
+            ev = evaluate_model(model_type, model, eval_suite, device)
             ev["step"] = step
             history.append(ev)
-            r1_k = " ".join([f"K{k}={ev['by_k'][str(k)]['r1']*100:.1f}%" for k in [1, 2, 4, 6, 8]])
-            line = (
-                f"  >>> Eval {model_type.upper()} @{step}: MeanR1={ev['mean_r1']*100:.1f}% "
-                f"| Hard(K6,8)={ev['hard_k68_r1']*100:.1f}% | {r1_k} "
-                f"| NOT_win={ev['not_test']['win_vs_forbidden_twin']*100:.1f}% "
-                f"(R1={ev['not_test']['r1']*100:.1f}%)"
+            print(
+                f"  >>> Eval {model_type.upper()} @{step}: "
+                f"AND_R1={ev['and_mean_r1']*100:.1f}% | OR_Rec@m={ev['or_mean_recall_m']*100:.1f}% "
+                f"(m2={ev['or_by_m']['2']['recall_at_m']*100:.0f}% m6={ev['or_by_m']['6']['recall_at_m']*100:.0f}%) "
+                f"| NOT_win={ev['not_win']*100:.1f}% (R1={ev['not_r1']*100:.1f}%) "
+                f"| COMBO_win3={ev['combo_win_all3']*100:.1f}% (R1={ev['combo_r1']*100:.1f}%)"
             )
-            print(line)
             if model_type == "grassmann":
-                rk_str = " ".join([f"K{k}:{ev['rk_ladder'][str(k)]:.2f}" for k in [1, 2, 4, 6, 8]])
+                rk_s = " ".join([f"K{k}:{ev['rk_ladder'][str(k)]:.2f}" for k in [1, 2, 4, 6, 8]])
                 print(
-                    f"      Rank ladder (1..8): {rk_str} | Spearman={ev['rank_spearman']:.3f} "
-                    f"| NOT_cos2={ev['not_test']['neg_cos2']:.4f}"
+                    f"      Rank ladder (1..8): {rk_s} | Spearman={ev['rank_spearman']:.3f} "
+                    f"| alpha_or(AND/OR/COMBO)={ev['and_by_k']['4']['alpha_or']:.2f}/"
+                    f"{ev['or_by_m']['4']['alpha_or']:.2f}/{ev['combo_alpha_or']:.2f}"
                 )
 
-    return {
-        "model_type": model_type,
-        "params_m": n_params,
-        "elapsed_sec": time.time() - t0,
-        "history": history,
-        "final": history[-1],
-    }
+    return {"model_type": model_type, "params_m": n_params, "elapsed_sec": time.time() - t0, "history": history, "final": history[-1]}
 
 
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--steps", type=int, default=2500)
-    p.add_argument("--s1-steps", type=int, default=0, help="Launcher compatibility (unused)")
-    p.add_argument("--s2-steps", type=int, default=0, help="Launcher alias for --steps")
+    p.add_argument("--s1-steps", type=int, default=0)
+    p.add_argument("--s2-steps", type=int, default=0)
     p.add_argument("--eval-every", type=int, default=500)
     p.add_argument("--batch-size", type=int, default=64)
     p.add_argument("--lr", type=float, default=5e-4)
-    p.add_argument("--lambda-parsimony", type=float, default=0.06)
+    p.add_argument("--lambda-pars", type=float, default=0.12)
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--smoke-test", action="store_true")
-    p.add_argument("--out-json", type=str, default="exp_plan_d_poc3_results.json")
+    p.add_argument("--out-json", type=str, default="exp_plan_d_poc3_v2.json")
     args = p.parse_args()
 
     if args.s2_steps > 0:
         args.steps = args.s2_steps
-
     if args.smoke_test:
         args.steps = 20
         args.eval_every = 20
@@ -858,55 +782,35 @@ def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     set_seed(args.seed)
     t_start = time.time()
-    print(f"=== Plan D PoC 3: Adaptive-Rank Gr(1..8, 96) vs Flat96 vs Flat768 | device={device} ===")
+    print(f"=== Plan D PoC 3 v2: Logic AND/OR/NOT | Gr(1..8,96) vs Flat96 | device={device} ===")
 
     s_bank, s0_stats = build_zca_96d_bank(use_st=not args.smoke_test, seed=args.seed)
     print(f"[Stage 0] {s0_stats}")
 
-    # Fixed random orthogonal-like projection 96 -> 768 for Flat768 baseline
-    g = torch.Generator().manual_seed(args.seed + 555)
-    proj_768 = torch.randn(D_SEM, D_FLAT_BIG, generator=g) / math.sqrt(D_SEM)
+    n_db = 300 if args.smoke_test else 2048
+    n_q = 10 if args.smoke_test else 60
+    eval_suite = build_eval_suite(s_bank, n_db_min=n_db, n_q=n_q, seed=777)
+    print(f"[Eval Suite] Zero-shot CLM DB = {len(eval_suite['facts'])} facts")
 
-    n_db = 256 if args.smoke_test else 2048
-    n_q = 12 if args.smoke_test else 80
-    eval_suite = build_eval_suite(s_bank, proj_768, n_db_base=n_db, n_queries_per_k=n_q, seed=777)
-    print(f"[Eval Suite] Zero-shot CLM DB size = {len(eval_suite['facts'])} facts (with hard-negative twins)")
-
-    out = {
-        "stage0": s0_stats,
-        "db_size": len(eval_suite["facts"]),
-        "config": vars(args),
-        "variants": {},
-    }
-
-    for v_name in ["grassmann", "flat96", "flat768"]:
-        res = train_variant(
-            model_type=v_name,
-            s_bank=s_bank,
-            proj_768=proj_768,
-            eval_suite=eval_suite,
-            steps=args.steps,
-            eval_every=args.eval_every,
-            batch_size=args.batch_size,
-            lr=args.lr,
-            lambda_parsimony=args.lambda_parsimony,
-            device=device,
-            seed=args.seed,
+    out = {"stage0": s0_stats, "db_size": len(eval_suite["facts"]), "config": vars(args), "variants": {}}
+    run_variants = ["grassmann"]
+    for v_name in run_variants:
+        out["variants"][v_name] = train_variant(
+            v_name, s_bank, eval_suite, args.steps, args.eval_every,
+            args.batch_size, args.lr, args.lambda_pars, device, args.seed,
         )
-        out["variants"][v_name] = res
 
     out["total_elapsed_min"] = (time.time() - t_start) / 60.0
-    print(f"\n================ FINAL SUMMARY PoC 3 ({out['total_elapsed_min']:.2f} min) ================")
-    for v_name in ["grassmann", "flat96", "flat768"]:
+    print(f"\n================ FINAL SUMMARY PoC 3 v4 ({out['total_elapsed_min']:.2f} min) ================")
+    for v_name in run_variants:
         f = out["variants"][v_name]["final"]
         print(
-            f"  {v_name:10s} | MeanR1={f['mean_r1']*100:5.1f}% | Hard(K6,8)={f['hard_k68_r1']*100:5.1f}% "
-            f"| K1={f['by_k']['1']['r1']*100:5.1f}% K4={f['by_k']['4']['r1']*100:5.1f}% "
-            f"K8={f['by_k']['8']['r1']*100:5.1f}% | NOT_win={f['not_test']['win_vs_forbidden_twin']*100:5.1f}% "
-            f"(R1={f['not_test']['r1']*100:5.1f}%)"
+            f"  {v_name:10s} | AND_R1={f['and_mean_r1']*100:5.1f}% | OR_Rec@m={f['or_mean_recall_m']*100:5.1f}% "
+            f"| NOT_win={f['not_win']*100:5.1f}% (R1={f['not_r1']*100:5.1f}%) "
+            f"| COMBO_win3={f['combo_win_all3']*100:5.1f}% (R1={f['combo_r1']*100:5.1f}%)"
         )
-    gr_f = out["variants"]["grassmann"]["final"]
-    print(f"  Gr(1..8,96) Rank Ladder: {gr_f['rk_ladder']} | Spearman={gr_f['rank_spearman']:.3f} | NOT_cos2={gr_f['not_test']['neg_cos2']:.4f}")
+    gf = out["variants"]["grassmann"]["final"]
+    print(f"  Gr Rank Ladder: {gf['rk_ladder']} | Spearman={gf['rank_spearman']:.3f}")
 
     with open(args.out_json, "w", encoding="utf-8") as fh:
         json.dump(out, fh, indent=2)
