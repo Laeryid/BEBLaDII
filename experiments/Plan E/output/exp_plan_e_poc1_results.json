@@ -1,0 +1,759 @@
+{
+  "config": {
+    "model_id": "Qwen/Qwen3-0.6B",
+    "split_layer": 12,
+    "num_layers": 28,
+    "lora_r": 32,
+    "steps": 1200,
+    "batch_size": 8,
+    "lr": 0.0002,
+    "total_params_M": 614.02,
+    "trainable_params_M": 17.97,
+    "elapsed_sec": 952.6
+  },
+  "exp_1a_clm_key_bench": {
+    "mean": {
+      "single_r1": 0.125,
+      "single_mrr": 0.3138,
+      "or_rec2": 0.0667,
+      "not_r1": 0.0667
+    },
+    "maxsim": {
+      "single_r1": 0.625,
+      "single_mrr": 0.7313,
+      "or_rec2": 0.4167,
+      "not_r1": null
+    },
+    "gr4_fro": {
+      "single_r1": 0.625,
+      "single_mrr": 0.6828,
+      "or_rec2": 0.2833,
+      "not_r1": 0.3667
+    },
+    "gr4_max": {
+      "single_r1": 0.5417,
+      "single_mrr": 0.7215,
+      "or_rec2": 0.4167,
+      "not_r1": 0.3
+    },
+    "gr8_fro": {
+      "single_r1": 0.625,
+      "single_mrr": 0.7475,
+      "or_rec2": 0.55,
+      "not_r1": 0.5667
+    },
+    "gr8_max": {
+      "single_r1": 0.6667,
+      "single_mrr": 0.7837,
+      "or_rec2": 0.4667,
+      "not_r1": 0.3667
+    }
+  },
+  "exp_1b_eval_history": [
+    {
+      "val_ef_loss": 2.6939,
+      "val_ins_acc1": 0.3093,
+      "val_ins_acc5": 0.6187,
+      "val_sub_acc1": 0.51,
+      "val_sub_acc5": 0.7186,
+      "mem_copy_rate": 0.0909,
+      "fix_hit_rate": 0.5455,
+      "wrong_erase_rate": 0.625,
+      "samples": [
+        {
+          "group": "free_qa",
+          "prompt": "Вычислите произведение 5 и 3.",
+          "memory": null,
+          "draft": "",
+          "target": "Произведение 5 и 3 равно 15.",
+          "generated": "Про5 и и рав 15. произ5 = 11 3.53 = .  5 3 =",
+          "final_len": 29,
+          "total_ins": 29,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "free_qa",
+          "prompt": "Generate a sentence using the phrase \"the wind blew\".",
+          "memory": null,
+          "draft": "",
+          "target": "As I looked out the window, the wind blew so fiercely that it bent the trees and shook the leaves from their branches.",
+          "generated": "wind blew gently..",
+          "final_len": 5,
+          "total_ins": 5,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "free_qa",
+          "prompt": "Придумайте пример, показывающий, как употреблять слово «возмущенный».",
+          "memory": null,
+          "draft": "",
+          "target": "Пример: Когда ресторан подал ей холодную еду после того, как она ждала больше часа, Джейн возмутилась и потребовала поговорить с менеджером.",
+          "generated": "Возм Помущенный уможущийущенный звечныйенный, в..",
+          "final_len": 22,
+          "total_ins": 22,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "free_qa",
+          "prompt": "Sort the following numbers in ascending order: 12, 26, 83, 19.",
+          "memory": null,
+          "draft": "",
+          "target": "Sure, the numbers in ascending order would be: 12, 19, 26, 83.",
+          "generated": "The sorted The  numbers in ascending order8, ,12,, 81,  2, 2,1,  12  8,3,,      1926",
+          "final_len": 50,
+          "total_ins": 50,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_empty",
+          "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+          "memory": "Check client connection pool starvation, HTTP/2 MAX_CONCURRENT_STREAMS, and threadpool queue delay before handler entry.",
+          "draft": "",
+          "target": "Check HTTP/2 MAX_CONCURRENT_STREAMS, client channel pool saturation, and threadpool queueing delay before handler execution.",
+          "generated": "ForCLM check starvation11, HTTP pool, HTTP MAX CONCURRENT_STREAMS2 CON and thread queue and delay,",
+          "final_len": 25,
+          "total_ins": 25,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_empty",
+          "prompt": "Fork calls fail inside a container even though memory and CPU usage are low.",
+          "memory": "PID limit reached due to unreaped zombie processes: run ps aux | grep Z and launch container with --init (tini).",
+          "draft": "",
+          "target": "PID exhaustion from zombie processes: inspect with ps aux for Z state and run the container with --init (tini).",
+          "generated": "limit due to ps",
+          "final_len": 4,
+          "total_ins": 4,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_empty",
+          "prompt": "Крон-скрипт молча не отрабатывает ночью, но при запуске из консоли всё отлично.",
+          "memory": "У cron урезанный PATH и нет профилей shell: укажи полные пути к бинарникам, перенаправь stderr в лог и проверь /var/log/syslog.",
+          "draft": "",
+          "target": "У cron минимальный PATH: пропиши абсолютные пути к командам, логируй stderr и проверь /var/log/syslog.",
+          "generated": "Cron-рон урезанны PATH и проил..становь биналин.",
+          "final_len": 18,
+          "total_ins": 18,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_empty",
+          "prompt": "Запись комментария с emoji в базу MySQL вызывает сбой кодировки строки.",
+          "memory": "Кодировка utf8 в MySQL — это 3-байтный utf8mb3: переведи таблицу и соединение на utf8mb4_unicode_ci.",
+          "draft": "",
+          "target": "В MySQL кодировка utf8 хранит только 3 байта: смени кодировку таблицы и клиента на utf8mb4_unicode_ci.",
+          "generated": "При кодировка MySQL — код  utf838mb4_unicode_ci43_unicodemb",
+          "final_len": 19,
+          "total_ins": 19,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_revise",
+          "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+          "memory": "Check client connection pool starvation, HTTP/2 MAX_CONCURRENT_STREAMS, and threadpool queue delay before handler entry.",
+          "draft": "Switch serialization from Protobuf to indented JSON strings.",
+          "target": "Check HTTP/2 MAX_CONCURRENT_STREAMS, client channel pool saturation, and threadpool queueing delay before handler execution.",
+          "generated": "Over deadline in CLM for gRPC Switcher connection starvation, HTTP/ serialization, from MAX2_STREAM Prot2,_max2STREAMs and threadpool2 CON_stream thread queue before entry to indenter queue delay poolented JSON strings.",
+          "final_len": 48,
+          "total_ins": 37,
+          "total_del": 0,
+          "total_sub": 1
+        },
+        {
+          "group": "clm_revise",
+          "prompt": "Fork calls fail inside a container even though memory and CPU usage are low.",
+          "memory": "PID limit reached due to unreaped zombie processes: run ps aux | grep Z and launch container with --init (tini).",
+          "draft": "Disable swap partitions on the host kernel and set vm.swappiness=0.",
+          "target": "PID exhaustion from zombie processes: inspect with ps aux for Z state and run the container with --init (tini).",
+          "generated": "Disable zombie processes swap partitions in on the host: -- and set vminit runttini",
+          "final_len": 19,
+          "total_ins": 4,
+          "total_del": 0,
+          "total_sub": 7
+        },
+        {
+          "group": "clm_revise",
+          "prompt": "Крон-скрипт молча не отрабатывает ночью, но при запуске из консоли всё отлично.",
+          "memory": "У cron урезанный PATH и нет профилей shell: укажи полные пути к бинарникам, перенаправь stderr в лог и проверь /var/log/syslog.",
+          "draft": "Переведи системный часовой пояс на UTC-8 и перезапусти sshd.",
+          "target": "У cron минимальный PATH: пропиши абсолютные пути к командам, логируй stderr и проверь /var/log/syslog.",
+          "generated": "При cron для мке отутированны Перез укаронильед к биани системканый PATH и часовой shell по: настанови полап-ка б stderr в /лин и провер /var //var/log/log.txt. /var.",
+          "final_len": 56,
+          "total_ins": 33,
+          "total_del": 0,
+          "total_sub": 12
+        },
+        {
+          "group": "clm_revise",
+          "prompt": "Запись комментария с emoji в базу MySQL вызывает сбой кодировки строки.",
+          "memory": "Кодировка utf8 в MySQL — это 3-байтный utf8mb3: переведи таблицу и соединение на utf8mb4_unicode_ci.",
+          "draft": "Увеличь длину поля VARCHAR до 65000 символов.",
+          "target": "В MySQL кодировка utf8 хранит только 3 байта: смени кодировку таблицы и клиента на utf8mb4_unicode_ci.",
+          "generated": "При кодинаина utf8 в8 в У MySQL — это utf8величь длина соединединедин на utf8mb33:ну полями VARCHAR до 850 на utfmb4_unicode00_ci символов таблиц.",
+          "final_len": 51,
+          "total_ins": 33,
+          "total_del": 0,
+          "total_sub": 7
+        }
+      ],
+      "step": 300
+    },
+    {
+      "val_ef_loss": 2.333,
+      "val_ins_acc1": 0.3493,
+      "val_ins_acc5": 0.6625,
+      "val_sub_acc1": 0.5758,
+      "val_sub_acc5": 0.7086,
+      "mem_copy_rate": 0.0,
+      "fix_hit_rate": 0.0909,
+      "wrong_erase_rate": 0.875,
+      "samples": [
+        {
+          "group": "free_qa",
+          "prompt": "Вычислите произведение 5 и 3.",
+          "memory": null,
+          "draft": "",
+          "target": "Произведение 5 и 3 равно 15.",
+          "generated": "Вы произведение 5, 5 и 3.",
+          "final_len": 12,
+          "total_ins": 12,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "free_qa",
+          "prompt": "Generate a sentence using the phrase \"the wind blew\".",
+          "memory": null,
+          "draft": "",
+          "target": "As I looked out the window, the wind blew so fiercely that it bent the trees and shook the leaves from their branches.",
+          "generated": ". The wind.",
+          "final_len": 4,
+          "total_ins": 4,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "free_qa",
+          "prompt": "Придумайте пример, показывающий, как употреблять слово «возмущенный».",
+          "memory": null,
+          "draft": "",
+          "target": "Пример: Когда ресторан подал ей холодную еду после того, как она ждала больше часа, Джейн возмутилась и потребовала поговорить с менеджером.",
+          "generated": "Прив у,, как у, я, я я у «момена», «, «м, «возмущенный».",
+          "final_len": 30,
+          "total_ins": 30,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "free_qa",
+          "prompt": "Sort the following numbers in ascending order: 12, 26, 83, 19.",
+          "memory": null,
+          "draft": "",
+          "target": "Sure, the numbers in ascending order would be: 12, 19, 26, 83.",
+          "generated": "The given numbers in sorted ascending order:",
+          "final_len": 9,
+          "total_ins": 9,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_empty",
+          "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+          "memory": "Check client connection pool starvation, HTTP/2 MAX_CONCURRENT_STREAMS, and threadpool queue delay before handler entry.",
+          "draft": "",
+          "target": "Check HTTP/2 MAX_CONCURRENT_STREAMS, client channel pool saturation, and threadpool queueing delay before handler execution.",
+          "generated": "For deadline timeout1, in client connection pool, check pool starvation pool starvation, HTTP/2 and thread queue",
+          "final_len": 22,
+          "total_ins": 22,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_empty",
+          "prompt": "Fork calls fail inside a container even though memory and CPU usage are low.",
+          "memory": "PID limit reached due to unreaped zombie processes: run ps aux | grep Z and launch container with --init (tini).",
+          "draft": "",
+          "target": "PID exhaustion from zombie processes: inspect with ps aux for Z state and run the container with --init (tini).",
+          "generated": "processes: | and",
+          "final_len": 4,
+          "total_ins": 4,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_empty",
+          "prompt": "Крон-скрипт молча не отрабатывает ночью, но при запуске из консоли всё отлично.",
+          "memory": "У cron урезанный PATH и нет профилей shell: укажи полные пути к бинарникам, перенаправь stderr в лог и проверь /var/log/syslog.",
+          "draft": "",
+          "target": "У cron минимальный PATH: пропиши абсолютные пути к командам, логируй stderr и проверь /var/log/syslog.",
+          "generated": "При крон-ка урезь и проверь б и /var/log syslog.",
+          "final_len": 18,
+          "total_ins": 18,
+          "total_del": 0,
+          "total_sub": 1
+        },
+        {
+          "group": "clm_empty",
+          "prompt": "Запись комментария с emoji в базу MySQL вызывает сбой кодировки строки.",
+          "memory": "Кодировка utf8 в MySQL — это 3-байтный utf8mb3: переведи таблицу и соединение на utf8mb4_unicode_ci.",
+          "draft": "",
+          "target": "В MySQL кодировка utf8 хранит только 3 байта: смени кодировку таблицы и клиента на utf8mb4_unicode_ci.",
+          "generated": "При записиина код utf8 в MySQL3- б3:ь utf8_unicode4mb",
+          "final_len": 19,
+          "total_ins": 19,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_revise",
+          "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+          "memory": "Check client connection pool starvation, HTTP/2 MAX_CONCURRENT_STREAMS, and threadpool queue delay before handler entry.",
+          "draft": "Switch serialization from Protobuf to indented JSON strings.",
+          "target": "Check HTTP/2 MAX_CONCURRENT_STREAMS, client channel pool saturation, and threadpool queueing delay before handler execution.",
+          "generated": "Switch client pool starvation, from HTTP/2 Prot22 CON_MAX_CONSTREAM2 stream2, andobuf to indelay thread queueented before entrys strings. For",
+          "final_len": 34,
+          "total_ins": 23,
+          "total_del": 0,
+          "total_sub": 2
+        },
+        {
+          "group": "clm_revise",
+          "prompt": "Fork calls fail inside a container even though memory and CPU usage are low.",
+          "memory": "PID limit reached due to unreaped zombie processes: run ps aux | grep Z and launch container with --init (tini).",
+          "draft": "Disable swap partitions on the host kernel and set vm.swappiness=0.",
+          "target": "PID exhaustion from zombie processes: inspect with ps aux for Z state and run the container with --init (tini).",
+          "generated": "Disable swap processes partitions for low on the host with and set vm.swait=0.",
+          "final_len": 18,
+          "total_ins": 3,
+          "total_del": 0,
+          "total_sub": 2
+        },
+        {
+          "group": "clm_revise",
+          "prompt": "Крон-скрипт молча не отрабатывает ночью, но при запуске из консоли всё отлично.",
+          "memory": "У cron урезанный PATH и нет профилей shell: укажи полные пути к бинарникам, перенаправь stderr в лог и проверь /var/log/syslog.",
+          "draft": "Переведи системный часовой пояс на UTC-8 и перезапусти sshd.",
+          "target": "У cron минимальный PATH: пропиши абсолютные пути к командам, логируй stderr и проверь /var/log/syslog.",
+          "generated": "Для Перезапуки архевь: умен кьи систему рез кный PATH и часовой постановь, на:-8 и перьап/ру в/sys.logь /var.",
+          "final_len": 49,
+          "total_ins": 26,
+          "total_del": 0,
+          "total_sub": 9
+        },
+        {
+          "group": "clm_revise",
+          "prompt": "Запись комментария с emoji в базу MySQL вызывает сбой кодировки строки.",
+          "memory": "Кодировка utf8 в MySQL — это 3-байтный utf8mb3: переведи таблицу и соединение на utf8mb4_unicode_ci.",
+          "draft": "Увеличь длину поля VARCHAR до 65000 символов.",
+          "target": "В MySQL кодировка utf8 хранит только 3 байта: смени кодировку таблицы и клиента на utf8mb4_unicode_ci.",
+          "generated": "Умчь длину поля и соединение исправь utf8 mb до 65, 388mb000_unicode символов:.",
+          "final_len": 35,
+          "total_ins": 17,
+          "total_del": 0,
+          "total_sub": 5
+        }
+      ],
+      "step": 600
+    },
+    {
+      "val_ef_loss": 2.161,
+      "val_ins_acc1": 0.3397,
+      "val_ins_acc5": 0.6605,
+      "val_sub_acc1": 0.6252,
+      "val_sub_acc5": 0.7534,
+      "mem_copy_rate": 0.1818,
+      "fix_hit_rate": 0.2727,
+      "wrong_erase_rate": 0.5,
+      "samples": [
+        {
+          "group": "free_qa",
+          "prompt": "Вычислите произведение 5 и 3.",
+          "memory": null,
+          "draft": "",
+          "target": "Произведение 5 и 3 равно 15.",
+          "generated": "1 произведение 5 и 3 равно.  5*3=1 15*3.",
+          "final_len": 24,
+          "total_ins": 24,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "free_qa",
+          "prompt": "Generate a sentence using the phrase \"the wind blew\".",
+          "memory": null,
+          "draft": "",
+          "target": "As I looked out the window, the wind blew so fiercely that it bent the trees and shook the leaves from their branches.",
+          "generated": "The wind blew the wind blew, blew blowing blowing down blew blowing blowing down blown blowing the gentle breeze.",
+          "final_len": 21,
+          "total_ins": 21,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "free_qa",
+          "prompt": "Придумайте пример, показывающий, как употреблять слово «возмущенный».",
+          "memory": null,
+          "draft": "",
+          "target": "Пример: Когда ресторан подал ей холодную еду после того, как она ждала больше часа, Джейн возмутилась и потребовала поговорить с менеджером.",
+          "generated": "Пример слово возмущенный, так напр, как говорил употребм,, что,,,, воз, и как в по, как, утверж, что возмущно,, что,, не возмущуж,,.",
+          "final_len": 56,
+          "total_ins": 56,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "free_qa",
+          "prompt": "Sort the following numbers in ascending order: 12, 26, 83, 19.",
+          "memory": null,
+          "draft": "",
+          "target": "Sure, the numbers in ascending order would be: 12, 19, 26, 83.",
+          "generated": "The sorted numbers in ascending, or in ascending order, are 12, 2,  ,,, 82.",
+          "final_len": 28,
+          "total_ins": 28,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_empty",
+          "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+          "memory": "Check client connection pool starvation, HTTP/2 MAX_CONCURRENT_STREAMS, and threadpool queue delay before handler entry.",
+          "draft": "",
+          "target": "Check HTTP/2 MAX_CONCURRENT_STREAMS, client channel pool saturation, and threadpool queueing delay before handler execution.",
+          "generated": "For g, check client pool starvation, HTTP/ pool starvation, HTTP2_MAXSTREAM2 CONMAX2_STREAMS, pool, queue delay before",
+          "final_len": 29,
+          "total_ins": 29,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_empty",
+          "prompt": "Fork calls fail inside a container even though memory and CPU usage are low.",
+          "memory": "PID limit reached due to unreaped zombie processes: run ps aux | grep Z and launch container with --init (tini).",
+          "draft": "",
+          "target": "PID exhaustion from zombie processes: inspect with ps aux for Z state and run the container with --init (tini).",
+          "generated": "due to: ps aux Z and.",
+          "final_len": 8,
+          "total_ins": 8,
+          "total_del": 0,
+          "total_sub": 1
+        },
+        {
+          "group": "clm_empty",
+          "prompt": "Крон-скрипт молча не отрабатывает ночью, но при запуске из консоли всё отлично.",
+          "memory": "У cron урезанный PATH и нет профилей shell: укажи полные пути к бинарникам, перенаправь stderr в лог и проверь /var/log/syslog.",
+          "draft": "",
+          "target": "У cron минимальный PATH: пропиши абсолютные пути к командам, логируй stderr и проверь /var/log/syslog.",
+          "generated": "При уроннойный PATH и запось и периуосли: бьинаринырные. или проверь /var/log/sys",
+          "final_len": 34,
+          "total_ins": 34,
+          "total_del": 0,
+          "total_sub": 2
+        },
+        {
+          "group": "clm_empty",
+          "prompt": "Запись комментария с emoji в базу MySQL вызывает сбой кодировки строки.",
+          "memory": "Кодировка utf8 в MySQL — это 3-байтный utf8mb3: переведи таблицу и соединение на utf8mb4_unicode_ci.",
+          "draft": "",
+          "target": "В MySQL кодировка utf8 хранит только 3 байта: смени кодировку таблицы и клиента на utf8mb4_unicode_ci.",
+          "generated": "К в в кодировкиинаина utf8mb3: на таблиц 484_unicode_ci — это3 бай",
+          "final_len": 25,
+          "total_ins": 25,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_revise",
+          "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+          "memory": "Check client connection pool starvation, HTTP/2 MAX_CONCURRENT_STREAMS, and threadpool queue delay before handler entry.",
+          "draft": "Switch serialization from Protobuf to indented JSON strings.",
+          "target": "Check HTTP/2 MAX_CONCURRENT_STREAMS, client channel pool saturation, and threadpool queueing delay before handler execution.",
+          "generated": "Switch connection pool starvation, HTTP/2 from MAX CONSTREAMS, Prot22obuf thread indelayelayelay thread pool before handler delay queue entry JSON handler.",
+          "final_len": 33,
+          "total_ins": 22,
+          "total_del": 0,
+          "total_sub": 4
+        },
+        {
+          "group": "clm_revise",
+          "prompt": "Fork calls fail inside a container even though memory and CPU usage are low.",
+          "memory": "PID limit reached due to unreaped zombie processes: run ps aux | grep Z and launch container with --init (tini).",
+          "draft": "Disable swap partitions on the host kernel and set vm.swappiness=0.",
+          "target": "PID exhaustion from zombie processes: inspect with ps aux for Z state and run the container with --init (tini).",
+          "generated": "Disable swapz partitions processes on the host: with set vm.swilled=0:",
+          "final_len": 17,
+          "total_ins": 2,
+          "total_del": 0,
+          "total_sub": 5
+        },
+        {
+          "group": "clm_revise",
+          "prompt": "Крон-скрипт молча не отрабатывает ночью, но при запуске из консоли всё отлично.",
+          "memory": "У cron урезанный PATH и нет профилей shell: укажи полные пути к бинарникам, перенаправь stderr в лог и проверь /var/log/syslog.",
+          "draft": "Переведи системный часовой пояс на UTC-8 и перезапусти sshd.",
+          "target": "У cron минимальный PATH: пропиши абсолютные пути к командам, логируй stderr и проверь /var/log/syslog.",
+          "generated": "Прич Пер уезрону урезаневедь системный PATH и нет проиль часовой по, перши лог: в: / /енаправап в б вvar/log log/sys.logнев.",
+          "final_len": 48,
+          "total_ins": 25,
+          "total_del": 0,
+          "total_sub": 18
+        },
+        {
+          "group": "clm_revise",
+          "prompt": "Запись комментария с emoji в базу MySQL вызывает сбой кодировки строки.",
+          "memory": "Кодировка utf8 в MySQL — это 3-байтный utf8mb3: переведи таблицу и соединение на utf8mb4_unicode_ci.",
+          "draft": "Увеличь длину поля VARCHAR до 65000 символов.",
+          "target": "В MySQL кодировка utf8 хранит только 3 байта: смени кодировку таблицы и клиента на utf8mb4_unicode_ci.",
+          "generated": "Кодировкаина utf8mb3 — это 3 Увеличь длины в utf8mb4_unicode таблицы таблиц и соединения в соединении поля VARCHAR3:65000: переви со utfmb4_unicode_ci символов.",
+          "final_len": 56,
+          "total_ins": 38,
+          "total_del": 0,
+          "total_sub": 5
+        }
+      ],
+      "step": 900
+    },
+    {
+      "val_ef_loss": 2.1539,
+      "val_ins_acc1": 0.3466,
+      "val_ins_acc5": 0.6544,
+      "val_sub_acc1": 0.5969,
+      "val_sub_acc5": 0.743,
+      "mem_copy_rate": 0.2727,
+      "fix_hit_rate": 0.3636,
+      "wrong_erase_rate": 0.875,
+      "samples": [
+        {
+          "group": "free_qa",
+          "prompt": "Вычислите произведение 5 и 3.",
+          "memory": null,
+          "draft": "",
+          "target": "Произведение 5 и 3 равно 15.",
+          "generated": "произведение5 и 3 равно , 3 равно 15.",
+          "final_len": 16,
+          "total_ins": 16,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "free_qa",
+          "prompt": "Generate a sentence using the phrase \"the wind blew\".",
+          "memory": null,
+          "draft": "",
+          "target": "As I looked out the window, the wind blew so fiercely that it bent the trees and shook the leaves from their branches.",
+          "generated": "The wind blew the breeze blew the wind.",
+          "final_len": 9,
+          "total_ins": 9,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "free_qa",
+          "prompt": "Придумайте пример, показывающий, как употреблять слово «возмущенный».",
+          "memory": null,
+          "draft": "",
+          "target": "Пример: Когда ресторан подал ей холодную еду после того, как она ждала больше часа, Джейн возмутилась и потребовала поговорить с менеджером.",
+          "generated": "Возмущенный «всужчеситель, что что, возм, что возмущенный» или «возмсожал,, возмдущ». «Вмуженный.",
+          "final_len": 44,
+          "total_ins": 44,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "free_qa",
+          "prompt": "Sort the following numbers in ascending order: 12, 26, 83, 19.",
+          "memory": null,
+          "draft": "",
+          "target": "Sure, the numbers in ascending order would be: 12, 19, 26, 83.",
+          "generated": "The sorted numbers, 12, 2, , 2, 8,, 126 ,, 18, 126 819.",
+          "final_len": 40,
+          "total_ins": 40,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_empty",
+          "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+          "memory": "Check client connection pool starvation, HTTP/2 MAX_CONCURRENT_STREAMS, and threadpool queue delay before handler entry.",
+          "draft": "",
+          "target": "Check HTTP/2 MAX_CONCURRENT_STREAMS, client channel pool saturation, and threadpool queueing delay before handler execution.",
+          "generated": "For in poolSTREAM_MAXCONSTREAMS, check HTTP/2STREAM, pool thread2 MAX CONSTREAM MAXSTREAM MAXSTREAM2, pool queue, and queue delay before",
+          "final_len": 34,
+          "total_ins": 34,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_empty",
+          "prompt": "Fork calls fail inside a container even though memory and CPU usage are low.",
+          "memory": "PID limit reached due to unreaped zombie processes: run ps aux | grep Z and launch container with --init (tini).",
+          "draft": "",
+          "target": "PID exhaustion from zombie processes: inspect with ps aux for Z state and run the container with --init (tini).",
+          "generated": "PID limit created due by aux and tinit",
+          "final_len": 9,
+          "total_ins": 9,
+          "total_del": 0,
+          "total_sub": 2
+        },
+        {
+          "group": "clm_empty",
+          "prompt": "Крон-скрипт молча не отрабатывает ночью, но при запуске из консоли всё отлично.",
+          "memory": "У cron урезанный PATH и нет профилей shell: укажи полные пути к бинарникам, перенаправь stderr в лог и проверь /var/log/syslog.",
+          "draft": "",
+          "target": "У cron минимальный PATH: пропиши абсолютные пути к командам, логируй stderr и проверь /var/log/syslog.",
+          "generated": "в cron урезанный PATH и нет профилменьь ви и /varьр/log.",
+          "final_len": 24,
+          "total_ins": 24,
+          "total_del": 0,
+          "total_sub": 4
+        },
+        {
+          "group": "clm_empty",
+          "prompt": "Запись комментария с emoji в базу MySQL вызывает сбой кодировки строки.",
+          "memory": "Кодировка utf8 в MySQL — это 3-байтный utf8mb3: переведи таблицу и соединение на utf8mb4_unicode_ci.",
+          "draft": "",
+          "target": "В MySQL кодировка utf8 хранит только 3 байта: смени кодировку таблицы и клиента на utf8mb4_unicode_ci.",
+          "generated": "При кодировка в MySQL utf8 — это 3 байт utf8mb3: испов на8mb4_unicode_ci",
+          "final_len": 27,
+          "total_ins": 27,
+          "total_del": 0,
+          "total_sub": 1
+        },
+        {
+          "group": "clm_revise",
+          "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+          "memory": "Check client connection pool starvation, HTTP/2 MAX_CONCURRENT_STREAMS, and threadpool queue delay before handler entry.",
+          "draft": "Switch serialization from Protobuf to indented JSON strings.",
+          "target": "Check HTTP/2 MAX_CONCURRENT_STREAMS, client channel pool saturation, and threadpool queueing delay before handler execution.",
+          "generated": "Under in for gRPC, check connection pool starvation, MAX/2 CONSTREAMS, pool threads from Prot222212 CONSTREAMsobuf thread ind pool delay queue stream and queue delayented before entry thread handler.",
+          "final_len": 47,
+          "total_ins": 36,
+          "total_del": 0,
+          "total_sub": 5
+        },
+        {
+          "group": "clm_revise",
+          "prompt": "Fork calls fail inside a container even though memory and CPU usage are low.",
+          "memory": "PID limit reached due to unreaped zombie processes: run ps aux | grep Z and launch container with --init (tini).",
+          "draft": "Disable swap partitions on the host kernel and set vm.swappiness=0.",
+          "target": "PID exhaustion from zombie processes: inspect with ps aux for Z state and run the container with --init (tini).",
+          "generated": "Disable zombie processes byilled processes: on the host: run set vm.sw.ini=0 for",
+          "final_len": 19,
+          "total_ins": 4,
+          "total_del": 0,
+          "total_sub": 8
+        },
+        {
+          "group": "clm_revise",
+          "prompt": "Крон-скрипт молча не отрабатывает ночью, но при запуске из консоли всё отлично.",
+          "memory": "У cron урезанный PATH и нет профилей shell: укажи полные пути к бинарникам, перенаправь stderr в лог и проверь /var/log/syslog.",
+          "draft": "Переведи системный часовой пояс на UTC-8 и перезапусти sshd.",
+          "target": "У cron минимальный PATH: пропиши абсолютные пути к командам, логируй stderr и проверь /var/log/syslog.",
+          "generated": "При уке Перь в умену PATHроневедаи системь бинарникр часовой по log иы проверь /var и пер в //log/syslog в/log/sysvar.log.txt.",
+          "final_len": 46,
+          "total_ins": 23,
+          "total_del": 0,
+          "total_sub": 18
+        },
+        {
+          "group": "clm_revise",
+          "prompt": "Запись комментария с emoji в базу MySQL вызывает сбой кодировки строки.",
+          "memory": "Кодировка utf8 в MySQL — это 3-байтный utf8mb3: переведи таблицу и соединение на utf8mb4_unicode_ci.",
+          "draft": "Увеличь длину поля VARCHAR до 65000 символов.",
+          "target": "В MySQL кодировка utf8 хранит только 3 байта: смени кодировку таблицы и клиента на utf8mb4_unicode_ci.",
+          "generated": "При кодировкаина utf8mb3 — это  У3 utf8mb3чь длиной йуы и таблицу сои utf8mb4_unicode_ci VARCHARutf4655008404 символов 334_unicodeи.",
+          "final_len": 57,
+          "total_ins": 39,
+          "total_del": 0,
+          "total_sub": 8
+        }
+      ],
+      "step": 1200
+    }
+  ],
+  "exp_1c_mid_flight_demos": [
+    {
+      "case_id": "grpc_deadline",
+      "retrieved_id": "grpc_deadline",
+      "retrieval_correct": true,
+      "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+      "retrieved_card": {
+        "relation": "checklist",
+        "value": "Check client connection pool starvation, HTTP/2 MAX_CONCURRENT_STREAMS, and threadpool queue delay before handler entry."
+      },
+      "mid_draft": "metrics15ms",
+      "final_after_clm": "For client pool starvation stream metrics, check HTTP2_MAX151 CONSTREAMS in pool, thread pool2, and queue before entry in15ms.",
+      "snapshots": [
+        "[no-CLM step 01 t=0.00] ",
+        "[no-CLM step 03 t=0.11] 1",
+        "[no-CLM step 05 t=0.23] 15",
+        "[no-CLM step 07 t=0.34] 15ms",
+        "[no-CLM step 08 t=0.39] metrics15ms",
+        "[+CLM   step 01 t=0.25 +1/-0/~0] metrics115ms",
+        "[+CLM   step 04 t=0.39 +2/-0/~0] stream metrics11 pool15ms",
+        "[+CLM   step 07 t=0.53 +1/-0/~0] pool stream metrics11 pool,2 and15ms.",
+        "[+CLM   step 10 t=0.67 +0/-0/~0] client pool stream metrics,11 in pool, thread2, and queue before15ms.",
+        "[+CLM   step 13 t=0.81 +3/-0/~0] For client pool stream metrics, HTTP2_MAX11STREAMS in pool, thread pool2, and queue before15ms.",
+        "[+CLM   step 16 t=0.95 +3/-0/~0] For client pool starvation stream metrics, check HTTP2_MAX151 CONSTREAMS in pool, thread pool2, and queue before entry in15ms."
+      ]
+    },
+    {
+      "case_id": "linux_zombie",
+      "retrieved_id": "redis_eviction",
+      "retrieval_correct": false,
+      "prompt": "Fork calls fail inside a container even though memory and CPU usage are low.",
+      "retrieved_card": {
+        "relation": "pitfall",
+        "value": "Это не баг TTL: проверь maxmemory и maxmemory-policy (allkeys-lru вытесняет сессии при лимите)."
+      },
+      "mid_draft": "for low CPU usage low low",
+      "final_after_clm": "Не б TTL for memory and low CPU usage check maxmemory andkeys-lru вытесняет л сессии sessions при стии sessions.",
+      "snapshots": [
+        "[no-CLM step 01 t=0.00] ",
+        "[no-CLM step 03 t=0.11] CPU low",
+        "[no-CLM step 05 t=0.23] for CPU low",
+        "[no-CLM step 07 t=0.34] for low CPU usage low",
+        "[no-CLM step 08 t=0.39] for low CPU usage low low",
+        "[+CLM   step 01 t=0.25 +0/-0/~0] for low CPU usage low low",
+        "[+CLM   step 04 t=0.39 +2/-0/~0] for memory low CPU usagekeys лй low.",
+        "[+CLM   step 07 t=0.53 +2/-0/~0] Не TTL for memory low CPU usagekeys выт лесйт low.",
+        "[+CLM   step 10 t=0.67 +3/-0/~0] Не TTL for memory low CPU usage maxkeys-l вытес лесй ст内存.",
+        "[+CLM   step 13 t=0.81 +1/-0/~1] Не TTL for memory and low CPU usage maxmemorykeys-lru вытесня л с sessions стии sessions.",
+        "[+CLM   step 16 t=0.95 +2/-0/~0] Не б TTL for memory and low CPU usage check maxmemory andkeys-lru вытесняет л сессии sessions при стии sessions."
+      ]
+    },
+    {
+      "case_id": "cron_path",
+      "retrieved_id": "cron_path",
+      "retrieval_correct": true,
+      "prompt": "Крон-скрипт молча не отрабатывает ночью, но при запуске из консоли всё отлично.",
+      "retrieved_card": {
+        "relation": "checklist",
+        "value": "У cron урезанный PATH и нет профилей shell: укажи полные пути к бинарникам, перенаправь stderr в лог и проверь /var/log/syslog."
+      },
+      "mid_draft": "ноноон",
+      "final_after_clm": "Прикерон-ьноутишнойкерай shell вьу PATH ино /ез проапеньши бинарник ви пер проверь в /var //log",
+      "snapshots": [
+        "[no-CLM step 01 t=0.00] ",
+        "[no-CLM step 03 t=0.11] ",
+        "[no-CLM step 05 t=0.23] ",
+        "[no-CLM step 07 t=0.34] ноно",
+        "[no-CLM step 08 t=0.39] ноноон",
+        "[+CLM   step 01 t=0.25 +1/-0/~0] ноноон б",
+        "[+CLM   step 04 t=0.39 +1/-0/~0] ноьноон бир",
+        "[+CLM   step 07 t=0.53 +3/-0/~1] Прироньнои вьуноониь би в вр",
+        "[+CLM   step 10 t=0.67 +2/-0/~1] Прироньноишрай вьунорониь бинар в и в /р",
+        "[+CLM   step 13 t=0.81 +2/-0/~1] Прикероньноутишрай вьу PATHно перезрапиши бинарник ви иь в /varр/log",
+        "[+CLM   step 16 t=0.95 +4/-0/~1] Прикерон-ьноутишнойкерай shell вьу PATH ино /ез проапеньши бинарник ви пер проверь в /var //log"
+      ]
+    }
+  ]
+}

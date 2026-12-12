@@ -1,0 +1,304 @@
+{
+  "config": {
+    "model_id": "dummy-smoke-qwen3",
+    "split_layer": 2,
+    "num_layers": 4,
+    "lora_r": 8,
+    "steps": 12,
+    "batch_size": 4,
+    "lr": 0.0002,
+    "total_params_M": 0.28,
+    "trainable_params_M": 0.07,
+    "elapsed_sec": 18.7
+  },
+  "exp_1a_clm_key_bench": {
+    "mean": {
+      "single_r1": 0.0833,
+      "single_mrr": 0.2303,
+      "or_rec2": 0.1333,
+      "not_r1": 0.0333
+    },
+    "maxsim": {
+      "single_r1": 0.1667,
+      "single_mrr": 0.3731,
+      "or_rec2": 0.1667,
+      "not_r1": null
+    },
+    "gr4_fro": {
+      "single_r1": 0.125,
+      "single_mrr": 0.3184,
+      "or_rec2": 0.2167,
+      "not_r1": 0.0667
+    },
+    "gr4_max": {
+      "single_r1": 0.125,
+      "single_mrr": 0.2906,
+      "or_rec2": 0.1333,
+      "not_r1": 0.0333
+    },
+    "gr8_fro": {
+      "single_r1": 0.125,
+      "single_mrr": 0.3295,
+      "or_rec2": 0.15,
+      "not_r1": 0.0333
+    },
+    "gr8_max": {
+      "single_r1": 0.0417,
+      "single_mrr": 0.2254,
+      "or_rec2": 0.1333,
+      "not_r1": 0.0333
+    }
+  },
+  "exp_1b_eval_history": [
+    {
+      "val_ef_loss": 7.2402,
+      "val_ins_acc1": 0.0,
+      "val_ins_acc5": 0.0085,
+      "val_sub_acc1": 0.0031,
+      "val_sub_acc5": 0.022,
+      "mem_copy_rate": 0.0,
+      "fix_hit_rate": 0.0,
+      "wrong_erase_rate": 1.0,
+      "samples": [
+        {
+          "group": "free_qa",
+          "prompt": "Что такое рекурсия в программировании?",
+          "memory": null,
+          "draft": "",
+          "target": "Рекурсия — это способ решения задачи, когда функция вызывает саму себя на более простой подзадаче до базового случая.",
+          "generated": "",
+          "final_len": 0,
+          "total_ins": 0,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "free_qa",
+          "prompt": "Explain virtual memory briefly.",
+          "memory": null,
+          "draft": "",
+          "target": "Virtual memory maps program addresses to physical RAM and disk pages, isolating processes and letting applications exceed physical RAM.",
+          "generated": "S",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_empty",
+          "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+          "memory": "Check client connection pool starvation, HTTP/2 MAX_CONCURRENT_STREAMS, and threadpool queue delay before handler entry.",
+          "draft": "",
+          "target": "Check HTTP/2 MAX_CONCURRENT_STREAMS, client channel pool saturation, and threadpool queueing delay before handler execution.",
+          "generated": "",
+          "final_len": 0,
+          "total_ins": 0,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_empty",
+          "prompt": "Fork calls fail inside a container even though memory and CPU usage are low.",
+          "memory": "PID limit reached due to unreaped zombie processes: run ps aux | grep Z and launch container with --init (tini).",
+          "draft": "",
+          "target": "PID exhaustion from zombie processes: inspect with ps aux for Z state and run the container with --init (tini).",
+          "generated": "?",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_revise",
+          "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+          "memory": "Check client connection pool starvation, HTTP/2 MAX_CONCURRENT_STREAMS, and threadpool queue delay before handler entry.",
+          "draft": "Switch serialization from Protobuf to indented JSON strings.",
+          "target": "Check HTTP/2 MAX_CONCURRENT_STREAMS, client channel pool saturation, and threadpool queueing delay before handler execution.",
+          "generated": ".cS*$ %K3*-*F\"J0/o&.+00KK6@0;i%/5&5son@)3",
+          "final_len": 41,
+          "total_ins": 13,
+          "total_del": 28,
+          "total_sub": 10
+        },
+        {
+          "group": "clm_revise",
+          "prompt": "Fork calls fail inside a container even though memory and CPU usage are low.",
+          "memory": "PID limit reached due to unreaped zombie processes: run ps aux | grep Z and launch container with --init (tini).",
+          "draft": "Disable swap partitions on the host kernel and set vm.swappiness=0.",
+          "target": "PID exhaustion from zombie processes: inspect with ps aux for Z state and run the container with --init (tini).",
+          "generated": "C@d*4<|&\"@1\"3x5#hI*k0/)7`@5)@I)0I~@&3>S@\"4&5.y,\"",
+          "final_len": 48,
+          "total_ins": 12,
+          "total_del": 20,
+          "total_sub": 20
+        }
+      ],
+      "step": 6
+    },
+    {
+      "val_ef_loss": 7.2129,
+      "val_ins_acc1": 0.0023,
+      "val_ins_acc5": 0.0429,
+      "val_sub_acc1": 0.0055,
+      "val_sub_acc5": 0.0456,
+      "mem_copy_rate": 0.0,
+      "fix_hit_rate": 0.0,
+      "wrong_erase_rate": 1.0,
+      "samples": [
+        {
+          "group": "free_qa",
+          "prompt": "Что такое рекурсия в программировании?",
+          "memory": null,
+          "draft": "",
+          "target": "Рекурсия — это способ решения задачи, когда функция вызывает саму себя на более простой подзадаче до базового случая.",
+          "generated": "",
+          "final_len": 0,
+          "total_ins": 0,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "free_qa",
+          "prompt": "Explain virtual memory briefly.",
+          "memory": null,
+          "draft": "",
+          "target": "Virtual memory maps program addresses to physical RAM and disk pages, isolating processes and letting applications exceed physical RAM.",
+          "generated": "S",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_empty",
+          "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+          "memory": "Check client connection pool starvation, HTTP/2 MAX_CONCURRENT_STREAMS, and threadpool queue delay before handler entry.",
+          "draft": "",
+          "target": "Check HTTP/2 MAX_CONCURRENT_STREAMS, client channel pool saturation, and threadpool queueing delay before handler execution.",
+          "generated": "",
+          "final_len": 0,
+          "total_ins": 0,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_empty",
+          "prompt": "Fork calls fail inside a container even though memory and CPU usage are low.",
+          "memory": "PID limit reached due to unreaped zombie processes: run ps aux | grep Z and launch container with --init (tini).",
+          "draft": "",
+          "target": "PID exhaustion from zombie processes: inspect with ps aux for Z state and run the container with --init (tini).",
+          "generated": "l",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_revise",
+          "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+          "memory": "Check client connection pool starvation, HTTP/2 MAX_CONCURRENT_STREAMS, and threadpool queue delay before handler entry.",
+          "draft": "Switch serialization from Protobuf to indented JSON strings.",
+          "target": "Check HTTP/2 MAX_CONCURRENT_STREAMS, client channel pool saturation, and threadpool queueing delay before handler execution.",
+          "generated": "B/v*$idZ3*-*Q\"@0/n3.c00@@6@0$L%/+&fson@!3",
+          "final_len": 41,
+          "total_ins": 13,
+          "total_del": 28,
+          "total_sub": 10
+        },
+        {
+          "group": "clm_revise",
+          "prompt": "Fork calls fail inside a container even though memory and CPU usage are low.",
+          "memory": "PID limit reached due to unreaped zombie processes: run ps aux | grep Z and launch container with --init (tini).",
+          "draft": "Disable swap partitions on the host kernel and set vm.swappiness=0.",
+          "target": "PID exhaustion from zombie processes: inspect with ps aux for Z state and run the container with --init (tini).",
+          "generated": "4@d*48.&\"@1\"3\"5k%@*k0/^]&@5)@f)0-%@&3}S@\"4&5.epI",
+          "final_len": 48,
+          "total_ins": 12,
+          "total_del": 20,
+          "total_sub": 20
+        }
+      ],
+      "step": 12
+    }
+  ],
+  "exp_1c_mid_flight_demos": [
+    {
+      "case_id": "grpc_deadline",
+      "retrieved_id": "postgres_bloat",
+      "retrieval_correct": false,
+      "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+      "retrieved_card": {
+        "relation": "checklist",
+        "value": "Check n_dead_tup in pg_stat_user_tables; heavy dead-tuple bloat requires tuning autovacuum_vacuum_scale_factor."
+      },
+      "mid_draft": "",
+      "final_after_clm": "",
+      "snapshots": [
+        "[no-CLM step 01 t=0.00] ",
+        "[no-CLM step 03 t=0.11] ",
+        "[no-CLM step 05 t=0.23] ",
+        "[no-CLM step 07 t=0.34] ",
+        "[no-CLM step 08 t=0.39] ",
+        "[+CLM   step 01 t=0.25 +0/-0/~0] ",
+        "[+CLM   step 04 t=0.39 +0/-0/~0] ",
+        "[+CLM   step 07 t=0.53 +0/-0/~0] ",
+        "[+CLM   step 10 t=0.67 +0/-0/~0] ",
+        "[+CLM   step 13 t=0.81 +0/-0/~0] ",
+        "[+CLM   step 16 t=0.95 +0/-0/~0] ",
+        "[+CLM   step 16 t=0.95 +0/-0/~0] "
+      ]
+    },
+    {
+      "case_id": "linux_zombie",
+      "retrieved_id": "linux_zombie",
+      "retrieval_correct": true,
+      "prompt": "Fork calls fail inside a container even though memory and CPU usage are low.",
+      "retrieved_card": {
+        "relation": "pitfall",
+        "value": "PID limit reached due to unreaped zombie processes: run ps aux | grep Z and launch container with --init (tini)."
+      },
+      "mid_draft": "",
+      "final_after_clm": "",
+      "snapshots": [
+        "[no-CLM step 01 t=0.00] ",
+        "[no-CLM step 03 t=0.11] ",
+        "[no-CLM step 05 t=0.23] ",
+        "[no-CLM step 07 t=0.34] ",
+        "[no-CLM step 08 t=0.39] ",
+        "[+CLM   step 01 t=0.25 +0/-0/~0] ",
+        "[+CLM   step 04 t=0.39 +0/-0/~0] s",
+        "[+CLM   step 07 t=0.53 +0/-0/~0] |s",
+        "[+CLM   step 10 t=0.67 +0/-1/~0] |",
+        "[+CLM   step 13 t=0.81 +0/-0/~0] |",
+        "[+CLM   step 16 t=0.95 +0/-0/~0] ",
+        "[+CLM   step 16 t=0.95 +0/-0/~0] "
+      ]
+    },
+    {
+      "case_id": "cron_path",
+      "retrieved_id": "cors_preflight",
+      "retrieval_correct": false,
+      "prompt": "Крон-скрипт молча не отрабатывает ночью, но при запуске из консоли всё отлично.",
+      "retrieved_card": {
+        "relation": "pitfall",
+        "value": "Нужно разрешить OPTIONS preflight без авторизации и вернуть Access-Control-Allow-Headers: Authorization, Content-Type."
+      },
+      "mid_draft": "",
+      "final_after_clm": "",
+      "snapshots": [
+        "[no-CLM step 01 t=0.00] ",
+        "[no-CLM step 03 t=0.11] ",
+        "[no-CLM step 05 t=0.23] ",
+        "[no-CLM step 07 t=0.34] ",
+        "[no-CLM step 08 t=0.39] ",
+        "[+CLM   step 01 t=0.25 +0/-0/~0] ",
+        "[+CLM   step 04 t=0.39 +0/-0/~0] ",
+        "[+CLM   step 07 t=0.53 +0/-0/~0] ",
+        "[+CLM   step 10 t=0.67 +0/-0/~0] ",
+        "[+CLM   step 13 t=0.81 +0/-0/~0] ",
+        "[+CLM   step 16 t=0.95 +0/-0/~0] ",
+        "[+CLM   step 16 t=0.95 +0/-0/~0] "
+      ]
+    }
+  ]
+}
