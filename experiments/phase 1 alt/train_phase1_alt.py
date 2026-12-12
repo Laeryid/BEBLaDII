@@ -184,8 +184,8 @@ def sync_to_gcs(local_path: str, gcs_dir: str) -> bool:
 
 
 def find_latest_checkpoint(checkpoint_dir: str, gcs_dir: str = "") -> str:
-    """Ищет последний чекпоинт phase1_alt_v2_step_*.pt локально или в GCS."""
-    step_re = re.compile(r"phase1_alt_v2_(?:final_)?step_(\d+)\.pt$")
+    """Ищет последний чекпоинт phase1_alt_v3_step_*.pt локально или в GCS."""
+    step_re = re.compile(r"phase1_alt_v3_(?:final_)?step_(\d+)\.pt$")
 
     def _pick_latest(paths: List[str]) -> Tuple[int, str]:
         best_s, best_p = -1, ""
@@ -195,14 +195,14 @@ def find_latest_checkpoint(checkpoint_dir: str, gcs_dir: str = "") -> str:
                 best_s, best_p = int(m.group(1)), p
         return best_s, best_p
 
-    local_files = [str(p) for p in Path(checkpoint_dir).glob("phase1_alt_v2_*.pt")] if os.path.isdir(checkpoint_dir) else []
+    local_files = [str(p) for p in Path(checkpoint_dir).glob("phase1_alt_v3_*.pt")] if os.path.isdir(checkpoint_dir) else []
     local_step, local_best = _pick_latest(local_files)
 
     gcs_step, gcs_best = -1, ""
     if gcs_dir:
         try:
             ls = subprocess.run(
-                _gcs_cmd("ls", gcs_dir.rstrip("/") + "/phase1_alt_v2_*.pt"),
+                _gcs_cmd("ls", gcs_dir.rstrip("/") + "/phase1_alt_v3_*.pt"),
                 capture_output=True,
                 text=True,
             )
@@ -232,6 +232,7 @@ class Phase1AltEnvConfig:
     train_data_paths: List[str]
     val_data_path: str
     good_views_path: str
+    word_syn_path: str
     synonym_pairs_path: str
     stopwords_path: str
     encoder_weights_path: str
@@ -256,7 +257,7 @@ class Phase1AltEnvConfig:
         setup_kaggle_secrets(is_kaggle)
 
         root = str(PROJECT_ROOT)
-        gcs_dir = override_gcs_dir or "gs://bebladii-weigths-us/planC/Phase1_Alt_JEPA/checkpoints/"
+        gcs_dir = override_gcs_dir or "gs://bebladii-weigths-us/planC/Phase1_Alt_JEPA_v3/checkpoints/"
 
         if is_colab:
             output_dir = "/content/output_phase1_alt"
@@ -326,6 +327,16 @@ class Phase1AltEnvConfig:
             ],
             roots,
         )
+        word_syn_p = resolve_file_path(
+            "word_synonym_pairs.parquet",
+            [
+                "/content/data/phase1/data/word_synonym_pairs.parquet",
+                "/kaggle/input/datasets/bogdanbuliakov/bebladii-planc-phase1-data/data/word_synonym_pairs.parquet",
+                "/kaggle/input/bebladii-planc-phase1-data/data/word_synonym_pairs.parquet",
+                os.path.join(root, "BEBLaDII-plan\u0421-Phase1-Data", "data", "word_synonym_pairs.parquet"),
+            ],
+            roots,
+        )
         syn_p = resolve_file_path(
             "tekken_synonym_pairs.pt",
             [
@@ -390,6 +401,7 @@ class Phase1AltEnvConfig:
             train_data_paths=train_paths,
             val_data_path=val_p,
             good_views_path=gv_p,
+            word_syn_path=word_syn_p,
             synonym_pairs_path=syn_p,
             stopwords_path=sw_p,
             encoder_weights_path=enc_p,
@@ -507,17 +519,71 @@ class GoodViewsPairDataset(Dataset):
         }
 
 
-class SynonymWrapperSampler:
-    """Обёрточные однотокенные конструкции (пары синонимов Tekken + непарные случайные токены 131K)."""
+class WordAndRegimeBSampler:
+    """
+    Поток 3A: многотокенные пары слов/переводов RU/EN/CS (1 ячейка из 1..4 токенов Tekken).
+    Поток 3B: равномерные однотокенные обёртки по всему 131K-словарю (защита Regime B + изотропности).
+    Поддерживает `word_synonym_pairs.parquet` (приоритет v3) и фоллбэк на `tekken_synonym_pairs.pt`.
+    """
 
-    def __init__(self, pairs_pt_path: str, vocab_size: int = 131072, chunk_size: int = 4):
-        payload = torch.load(pairs_pt_path, map_location="cpu", weights_only=False)
-        self.token_a = payload["token_a"].long()
-        self.token_b = payload["token_b"].long()
+    def __init__(
+        self,
+        tokenizer: Any,
+        word_parquet_path: str = "",
+        fallback_pt_path: str = "",
+        vocab_size: int = 131072,
+        chunk_size: int = 4,
+    ):
         self.vocab_size = vocab_size
         self.chunk_size = chunk_size
+        self.pad_id = getattr(tokenizer, "pad_token_id", 0) or 0
         self.templates = [[1, 2, 3, 4], [10, 11, 12, 13], [20, 21, 22, 23], [30, 31, 32, 33], [40, 41, 42, 43]]
-        print(f"[SynGraph] Loaded {len(self.token_a)} Tekken pairs from {os.path.basename(pairs_pt_path)}", flush=True)
+        self.mode = "none"
+        self.word_pairs: List[Tuple[List[int], List[int]]] = []
+        self.token_a = torch.empty(0, dtype=torch.long)
+        self.token_b = torch.empty(0, dtype=torch.long)
+
+        if word_parquet_path and os.path.exists(word_parquet_path):
+            df = pd.read_parquet(word_parquet_path, columns=["word_a", "word_b"])
+            uniq_words = set(df["word_a"].astype(str).tolist()) | set(df["word_b"].astype(str).tolist())
+            w2ids: Dict[str, List[int]] = {}
+            for w in uniq_words:
+                ids = tokenizer.encode(" " + w, add_special_tokens=False)
+                if not ids:
+                    ids = tokenizer.encode(w, add_special_tokens=False)
+                if 1 <= len(ids) <= chunk_size:
+                    w2ids[w] = ids
+            pairs: List[Tuple[List[int], List[int]]] = []
+            for wa, wb in zip(df["word_a"].astype(str).tolist(), df["word_b"].astype(str).tolist()):
+                ia, ib = w2ids.get(wa), w2ids.get(wb)
+                if ia is not None and ib is not None:
+                    pairs.append((ia, ib))
+            self.word_pairs = pairs
+            self.mode = "multitoken"
+            print(
+                f"[WordSyn] Loaded {len(self.word_pairs)} multitoken word pairs "
+                f"({len(w2ids)} unique words, 1..{chunk_size} tok) from {os.path.basename(word_parquet_path)}",
+                flush=True,
+            )
+        elif fallback_pt_path and os.path.exists(fallback_pt_path):
+            payload = torch.load(fallback_pt_path, map_location="cpu", weights_only=False)
+            self.token_a = payload["token_a"].long()
+            self.token_b = payload["token_b"].long()
+            self.mode = "tekken_1tok"
+            print(f"[SynGraph] Fallback: loaded {len(self.token_a)} 1-tok pairs from {os.path.basename(fallback_pt_path)}", flush=True)
+
+    def _pack_words(self, seqs: List[List[int]], device: torch.device) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        K = len(seqs)
+        ids = torch.full((K, self.chunk_size), self.pad_id, dtype=torch.long)
+        tgt = torch.full((K, self.chunk_size), -100, dtype=torch.long)
+        w = torch.zeros((K, self.chunk_size), dtype=torch.float32)
+        for i, tok_list in enumerate(seqs):
+            L = min(len(tok_list), self.chunk_size)
+            for j in range(L):
+                ids[i, j] = tok_list[j]
+                tgt[i, j] = tok_list[j]
+                w[i, j] = 1.0 / L
+        return ids.to(device), tgt.to(device), w.to(device)
 
     def _wrap_tokens(self, toks: torch.Tensor, device: torch.device) -> Tuple[torch.Tensor, torch.Tensor]:
         K = toks.numel()
@@ -537,15 +603,35 @@ class SynonymWrapperSampler:
         return ids.to(device), w.to(device)
 
     def sample_batch(self, num_pairs: int, rand_wrap_size: int, device: torch.device) -> Dict[str, torch.Tensor]:
-        idx = torch.randint(0, len(self.token_a), (num_pairs,))
-        ta, tb = self.token_a[idx], self.token_b[idx]
-        swap = torch.rand(num_pairs) < 0.5
-        ta_s, tb_s = torch.where(swap, tb, ta), torch.where(swap, ta, tb)
-        a_ids, a_w = self._wrap_tokens(ta_s, device)
-        b_ids, b_w = self._wrap_tokens(tb_s, device)
-        rand_toks = torch.randint(1000, self.vocab_size, (max(1, rand_wrap_size),))
+        # Поток 3B: равномерное покрытие всего 131K-словаря для Regime B
+        n_regb = max(1, rand_wrap_size)
+        rand_toks = torch.randint(1000, self.vocab_size, (n_regb,))
         r_ids, r_w = self._wrap_tokens(rand_toks, device)
-        return {"a_ids": a_ids, "a_w": a_w, "b_ids": b_ids, "b_w": b_w, "r_ids": r_ids, "r_w": r_w}
+        out: Dict[str, torch.Tensor] = {"r_ids": r_ids, "r_w": r_w}
+
+        # Поток 3A: многотокенные словарные пары (или фоллбэк)
+        if self.mode == "multitoken" and self.word_pairs:
+            seqs_a: List[List[int]] = []
+            seqs_b: List[List[int]] = []
+            n_total = len(self.word_pairs)
+            for _ in range(num_pairs):
+                ia, ib = self.word_pairs[random.randint(0, n_total - 1)]
+                if random.random() < 0.5:
+                    ia, ib = ib, ia
+                seqs_a.append(ia)
+                seqs_b.append(ib)
+            a_ids, a_tgt, a_w = self._pack_words(seqs_a, device)
+            b_ids, b_tgt, b_w = self._pack_words(seqs_b, device)
+            out.update({"a_ids": a_ids, "a_tgt": a_tgt, "a_w": a_w, "b_ids": b_ids, "b_tgt": b_tgt, "b_w": b_w})
+        elif self.mode == "tekken_1tok" and len(self.token_a) > 0:
+            idx = torch.randint(0, len(self.token_a), (num_pairs,))
+            ta, tb = self.token_a[idx], self.token_b[idx]
+            swap = torch.rand(num_pairs) < 0.5
+            ta_s, tb_s = torch.where(swap, tb, ta), torch.where(swap, ta, tb)
+            a_ids, a_w = self._wrap_tokens(ta_s, device)
+            b_ids, b_w = self._wrap_tokens(tb_s, device)
+            out.update({"a_ids": a_ids, "a_tgt": a_ids, "a_w": a_w, "b_ids": b_ids, "b_tgt": b_ids, "b_w": b_w})
+        return out
 
 
 # %% 3. Геометрия Грассманиана, шум Фазы 2 и InfoNCE лосс
@@ -765,7 +851,7 @@ def save_alt_checkpoint(
     is_final: bool = False,
 ) -> str:
     Path(checkpoint_dir).mkdir(parents=True, exist_ok=True)
-    name = f"phase1_alt_v2_final_step_{step}.pt" if is_final else f"phase1_alt_v2_step_{step}.pt"
+    name = f"phase1_alt_v3_final_step_{step}.pt" if is_final else f"phase1_alt_v3_step_{step}.pt"
     path = str(Path(checkpoint_dir) / name)
     torch.save(
         {
@@ -799,13 +885,14 @@ def train_phase1_alt(cfg: Dict[str, Any]) -> None:
     train_parquets = cfg.get("train_parquet") or env.train_data_paths
     val_parquets = cfg.get("val_parquet") or ([env.val_data_path] if env.val_data_path else train_parquets)
     gv_parquet = cfg.get("good_views_parquet") or env.good_views_path
+    word_syn_parquet = cfg.get("word_syn_parquet") or env.word_syn_path
     syn_pt = cfg.get("synonym_pairs_pt") or env.synonym_pairs_path
     sw_path = cfg.get("stopwords_path") or env.stopwords_path
     sync_gcs_flag = (not cfg.get("no_gcs", False)) and (env.is_colab or env.is_kaggle or bool(cfg.get("force_gcs", False)))
     use_wandb = env.wandb_mode == "online"
 
     print(
-        f"=== Phase 1 Alt v2 | colab={env.is_colab} kaggle={env.is_kaggle} device={env.device} "
+        f"=== Phase 1 Alt v3 | colab={env.is_colab} kaggle={env.is_kaggle} device={env.device} "
         f"amp={env.amp_dtype if env.use_amp else 'fp32'} wandb={env.wandb_mode} gcs={sync_gcs_flag} ===",
         flush=True,
     )
@@ -815,7 +902,7 @@ def train_phase1_alt(cfg: Dict[str, Any]) -> None:
 
         wandb.init(
             project=cfg.get("wandb_project", "BEBLaDII-PlanC-Phase1-Alt"),
-            name=cfg.get("wandb_name", "phase1-alt-v2-goodview-jepa"),
+            name=cfg.get("wandb_name", "phase1-alt-v3-multitoken-jepa"),
             config=cfg,
             resume="allow",
         )
@@ -845,7 +932,12 @@ def train_phase1_alt(cfg: Dict[str, Any]) -> None:
         gv_ds = GoodViewsPairDataset(gv_parquet, chunker, tokenizer, num_cells=cfg["gv_num_cells"])
         gv_loader = DataLoader(gv_ds, batch_size=cfg["gv_batch_size"], shuffle=True, drop_last=True)
 
-    syn_sampler = SynonymWrapperSampler(syn_pt, vocab_size=encoder.vocab_size) if (syn_pt and os.path.exists(syn_pt)) else None
+    syn_sampler = WordAndRegimeBSampler(
+        tokenizer=tokenizer,
+        word_parquet_path=word_syn_parquet,
+        fallback_pt_path=syn_pt,
+        vocab_size=encoder.vocab_size,
+    )
 
     emb_params = list(encoder.embeddings.parameters())
     emb_ids = {id(p) for p in emb_params}
@@ -862,7 +954,7 @@ def train_phase1_alt(cfg: Dict[str, Any]) -> None:
         betas=(0.9, 0.95),
     )
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=max(cfg["max_steps"], 1), eta_min=1e-6)
-    scaler = torch.cuda.amp.GradScaler(enabled=(env.use_amp and env.amp_dtype == torch.float16))
+    scaler = torch.amp.GradScaler("cuda", enabled=(env.use_amp and env.amp_dtype == torch.float16))
 
     # Авто-резюм из локального или GCS чекпоинта
     start_step = 0
@@ -937,20 +1029,32 @@ def train_phase1_alt(cfg: Dict[str, Any]) -> None:
                     V_ga, V_gb, mask_a=gv_b["a_mask"].to(env.device), mask_b=gv_b["b_mask"].to(env.device), temperature=cfg["temperature"]
                 )
 
-            loss_syn, loss_ce_regb, syn_pos, syn_neg = V_0.sum() * 0.0, V_0.sum() * 0.0, 0.0, 0.0
+            loss_syn, loss_ce_regb, loss_ce_syn, syn_pos, syn_neg = V_0.sum() * 0.0, V_0.sum() * 0.0, V_0.sum() * 0.0, 0.0, 0.0
             if syn_sampler is not None:
                 sb = syn_sampler.sample_batch(cfg["syn_batch_size"], cfg["rand_wrap_size"], device=env.device)
-                V_sa, _, _, _ = encoder.encode_and_pool(sb["a_ids"], weights=sb["a_w"], canonicalize=False)
-                V_sb, _, _, _ = encoder.encode_and_pool(sb["b_ids"], weights=sb["b_w"], canonicalize=False)
+                # Поток 3B: защита Regime B по всему 131K-словарю + изотропность словарных обёрток
                 V_sr, _, _, _ = encoder.encode_and_pool(sb["r_ids"], weights=sb["r_w"], canonicalize=False)
-                loss_syn, syn_pos, syn_neg = grassmann_infonce_loss(V_sa, V_sb, temperature=cfg["temperature"])
-                V_wrap = torch.cat([V_sa, V_sb, V_sr], dim=0)
-                tgt_wrap = torch.cat([sb["a_ids"], sb["b_ids"], sb["r_ids"]], dim=0)
-                loss_ce_regb = F.cross_entropy(decoder(V_wrap, return_radar=False).view(-1, encoder.vocab_size), tgt_wrap.view(-1))
+                loss_ce_regb = F.cross_entropy(decoder(V_sr, return_radar=False).view(-1, encoder.vocab_size), sb["r_ids"].view(-1))
+                prior_off_w, prior_diag_w = compute_prior_loss(V_sr)
+                loss_geo = loss_geo + 0.5 * prior_off_w + 0.25 * prior_diag_w
+
+                # Поток 3A: многотокенные пары слов/переводов RU/EN/CS + чистое декодирование одиночных слов
+                if "a_ids" in sb:
+                    V_sa, _, _, _ = encoder.encode_and_pool(sb["a_ids"], weights=sb["a_w"], canonicalize=False)
+                    V_sb, _, _, _ = encoder.encode_and_pool(sb["b_ids"], weights=sb["b_w"], canonicalize=False)
+                    loss_syn, syn_pos, syn_neg = grassmann_infonce_loss(V_sa, V_sb, temperature=cfg["temperature"])
+                    V_words = torch.cat([V_sa, V_sb], dim=0)
+                    tgt_words = torch.cat([sb["a_tgt"], sb["b_tgt"]], dim=0)
+                    loss_ce_syn = F.cross_entropy(
+                        decoder(V_words, return_radar=False).view(-1, encoder.vocab_size),
+                        tgt_words.view(-1),
+                        ignore_index=-100,
+                    )
 
             total_loss = (
                 loss_ce_txt
-                + 0.5 * loss_ce_regb
+                + cfg["ceb_weight"] * loss_ce_regb
+                + 0.3 * loss_ce_syn
                 + 0.5 * loss_radar
                 + loss_geo
                 + cfg["gv_weight"] * loss_gv
@@ -1045,39 +1149,41 @@ def train_phase1_alt(cfg: Dict[str, Any]) -> None:
 
 # %% 6. Конфигурация и точка входа (CLI + Kaggle/Colab Notebook)
 TRAINING_CONFIG: Dict[str, Any] = {
-    "max_steps": 5000,
-    "max_session_minutes": 95.0,
+    "max_steps": 10000,
+    "max_session_minutes": 360.0,
     "batch_size": 16,
     "num_cells": 32,
     "gv_batch_size": 32,
     "gv_num_cells": 12,
     "syn_batch_size": 64,
-    "rand_wrap_size": 16,
-    "lr_emb": 3e-5,
+    "rand_wrap_size": 128,
+    "ceb_weight": 1.5,
+    "lr_emb": 8e-5,
     "lr_enc": 2e-4,
     "lr_dec": 1e-4,
     "gv_weight": 0.5,
     "syn_weight": 0.5,
-    "temperature": 0.07,
+    "temperature": 0.12,
     "log_every": 20,
-    "eval_every": 200,
+    "eval_every": 250,
     "eval_batches": 8,
-    "save_every": 500,
+    "save_every": 1000,
     "resume_ckpt": "auto",
-    "gcs_dir": "gs://bebladii-weigths-us/planC/Phase1_Alt_JEPA/checkpoints/",
+    "gcs_dir": "gs://bebladii-weigths-us/planC/Phase1_Alt_JEPA_v3/checkpoints/",
     "wandb": "auto",
     "wandb_project": "BEBLaDII-PlanC-Phase1-Alt",
-    "wandb_name": "phase1-alt-v2-goodview-jepa",
+    "wandb_name": "phase1-alt-v3-multitoken-jepa",
     "no_gcs": False,
     "smoke_test": False,
 }
 
 
 def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="Phase 1 Alt v2: Pure Good-View JEPA (Colab / Kaggle / Local)")
+    p = argparse.ArgumentParser(description="Phase 1 Alt v3: Multitoken Good-View JEPA + Regime B Guard (Colab / Kaggle / Local)")
     p.add_argument("--train-parquet", type=str, nargs="*", default=[])
     p.add_argument("--val-parquet", type=str, nargs="*", default=[])
     p.add_argument("--good-views-parquet", type=str, default="")
+    p.add_argument("--word-syn-parquet", type=str, default="")
     p.add_argument("--synonym-pairs-pt", type=str, default="")
     p.add_argument("--stopwords-path", type=str, default="")
     p.add_argument("--max-steps", type=int, default=TRAINING_CONFIG["max_steps"])
@@ -1088,6 +1194,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--gv-num-cells", type=int, default=TRAINING_CONFIG["gv_num_cells"])
     p.add_argument("--syn-batch-size", type=int, default=TRAINING_CONFIG["syn_batch_size"])
     p.add_argument("--rand-wrap-size", type=int, default=TRAINING_CONFIG["rand_wrap_size"])
+    p.add_argument("--ceb-weight", type=float, default=TRAINING_CONFIG["ceb_weight"])
     p.add_argument("--lr-emb", type=float, default=TRAINING_CONFIG["lr_emb"])
     p.add_argument("--lr-enc", type=float, default=TRAINING_CONFIG["lr_enc"])
     p.add_argument("--lr-dec", type=float, default=TRAINING_CONFIG["lr_dec"])

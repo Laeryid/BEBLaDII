@@ -316,6 +316,28 @@
 
 ---
 
+## From Contrastive Embeddings to Generative Manifolds: Vocabulary-Free Output Heads for Small Language Models (IsoLM)
+- **Файл:** [From Contrastive Embeddings to Generative Manifolds_ Vocabulary-Free Output Heads for Small Language Models.pdf](./From%20Contrastive%20Embeddings%20to%20Generative%20Manifolds_%20Vocabulary-Free%20Output%20Heads%20for%20Small%20Language%20Models.pdf)
+- **Источник:** Nihal Gazi, arXiv:2612.17062v1 (10 Dec 2026)
+- **Контекст статьи:** Замена свободных матриц `embedding / lm_head` ($V \times d$, 50–94% параметров SLM) на замороженный банк векторов контрастивного энкодера (`google/embeddinggemma-2`, $E = 768$, включая MRL-усечение до 512d/256d). Анизотропный конус снимается через **FP32 ZCA-whitening** ($\Sigma = U\Lambda U^\top$, $W_{\text{ZCA}} = U(\Lambda_+ + \epsilon I)^{-1/2}U^\top$, $\epsilon = 10^{-3}$) и $\ell_2$-нормировку на гиперсферу $\mathbb{S}^{E-1}$ (§3.1). Логиты строятся как $\exp(\alpha)\langle p_t, b_w\rangle + \beta_w$, где $b_w = \operatorname{normalize}(\tilde{e}_w + \Delta_{\text{word}}(\tilde{e}_w))$ (zero-init residual adapter), а unigram-приор предсказывается из семантики через **embedding-conditioned bias MLP** $\beta_w = b_\theta(\tilde{e}_w)$ (§3.2). Рассмотрены три уровня свободы: `Pure IsoLM` (0 per-word параметров), `InOutStruct128` (симметричный входной адаптер + overrides для топ-128 структурных токенов) и `HybridLex32` (ранг-32 лексический остаток $U_{\text{lex}}V_{\text{lex}}$ для идиом/фактов). На TinyStories ($V=24\text{k}$) `Pure 2L` (4.77M) обходит Scratch 2L (22M, $4.6\times$) по Val PPL (`5.53` vs `5.60`) и снижает rare-word PPL в **$1{,}495\times$**; на WikiText-103 (`4L d=512, V=30k`) `HybridLex32` (16.66M) бьёт Scratch (43.60M) по Test PPL (`47.14` vs `54.37`); динамический zero-shot OOV поднимает BLiMP 6-suite с `54.3%` до `70.0%` (`Pure`) / `76.5%` (`HybridLex32`).
+
+### Что полезно для BEBLaDII (на будущее — редизайн / v2 Системы 1)
+1. **Недостающие звенья для сферического Dictionary Matching (закрывает опыт Plan A: [ADR 032](../.know/decisions/032_whitening_l40_for_dictionary_matching.md), [ADR 037](../.know/decisions/037_phase3_failure_and_plan_b_skip_connections.md)):**
+   - В Plan A `OutputProjector` + whitening проиграли во многом из-за отсутствия частотных априоров и лексической коррекции на чистой сфере.
+   - Статья показывает минимально достаточную связку для превращения замороженной сферы в генеративную голову: **FP32 ZCA-whitening + $\ell_2$-гиперсфера + обучаемая температура $\exp(\alpha)$ + zero-init residual adapter + `bias_mlp(e_w)` + опционально `InOutStruct128` / `HybridLex32`**.
+   - Подтверждено абляцией (§4.1): удаление $\ell_2$-нормировки на сфере ухудшает PPL вдвое (`7.08 → 14.17`), а `HybridLex32` снимает провал чистой семантики на нерегулярной морфологии и идиомах (`Irregular past participle`: `60.7% → 90.3%`, Table 4).
+2. **Сокращение «налога на словарь» Системы 1 (`131K × 1024`, 537 MB в FP32) и редкие словоформы:**
+   - При будущем переобучении Системы 1 (Plan C v2) — особенно при переходе на **word-level / phrase-level концепт-банк** (в связке со словным чанкингом 1..4 токена из [ADR 137](../.know/decisions/137_phase2_generator_decoder_radar_and_word_chunking.md)) — схема IsoLM убирает доминирующую обучаемую матрицу $V \times d$, стабилизирует хвост редких русских словоформ/терминов и позволяет делать **zero-shot OOV вставку** новых терминов через сохранённые $(\mu, W_{\text{ZCA}})$ без переобучения Системы 1 и диффузии.
+3. **Калибровка приоров для OOV-сущностей (§4.5, §5):**
+   - Аудит `bias_mlp` выявил, что новые имена собственные получают заниженный unigram-приор (`+0.259` vs `+1.459` для виденных имён, зазор `+1.20` логита) — полезное предупреждение, если в будущем делать zero-shot расширение словаря именами/терминами из CLM.
+
+### Ограничения (почему НЕ внедрять в текущий Plan C Phase 3 Alt v2)
+- **Не нужно в текущей фазе:** диффузионное ядро (System 2, 22.94M) вообще не работает со словарём, а замороженная Система 1 уже оптимизирована без переобучения через общий INT8-словарь (`~134 MB`, [ADR 145](../.know/decisions/145_system1_encoder_decoder_quantization_and_auto_policy.md)) и 1-проходный `Online Chunked Exact CE` ([ADR 143](../.know/decisions/143_phase3_alt_fast_vocab_online_chunked_exact_ce_and_bf16_radar.md)).
+- **Не убирает FLOPs матричного умножения на `lm_head` (§5):** сокращает *обучаемые параметры*, но полный softmax всё равно требует `h @ B^T` по всем $V$ векторам (авторы сами отмечают необходимость кластерного роутинга `C2F K=256 top-32`, `93.99%` recall).
+- **Word-level vs BPE Tekken:** контрастивный энкодер силён на целых словах, но на BPE-подсловах (суффиксы/части корней) его семантическая геометрия слаба (расширение на subword/phrase-банки вынесено автором в Future Work).
+
+---
+
 ## Типичные приёмы текстовой и видео-диффузии (без привязки к отдельной статье)
 - **Статус:** **проверить в конце Фазы 3**, когда диффузионное ядро освоит базовую генерацию и стабилизирует многошаговый rollout.
 - **Контекст:** Сводка проверенных приёмов из современной непрерывной текстовой диффузии (CDCD, DiffuSeq, TESS, Plaid) и видео-генераторов (Diffusion Forcing, CausVid, Self-Forcing, Wan, SD3, EDM2), отобранных с учётом архитектуры Plan C.

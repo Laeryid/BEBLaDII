@@ -20,7 +20,7 @@ REPO_URL = "https://github.com/Laeryid/BEBLaDII.git"
 PROJECT_ROOT = Path("/content/BEBLaDII")
 DATA_ROOT = Path("/content/data")
 GCS_DATASET_BUCKET = "gs://bebladii-datasets-us"
-DEFAULT_GCS_CKPT_DIR = "gs://bebladii-weigths-us/planC/Phase1_Alt_JEPA/checkpoints/"
+DEFAULT_GCS_CKPT_DIR = "gs://bebladii-weigths-us/planC/Phase1_Alt_JEPA_v3/checkpoints/"
 
 
 def _run(cmd: List[str], check: bool = True, env: Dict[str, str] | None = None) -> int:
@@ -112,6 +112,7 @@ def setup_repo(branch: str = "") -> None:
     overrides = [
         (Path("/tmp/train_phase1_alt_override.py"), PROJECT_ROOT / "experiments" / "phase 1 alt" / "train_phase1_alt.py"),
         (Path("/tmp/eval_jepa_override.py"), PROJECT_ROOT / "scripts" / "eval_jepa_platonic_alignment.py"),
+        (Path("/tmp/word_synonym_pairs.parquet"), DATA_ROOT / "phase1" / "data" / "word_synonym_pairs.parquet"),
     ]
     for src, dst in overrides:
         if src.exists():
@@ -143,6 +144,7 @@ def sync_datasets(env: Dict[str, str], skip_sync: bool = False) -> None:
     targets = [
         (f"{p1_src}/data/tekken_stopwords_mask.pt", DATA_ROOT / "phase1" / "data" / "tekken_stopwords_mask.pt", True),
         (f"{p1_src}/data/good_views_pairs.parquet", DATA_ROOT / "phase1" / "data" / "good_views_pairs.parquet", False),
+        (f"{p1_src}/data/word_synonym_pairs.parquet", DATA_ROOT / "phase1" / "data" / "word_synonym_pairs.parquet", False),
         (f"{p1_src}/data/tekken_synonym_pairs.pt", DATA_ROOT / "phase1" / "data" / "tekken_synonym_pairs.pt", False),
         (f"{p1_src}/encoder/weights.pt", DATA_ROOT / "phase1" / "encoder" / "weights.pt", False),
         (f"{p2_src}/data/train_phase2.parquet", DATA_ROOT / "phase2" / "data" / "train_phase2.parquet", True),
@@ -176,30 +178,31 @@ def sync_datasets(env: Dict[str, str], skip_sync: bool = False) -> None:
 
 
 def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="Remote Colab runner for BEBLaDII Phase 1 Alt v2")
+    p = argparse.ArgumentParser(description="Remote Colab runner for BEBLaDII Phase 1 Alt v3")
     p.add_argument("--branch", type=str, default="")
-    p.add_argument("--max-steps", type=int, default=5000)
-    p.add_argument("--max-session-minutes", type=float, default=95.0)
+    p.add_argument("--max-steps", type=int, default=10000)
+    p.add_argument("--max-session-minutes", type=float, default=360.0)
     p.add_argument("--batch-size", type=int, default=16)
     p.add_argument("--num-cells", type=int, default=32)
     p.add_argument("--gv-batch-size", type=int, default=32)
     p.add_argument("--gv-num-cells", type=int, default=12)
     p.add_argument("--syn-batch-size", type=int, default=64)
-    p.add_argument("--rand-wrap-size", type=int, default=16)
-    p.add_argument("--lr-emb", type=float, default=3e-5)
+    p.add_argument("--rand-wrap-size", type=int, default=128)
+    p.add_argument("--ceb-weight", type=float, default=1.5)
+    p.add_argument("--lr-emb", type=float, default=8e-5)
     p.add_argument("--lr-enc", type=float, default=2e-4)
     p.add_argument("--lr-dec", type=float, default=1e-4)
     p.add_argument("--gv-weight", type=float, default=0.5)
     p.add_argument("--syn-weight", type=float, default=0.5)
-    p.add_argument("--temperature", type=float, default=0.07)
+    p.add_argument("--temperature", type=float, default=0.12)
     p.add_argument("--log-every", type=int, default=20)
-    p.add_argument("--eval-every", type=int, default=200)
+    p.add_argument("--eval-every", type=int, default=250)
     p.add_argument("--eval-batches", type=int, default=8)
-    p.add_argument("--save-every", type=int, default=500)
+    p.add_argument("--save-every", type=int, default=1000)
     p.add_argument("--resume-ckpt", type=str, default="auto")
     p.add_argument("--gcs-dir", type=str, default=DEFAULT_GCS_CKPT_DIR)
     p.add_argument("--wandb", type=str, default="auto", choices=["auto", "online", "disabled"])
-    p.add_argument("--wandb-name", type=str, default="phase1-alt-v2-goodview-jepa")
+    p.add_argument("--wandb-name", type=str, default="phase1-alt-v3-multitoken-jepa")
     p.add_argument("--no-gcs", action="store_true")
     p.add_argument("--smoke-test", action="store_true")
     p.add_argument("--skip-data-sync", action="store_true")
@@ -236,6 +239,7 @@ def main() -> None:
         "--gv-num-cells", str(args.gv_num_cells),
         "--syn-batch-size", str(args.syn_batch_size),
         "--rand-wrap-size", str(args.rand_wrap_size),
+        "--ceb-weight", str(args.ceb_weight),
         "--lr-emb", str(args.lr_emb),
         "--lr-enc", str(args.lr_enc),
         "--lr-dec", str(args.lr_dec),
