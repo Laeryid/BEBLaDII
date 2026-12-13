@@ -1,0 +1,553 @@
+{
+  "config": {
+    "model": "Qwen/Qwen3-0.6B",
+    "smoke": false,
+    "device": "cuda",
+    "dtype": "torch.bfloat16",
+    "steps": 2600,
+    "batch_size": 6,
+    "lora_r": 48
+  },
+  "compression": {
+    "bpe": {
+      "old_vocab": 151936,
+      "kept_tokens": 36520,
+      "new_vocab_padded": 36544,
+      "vocab_reduction_pct": 75.95,
+      "roundtrip_ok": true,
+      "elapsed_sec": 3.1
+    },
+    "mlp": {
+      "applied": true,
+      "old_dff": 3072,
+      "new_dff": 2048,
+      "keep_ratio": 0.667,
+      "total_params_m": 427.56,
+      "est_q4_mb": 216.1
+    }
+  },
+  "train": {
+    "steps": 2600,
+    "trainable_params_m": 24.56,
+    "final_loss": 0.2566,
+    "final_ins_acc1": 0.5098,
+    "final_sub_acc1": 0.8021,
+    "elapsed_sec": 1007.9
+  },
+  "exp_10_5a_sampler_ab": {
+    "baseline_24": {
+      "by_suite": {
+        "tech_single": {
+          "exact_match": 0.2,
+          "near_typo_rate": 0.7333,
+          "token_f1": 0.8291,
+          "avg_steps": 22.6,
+          "avg_ms": 1777.8,
+          "oscillation_rate": 0.0
+        },
+        "tech_multi": {
+          "exact_match": 0.3333,
+          "near_typo_rate": 0.6667,
+          "token_f1": 0.8561,
+          "avg_steps": 22.47,
+          "avg_ms": 1771.2,
+          "oscillation_rate": 0.0
+        },
+        "tech_cli": {
+          "exact_match": 0.4,
+          "near_typo_rate": 0.6,
+          "token_f1": 0.8603,
+          "avg_steps": 22.53,
+          "avg_ms": 1758.8,
+          "oscillation_rate": 0.0
+        }
+      },
+      "overall": {
+        "n_cases": 45,
+        "exact_match": 0.3111,
+        "near_typo_rate": 0.6667,
+        "token_f1": 0.8485,
+        "avg_steps": 22.53,
+        "avg_ms": 1769.2,
+        "oscillation_rate": 0.0
+      }
+    },
+    "rate_driven_fast": {
+      "by_suite": {
+        "tech_single": {
+          "exact_match": 0.0,
+          "near_typo_rate": 0.8,
+          "token_f1": 0.7219,
+          "avg_steps": 11.73,
+          "avg_ms": 917.5,
+          "oscillation_rate": 0.0
+        },
+        "tech_multi": {
+          "exact_match": 0.0,
+          "near_typo_rate": 0.4,
+          "token_f1": 0.675,
+          "avg_steps": 11.4,
+          "avg_ms": 898.2,
+          "oscillation_rate": 0.0
+        },
+        "tech_cli": {
+          "exact_match": 0.0667,
+          "near_typo_rate": 0.9333,
+          "token_f1": 0.7974,
+          "avg_steps": 11.53,
+          "avg_ms": 901.5,
+          "oscillation_rate": 0.0667
+        }
+      },
+      "overall": {
+        "n_cases": 45,
+        "exact_match": 0.0222,
+        "near_typo_rate": 0.7111,
+        "token_f1": 0.7314,
+        "avg_steps": 11.56,
+        "avg_ms": 905.7,
+        "oscillation_rate": 0.0222
+      }
+    },
+    "rate_driven_hq": {
+      "by_suite": {
+        "tech_single": {
+          "exact_match": 0.0,
+          "near_typo_rate": 0.9333,
+          "token_f1": 0.7758,
+          "avg_steps": 14.13,
+          "avg_ms": 1101.1,
+          "oscillation_rate": 0.0667
+        },
+        "tech_multi": {
+          "exact_match": 0.0,
+          "near_typo_rate": 0.8,
+          "token_f1": 0.7514,
+          "avg_steps": 13.87,
+          "avg_ms": 1091.0,
+          "oscillation_rate": 0.0
+        },
+        "tech_cli": {
+          "exact_match": 0.3333,
+          "near_typo_rate": 0.6667,
+          "token_f1": 0.8407,
+          "avg_steps": 13.6,
+          "avg_ms": 1051.2,
+          "oscillation_rate": 0.0667
+        }
+      },
+      "overall": {
+        "n_cases": 45,
+        "exact_match": 0.1111,
+        "near_typo_rate": 0.8,
+        "token_f1": 0.7893,
+        "avg_steps": 13.87,
+        "avg_ms": 1081.1,
+        "oscillation_rate": 0.0444
+      }
+    },
+    "sample_outputs": [
+      {
+        "sampler": "baseline_24",
+        "suite": "tech_single",
+        "case_id": "ev_ts_0",
+        "steps": 24,
+        "exact": false,
+        "kws": [
+          "/opt/svc/pskov_scheduler_v1.conf"
+        ],
+        "pred": "Основной конфиг службыpskov-s-s находится по пути /opt/svc//s_s_v1.conf."
+      },
+      {
+        "sampler": "baseline_24",
+        "suite": "tech_single",
+        "case_id": "ev_ts_1",
+        "steps": 22,
+        "exact": true,
+        "kws": [
+          "/srv/cfg/cheb_tunnel_v1.toml"
+        ],
+        "pred": "Hlavní konfigurační soubor službyche-tunl je /srv/cfg/cheb_tunnel_v1.toml."
+      },
+      {
+        "sampler": "baseline_24",
+        "suite": "tech_multi",
+        "case_id": "ev_tm_0",
+        "steps": 22,
+        "exact": false,
+        "kws": [
+          "8443",
+          "HTTP/3-QUIC",
+          "/srv/cfg/vltava_broker_v2.json"
+        ],
+        "pred": "Служба vlt-bro-ber работает на порту 8443 (HTTP/3-QUIC), конфиг: /srv/cfg_vlt_b_v2.json."
+      },
+      {
+        "sampler": "baseline_24",
+        "suite": "tech_multi",
+        "case_id": "ev_tm_1",
+        "steps": 23,
+        "exact": false,
+        "kws": [
+          "7182",
+          "gRPC+mTLS",
+          "/srv/cfg/boiler_controller_v2.toml"
+        ],
+        "pred": "Služba-bo- controller běží na portu 7182 (gRPC+mTLS), konfigurace: /srv/cfg/bo_controller_v2.toml."
+      },
+      {
+        "sampler": "baseline_24",
+        "suite": "tech_cli",
+        "case_id": "ev_tc_0",
+        "steps": 22,
+        "exact": true,
+        "kws": [
+          "svcctl verify-mesh --unit client-cerny --grace 30s"
+        ],
+        "pred": "Выполни команду `svcctl verify-mesh --unit client-cerny --grace 30s` для службы client-cerny."
+      },
+      {
+        "sampler": "baseline_24",
+        "suite": "tech_cli",
+        "case_id": "ev_tc_1",
+        "steps": 22,
+        "exact": true,
+        "kws": [
+          "svcctl reload-pool --unit project-kingfisher --grace 15s"
+        ],
+        "pred": "Spusť příkaz `svcctl reload-pool --unit project-kingfisher --grace 15s` pro službu project-kingfish."
+      },
+      {
+        "sampler": "rate_driven_fast",
+        "suite": "tech_single",
+        "case_id": "ev_ts_0",
+        "steps": 12,
+        "exact": false,
+        "kws": [
+          "/opt/svc/pskov_scheduler_v1.conf"
+        ],
+        "pred": "Основной конфиг службы pspskov-s находится по пути /opt/s_v1.conf."
+      },
+      {
+        "sampler": "rate_driven_fast",
+        "suite": "tech_single",
+        "case_id": "ev_ts_1",
+        "steps": 12,
+        "exact": false,
+        "kws": [
+          "/srv/cfg/cheb_tunnel_v1.toml"
+        ],
+        "pred": "Hlavnní konfigurační službycheb je /srv/cfg/che_tun_vl."
+      },
+      {
+        "sampler": "rate_driven_fast",
+        "suite": "tech_multi",
+        "case_id": "ev_tm_0",
+        "steps": 12,
+        "exact": false,
+        "kws": [
+          "8443",
+          "HTTP/3-QUIC",
+          "/srv/cfg/vltava_broker_v2.json"
+        ],
+        "pred": "Служба vlt-broer работает на порту 8443 (HTTP/3-QUIC), конфиг: /srv/cfg_v2.json."
+      },
+      {
+        "sampler": "rate_driven_fast",
+        "suite": "tech_multi",
+        "case_id": "ev_tm_1",
+        "steps": 12,
+        "exact": false,
+        "kws": [
+          "7182",
+          "gRPC+mTLS",
+          "/srv/cfg/boiler_controller_v2.toml"
+        ],
+        "pred": "Služba bo-bo- controllerěží na port 7182RPCTLS), konfigacesrv/cfg/bo_v2.toml."
+      },
+      {
+        "sampler": "rate_driven_fast",
+        "suite": "tech_cli",
+        "case_id": "ev_tc_0",
+        "steps": 12,
+        "exact": false,
+        "kws": [
+          "svcctl verify-mesh --unit client-cerny --grace 30s"
+        ],
+        "pred": "Выполни команду `svcctl verify-mesh --unit-cern --grace 30s` для службы."
+      },
+      {
+        "sampler": "rate_driven_fast",
+        "suite": "tech_cli",
+        "case_id": "ev_tc_1",
+        "steps": 12,
+        "exact": false,
+        "kws": [
+          "svcctl reload-pool --unit project-kingfisher --grace 15s"
+        ],
+        "pred": "Spusť příkaz `svcctl reload-pool --unit project- --grace 15s` pro službu project-."
+      },
+      {
+        "sampler": "rate_driven_hq",
+        "suite": "tech_single",
+        "case_id": "ev_ts_0",
+        "steps": 13,
+        "exact": false,
+        "kws": [
+          "/opt/svc/pskov_scheduler_v1.conf"
+        ],
+        "pred": "Основной конфиг службы pspskov-s находится по пути /opt/s_v1.conf."
+      },
+      {
+        "sampler": "rate_driven_hq",
+        "suite": "tech_single",
+        "case_id": "ev_ts_1",
+        "steps": 16,
+        "exact": false,
+        "kws": [
+          "/srv/cfg/cheb_tunnel_v1.toml"
+        ],
+        "pred": "Hlavnní konfigurační službycheb-tunnel je /srv/cfg/cheb_tun_v1.toml."
+      },
+      {
+        "sampler": "rate_driven_hq",
+        "suite": "tech_multi",
+        "case_id": "ev_tm_0",
+        "steps": 16,
+        "exact": false,
+        "kws": [
+          "8443",
+          "HTTP/3-QUIC",
+          "/srv/cfg/vltava_broker_v2.json"
+        ],
+        "pred": "Служба vlt-bro-ber работает на порту 8443 (HTTP/3-QUIC), конфиг: /srv/cfg_vltro_v2.json."
+      },
+      {
+        "sampler": "rate_driven_hq",
+        "suite": "tech_multi",
+        "case_id": "ev_tm_1",
+        "steps": 16,
+        "exact": false,
+        "kws": [
+          "7182",
+          "gRPC+mTLS",
+          "/srv/cfg/boiler_controller_v2.toml"
+        ],
+        "pred": "Služba bo-bocontroller běží na portu 7182 (gRPC+mTLS), konfigurace: /srv/cfg/bo_controller_v2.toml."
+      },
+      {
+        "sampler": "rate_driven_hq",
+        "suite": "tech_cli",
+        "case_id": "ev_tc_0",
+        "steps": 14,
+        "exact": true,
+        "kws": [
+          "svcctl verify-mesh --unit client-cerny --grace 30s"
+        ],
+        "pred": "Выполни команду `svcctl verify-mesh --unit client-cerny --grace 30s` для службы-c."
+      },
+      {
+        "sampler": "rate_driven_hq",
+        "suite": "tech_cli",
+        "case_id": "ev_tc_1",
+        "steps": 15,
+        "exact": false,
+        "kws": [
+          "svcctl reload-pool --unit project-kingfisher --grace 15s"
+        ],
+        "pred": "Spusť příkaz `svcctl reload-pool --unit project-fisher --grace 15s` pro službu project-kingfisher."
+      }
+    ]
+  },
+  "exp_10_5b_json_canvas": {
+    "from_scratch": {
+      "n_cases": 18,
+      "json_valid_rate": 0.0,
+      "schema_valid_rate": 0.0,
+      "all_fields_exact_rate": 0.0,
+      "repaired_count": 0,
+      "avg_steps": 11.61,
+      "avg_ms": 908.4
+    },
+    "from_scratch_plus_repair": {
+      "n_cases": 18,
+      "json_valid_rate": 0.0556,
+      "schema_valid_rate": 0.0,
+      "all_fields_exact_rate": 0.0,
+      "repaired_count": 1,
+      "avg_steps": 13.17,
+      "avg_ms": 1032.3
+    },
+    "scaffold_canvas": {
+      "n_cases": 18,
+      "json_valid_rate": 1.0,
+      "schema_valid_rate": 1.0,
+      "all_fields_exact_rate": 0.2222,
+      "repaired_count": 12,
+      "avg_steps": 9.22,
+      "avg_ms": 715.6
+    },
+    "sample_outputs": [
+      {
+        "mode": "from_scratch",
+        "case_id": "ev_js_0",
+        "valid": false,
+        "exact": false,
+        "steps": 14,
+        "pred": "{\"tool\": \"restart_service\", \"service\": \"print-action-restart\", \"action\": \"drace_sec\": 5, \"dry"
+      },
+      {
+        "mode": "from_scratch",
+        "case_id": "ev_js_1",
+        "valid": false,
+        "exact": false,
+        "steps": 5,
+        "pred": "\""
+      },
+      {
+        "mode": "from_scratch_plus_repair",
+        "case_id": "ev_js_0",
+        "valid": false,
+        "exact": false,
+        "steps": 16,
+        "pred": "{\"tool\": \"restart_service\", \"service\": \"-print-action-restart\", \"action\": \"drain-reace_sec\": 25, \"dry_run\":"
+      },
+      {
+        "mode": "from_scratch_plus_repair",
+        "case_id": "ev_js_1",
+        "valid": false,
+        "exact": false,
+        "steps": 6,
+        "pred": "\""
+      },
+      {
+        "mode": "scaffold_canvas",
+        "case_id": "ev_js_0",
+        "valid": true,
+        "exact": false,
+        "steps": 8,
+        "pred": "{\"tool\": \"restart_service\", \"service\": \"office-printprint\", \"action\": \"drain-restart\", \"grace_sec\": 25, \"dry_run\": false}"
+      },
+      {
+        "mode": "scaffold_canvas",
+        "case_id": "ev_js_1",
+        "valid": true,
+        "exact": false,
+        "steps": 12,
+        "pred": "{\"tool\": \"inspect_endpoint\", \"service\": \"kurs-cache\", \"port\": 9042, \"protocol\": \"HTTP/3-QUIC\", \"config_path\": \"/etc/net/kurs_cache_v2.conf\"}"
+      }
+    ]
+  },
+  "exp_10_5c_python_canvas": {
+    "from_scratch": {
+      "n_cases": 15,
+      "ast_valid_rate": 0.6667,
+      "ast_and_values_exact_rate": 0.2667,
+      "avg_steps": 14.67,
+      "avg_ms": 1155.3
+    },
+    "scaffold_canvas": {
+      "n_cases": 15,
+      "ast_valid_rate": 1.0,
+      "ast_and_values_exact_rate": 0.5333,
+      "avg_steps": 9.4,
+      "avg_ms": 733.0
+    },
+    "sample_outputs": [
+      {
+        "mode": "from_scratch",
+        "case_id": "ev_py_0",
+        "ast_ok": false,
+        "kw_ok": false,
+        "steps": 14,
+        "pred": "def get_hhome_thermostat_endpoint() -> dict:\n    return {\"port\": 8819, \"proto\": \"WebSocket-WSS\", \"timeout_ms 0"
+      },
+      {
+        "mode": "from_scratch",
+        "case_id": "ev_py_1",
+        "ast_ok": true,
+        "kw_ok": false,
+        "steps": 14,
+        "pred": "def load_client_novak_cfg() -> tuple:\n    return (\"/srv/cfg/client_n_v1.toml\", 7420)"
+      },
+      {
+        "mode": "scaffold_canvas",
+        "case_id": "ev_py_0",
+        "ast_ok": true,
+        "kw_ok": true,
+        "steps": 10,
+        "pred": "def get_home_thermostat_endpoint() -> dict:\n    return {\"port\": 8819, \"proto\": \"WebSocket-WSS\", \"timeout_ms\": 1500}"
+      },
+      {
+        "mode": "scaffold_canvas",
+        "case_id": "ev_py_1",
+        "ast_ok": true,
+        "kw_ok": false,
+        "steps": 8,
+        "pred": "def load_client_novak_cfg() -> tuple:\n    return (\"srv/cfg/client_n_v1.toml\", 7420)"
+      }
+    ]
+  },
+  "exp_10_5d_targeted_repair": {
+    "broken_json": {
+      "n_cases": 18,
+      "repair_at_1_step": 0.5,
+      "repair_at_2_steps": 0.7222,
+      "repair_at_4_steps": 0.9444,
+      "avg_ms": 169.5
+    },
+    "broken_python": {
+      "n_cases": 15,
+      "repair_at_1_step": 0.9333,
+      "repair_at_2_steps": 1.0,
+      "repair_at_4_steps": 1.0,
+      "avg_ms": 88.1
+    },
+    "tech_1char_typo": {
+      "n_cases": 30,
+      "repair_at_1_step": 0.3,
+      "repair_at_2_steps": 0.6,
+      "repair_at_4_steps": 0.7333,
+      "avg_ms": 200.4
+    },
+    "sample_repairs": [
+      {
+        "type": "broken_json",
+        "fixed_at_step": 1,
+        "broken": "{\"tool\": \"restart_service\", \"service\": \"office-printer\", \"action\": \"drain-restart\", \"grace_sec\": 25, \"dry_run\": false,}",
+        "fixed": "{\"tool\": \"restart_service\", \"service\": \"office-printer\", \"action\": \"drain-restart\", \"grace_sec\": 25, \"dry_run\": false}"
+      },
+      {
+        "type": "broken_json",
+        "fixed_at_step": 1,
+        "broken": "{\"tool\": \"inspect_endpoint\", \"service\": \"kursk-cache\", \"port\": 9042, \"protocol\": \"HTTP/3-QUIC\", \"config_path\" \"/etc/net/kursk_cache_v2.conf\"}",
+        "fixed": "{\"tool\": \"inspect_endpoint\", \"service\": \"kursk-cache\", \"port\": 9042, \"protocol\": \"HTTP/3-QUIC\", \"config_path\": \"/etc/net/kursk_cache_v2.conf\"}"
+      },
+      {
+        "type": "broken_python",
+        "fixed_at_step": 1,
+        "broken": "def get_home_thermostat_endpoint() -> dict:\n    return {\"port\": 8819, \"proto\": \"WebSocket-WSS\", \"timeout_ms\": 1500",
+        "fixed": "def get_home_thermostat_endpoint() -> dict:\n    return {\"port\": 8819, \"proto\": \"WebSocket-WSS\", \"timeout_ms\": 1500}"
+      },
+      {
+        "type": "broken_python",
+        "fixed_at_step": 1,
+        "broken": "def load_client_novak_cfg() -> tuple:\n    return (\"/srv/cfg/client_novak_v1.toml\", 7420",
+        "fixed": "def load_client_novak_cfg() -> tuple:\n    return (\"/srv/cfg/client_novak_v1.toml\", 7420)"
+      },
+      {
+        "type": "tech_1char_typo",
+        "fixed_at_step": 0,
+        "broken": "Основной конфиг службы pskov-scheduler находится по пути /opt/svc/pskov_shceduler_v1.conf.",
+        "fixed": "Основной конфиг службы pskov-scheduler находится по пути /opt/svc/pskov_s_v1.conf."
+      },
+      {
+        "type": "tech_1char_typo",
+        "fixed_at_step": 0,
+        "broken": "Hlavní konfigurační soubor služby cheb-tunnel je /srv/cfg/cheb_utnnel_v1.toml.",
+        "fixed": "Hlavní konfigurační soubor služby cheb-tunnel je /srv/cfg/cheb_tun_v1.toml."
+      }
+    ]
+  },
+  "total_elapsed_sec": 1323.4
+}

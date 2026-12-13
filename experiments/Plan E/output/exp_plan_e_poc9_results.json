@@ -1,0 +1,634 @@
+{
+  "config": {
+    "model": "Qwen/Qwen3-0.6B",
+    "smoke": false,
+    "device": "cuda",
+    "dtype": "torch.bfloat16",
+    "block_size": 64,
+    "steps": 2800,
+    "lora_r": 48,
+    "top_mlp_keep": 0.67
+  },
+  "compression": {
+    "bpe": {
+      "old_vocab": 151936,
+      "kept_tokens": 36535,
+      "new_vocab_padded": 36544,
+      "vocab_reduction_pct": 75.95,
+      "roundtrip_ok": true,
+      "elapsed_sec": 2.9
+    },
+    "mlp": {
+      "applied": true,
+      "old_dff": 3072,
+      "new_dff": 2048,
+      "keep_ratio": 0.667,
+      "total_params_m": 427.56,
+      "est_q4_mb": 216.1
+    }
+  },
+  "train": {
+    "steps": 2800,
+    "trainable_params_m": 25.49,
+    "final_loss": 0.6501,
+    "final_stop_acc": 0.9967,
+    "final_ins_acc1": 0.4183,
+    "elapsed_sec": 1077.7
+  },
+  "exp_9a_equivalence": {
+    "pre_train": {
+      "label": "pre_train",
+      "dtype": "torch.bfloat16",
+      "checkpoints": {
+        "blocks=0_P=18": {
+          "max_h_diff": 0.857422,
+          "max_rate_diff": 0.0,
+          "stop_logit_diff": 0.002118
+        },
+        "blocks=1_P=37": {
+          "max_h_diff": 0.75,
+          "max_rate_diff": 0.0,
+          "stop_logit_diff": 0.001373
+        },
+        "blocks=2_P=56": {
+          "max_h_diff": 1.25,
+          "max_rate_diff": 0.0,
+          "stop_logit_diff": 0.001134
+        },
+        "blocks=4_P=94": {
+          "max_h_diff": 1.25,
+          "max_rate_diff": 0.0,
+          "stop_logit_diff": 0.002554
+        },
+        "blocks=8_P=170": {
+          "max_h_diff": 0.625,
+          "max_rate_diff": 0.0,
+          "stop_logit_diff": 0.001551
+        }
+      },
+      "rollback_max_h_diff": 1.5,
+      "rollback_max_rate_diff": 0.0,
+      "rollback_ms": 1.261,
+      "passed": false
+    },
+    "post_train": {
+      "label": "post_train",
+      "dtype": "torch.bfloat16",
+      "checkpoints": {
+        "blocks=0_P=18": {
+          "max_h_diff": 0.75,
+          "max_rate_diff": 0.069263,
+          "stop_logit_diff": 0.080728
+        },
+        "blocks=1_P=37": {
+          "max_h_diff": 0.375,
+          "max_rate_diff": 0.059711,
+          "stop_logit_diff": 0.159177
+        },
+        "blocks=2_P=56": {
+          "max_h_diff": 0.625,
+          "max_rate_diff": 0.122515,
+          "stop_logit_diff": 0.11112
+        },
+        "blocks=4_P=94": {
+          "max_h_diff": 0.625,
+          "max_rate_diff": 0.062382,
+          "stop_logit_diff": 0.012647
+        },
+        "blocks=8_P=170": {
+          "max_h_diff": 0.625,
+          "max_rate_diff": 0.050252,
+          "stop_logit_diff": 0.026957
+        }
+      },
+      "rollback_max_h_diff": 0.5,
+      "rollback_max_rate_diff": 0.090557,
+      "rollback_ms": 1.337,
+      "passed": false
+    }
+  },
+  "exp_9b_multiblock": {
+    "boundary_head_teacher_forced": {
+      "auroc": 0.9943,
+      "precision": 1.0,
+      "recall": 0.9444,
+      "f1": 0.9714,
+      "n_blocks": 99
+    },
+    "suites": {
+      "short_clm": {
+        "n_cases": 12,
+        "avg_tokens": 33.3,
+        "exact_block_count_rate": 1.0,
+        "block_count_mae": 0.0,
+        "premature_stop_rate": 0.0,
+        "runaway_rate": 0.0,
+        "overall_fact_kw_recall": 1.0,
+        "per_block_fact_recall": 1.0,
+        "token_f1_vs_ref": 0.8991,
+        "adj_block_word_jaccard": 0.0
+      },
+      "runbook_3to5": {
+        "n_cases": 15,
+        "avg_tokens": 168.6,
+        "exact_block_count_rate": 0.6667,
+        "block_count_mae": 0.333,
+        "premature_stop_rate": 0.0,
+        "runaway_rate": 0.3333,
+        "overall_fact_kw_recall": 0.6233,
+        "per_block_fact_recall": 0.5144,
+        "token_f1_vs_ref": 0.8385,
+        "adj_block_word_jaccard": 0.0636
+      },
+      "swap_clm": {
+        "n_cases": 9,
+        "avg_tokens": 150.7,
+        "exact_block_count_rate": 1.0,
+        "block_count_mae": 0.0,
+        "premature_stop_rate": 0.0,
+        "runaway_rate": 0.0,
+        "overall_fact_kw_recall": 0.6222,
+        "per_block_fact_recall": 0.5093,
+        "token_f1_vs_ref": 0.8298,
+        "adj_block_word_jaccard": 0.0475
+      },
+      "free_multi": {
+        "n_cases": 6,
+        "avg_tokens": 70.2,
+        "exact_block_count_rate": 0.0,
+        "block_count_mae": 1.333,
+        "premature_stop_rate": 0.8333,
+        "runaway_rate": 0.1667,
+        "overall_fact_kw_recall": 1.0,
+        "per_block_fact_recall": 1.0,
+        "token_f1_vs_ref": 0.2022,
+        "adj_block_word_jaccard": 0.6067
+      },
+      "free_short": {
+        "n_cases": 3,
+        "avg_tokens": 23.0,
+        "exact_block_count_rate": 1.0,
+        "block_count_mae": 0.0,
+        "premature_stop_rate": 0.0,
+        "runaway_rate": 0.0,
+        "overall_fact_kw_recall": 1.0,
+        "per_block_fact_recall": 1.0,
+        "token_f1_vs_ref": 0.4249,
+        "adj_block_word_jaccard": 0.0
+      }
+    },
+    "sample_trajectories": [
+      {
+        "suite": "short_clm",
+        "case_id": "ev_sh_0",
+        "lang": "ru",
+        "gt_blocks": 1,
+        "pred_blocks": 1,
+        "n_tokens": 38,
+        "stop_reason": "eos_head",
+        "p_eos_trace": [
+          1.0
+        ],
+        "kw_hit": 1.0,
+        "preview_blocks": [
+          "Службаryazan-prof слушает порт 8347 по протоколу WebSocket-WSS (владелец: team-sec)."
+        ]
+      },
+      {
+        "suite": "short_clm",
+        "case_id": "ev_sh_1",
+        "lang": "cs",
+        "gt_blocks": 1,
+        "pred_blocks": 1,
+        "n_tokens": 38,
+        "stop_reason": "eos_head",
+        "p_eos_trace": [
+          1.0
+        ],
+        "kw_hit": 1.0,
+        "preview_blocks": [
+          "Služba attic-fanache naslouchá na portu 8443 přes protokol gRPC+mTLS (tým: team-sec)."
+        ]
+      },
+      {
+        "suite": "runbook_3to5",
+        "case_id": "ev_rb_0",
+        "lang": "ru",
+        "gt_blocks": 3,
+        "pred_blocks": 3,
+        "n_tokens": 147,
+        "stop_reason": "eos_head",
+        "p_eos_trace": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "kw_hit": 0.75,
+        "preview_blocks": [
+          "Шаг 1 (Сеть): Проверь, что kirov-b-b доступен на порту 9042 по протоколу WebSocket-WSS. Ответственная команда ",
+          " Шаг 2 (Конфигурация): Открой основигонной файл /etc/net/kirov_broker_v1.json и проверь параметры подключения ",
+          " Шаг 3 (Восстановление): Выполни безопасный перезапуск командой `svcctl flush-wal --irok-b --grace 30s` и дожд"
+        ]
+      },
+      {
+        "suite": "runbook_3to5",
+        "case_id": "ev_rb_1",
+        "lang": "cs",
+        "gt_blocks": 4,
+        "pred_blocks": 4,
+        "n_tokens": 190,
+        "stop_reason": "eos_head",
+        "p_eos_trace": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "kw_hit": 0.6,
+        "preview_blocks": [
+          "Krok 1 (Síť): Ověř, že služba kon-ž běží na portu 8620 s protokolem JSON-RPC-TLS.",
+          " Krok 2 (Konfigurace): Zkontroluj hlavní soubor /etc/net/krkonose-bridge_v1.toml a ověř platnost parametrů i č",
+          " Krok 3 (Obnova): Spusť řízený restart příkazem `svcctl-cert rotateunit ----grace 15s` a vyprázdněj vyjistní f",
+          " Krok 4 (Kontrola): V monitoringu potvrď metriku tls_handshake_ok == 1 pro kon-bridge a označ incident jakošý."
+        ]
+      },
+      {
+        "suite": "swap_clm",
+        "case_id": "ev_sw_0",
+        "lang": "ru",
+        "gt_blocks": 3,
+        "pred_blocks": 3,
+        "n_tokens": 143,
+        "stop_reason": "eos_head",
+        "p_eos_trace": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "kw_hit": 0.75,
+        "preview_blocks": [
+          "Шаг 1 (Сеть): Проверь, что служба-mailbox-node доступен на порту 8443 по протоколу WebSocket-WSS. Ответстван —",
+          ". Шаг 2 (Конфигурация): Открой /etc/net/mailbox_node_v1.json и проверим параметры подключения и лимьмаутов.",
+          " Шаг 3 (Восстановление): Выполни безопасный перезапускление командой `svcctl rotate-cert --unit-mailbox-node -"
+        ]
+      },
+      {
+        "suite": "swap_clm",
+        "case_id": "ev_sw_1",
+        "lang": "cs",
+        "gt_blocks": 4,
+        "pred_blocks": 4,
+        "n_tokens": 185,
+        "stop_reason": "eos_head",
+        "p_eos_trace": [
+          0.0,
+          0.0,
+          0.0,
+          0.6914
+        ],
+        "kw_hit": 0.8,
+        "preview_blocks": [
+          "Krok 1 (Kíť): Ověří, službaba portu 9042 s protokolem WebSocket-WSS. Správcem je team-data.",
+          " Krok 2 (Konfigurace): Zkontroluj hlavní soubor /etc/ops/client_cerny_v1.toml a ověř platnost paramů i paramet",
+          " Krok 3 (Obnova): Spusť řízený restart příkazem `svcctl rotate-cert --unit-cern --grace 30s` a vyčke na",
+          " čist čisté vyprázdnění. Krok 4 (Kontrola): V monitoringu potvrď metriku p99_latency_ms < 45 pro client-ceny o"
+        ]
+      },
+      {
+        "suite": "free_multi",
+        "case_id": "free_multi_24",
+        "lang": "en",
+        "gt_blocks": 4,
+        "pred_blocks": 6,
+        "n_tokens": 82,
+        "stop_reason": "repeat_guard",
+        "p_eos_trace": [
+          0.0,
+          0.0,
+          0.0007,
+          0.002,
+          0.007,
+          0.3214,
+          0.3848
+        ],
+        "kw_hit": 1.0,
+        "preview_blocks": [
+          "Step 1 (Network): Verify that the is a. The.",
+          " Step 2 (Network):): Confirm in the that the memory is.",
+          " Step 3 ( (Network):): Step ",
+          "4 (Network): Step. Step 5 (Network): Step",
+          " 6. Step 6 (Network): Step 6."
+        ]
+      },
+      {
+        "suite": "free_multi",
+        "case_id": "free_multi_25",
+        "lang": "en",
+        "gt_blocks": 4,
+        "pred_blocks": 3,
+        "n_tokens": 127,
+        "stop_reason": "repeat_guard",
+        "p_eos_trace": [
+          0.0056,
+          0.0761,
+          0.0009,
+          0.0943
+        ],
+        "kw_hit": 1.0,
+        "preview_blocks": [
+          "TCP is a network that allows to both send data, that is, the network can be sent data, and it allows way to se",
+          " allows to send data, and it is a that while UDP allows to send data through the network, and allows to send d",
+          " is a network that allows to send data through the network. is key is between TCP and UDP. is allows to send d"
+        ]
+      },
+      {
+        "suite": "free_short",
+        "case_id": "free_short_8",
+        "lang": "en",
+        "gt_blocks": 1,
+        "pred_blocks": 1,
+        "n_tokens": 24,
+        "stop_reason": "eos_head",
+        "p_eos_trace": [
+          0.9968
+        ],
+        "kw_hit": 1.0,
+        "preview_blocks": [
+          " HTTP status 429 is a common server error that indicates the server should request multiple requests at once. "
+        ]
+      },
+      {
+        "suite": "free_short",
+        "case_id": "free_short_9",
+        "lang": "en",
+        "gt_blocks": 1,
+        "pred_blocks": 1,
+        "n_tokens": 25,
+        "stop_reason": "repeat_guard",
+        "p_eos_trace": [
+          0.0088,
+          0.0001
+        ],
+        "kw_hit": 1.0,
+        "preview_blocks": [
+          " RAM is a memory. RAM is a type of memory that stores information and data and is used for storing information"
+        ]
+      }
+    ]
+  },
+  "exp_9c_backward_revision": {
+    "n_cases": 12,
+    "block0_v1_initial_rate": 1.0,
+    "old_v1_erased_rate": 1.0,
+    "new_v2_patched_rate": 0.5,
+    "block1_v2_coherent_rate": 0.75,
+    "end_to_end_revision_success": 0.4167,
+    "unfreeze_kv_slice_ms_avg": 1.3406,
+    "sample_trajectories": [
+      {
+        "case_id": "ev_rev_0",
+        "lang": "ru",
+        "v1_bad_kw": [
+          "9455",
+          "HTTP/3-QUIC"
+        ],
+        "v2_good_kw": [
+          "7182",
+          "WebSocket-WSS"
+        ],
+        "b0_before_v1": "Шаг 1 (Сеть): Проверь, что veles-- доступен на порту 9455 по протоколу HTTP/3-QUIC.",
+        "b0_after_patch_v2": "Шаг 1 (Сеть): Проверь, что veles-- доступен на порту 7182 по протоколу WebSocket-WSS.",
+        "b1_continuation": " Шаг 2 (Конфигуция): Открой основной файл /srv/cfg/veleses_compiler_v1.json и убедись, там прописан 7",
+        "p_eos_b1": 1.0,
+        "erased": true,
+        "patched": true,
+        "b1_ok": false
+      },
+      {
+        "case_id": "ev_rev_1",
+        "lang": "cs",
+        "v1_bad_kw": [
+          "7420",
+          "gRPC+mTLS"
+        ],
+        "v2_good_kw": [
+          "9455",
+          "AMQP-TLS"
+        ],
+        "b0_before_v1": "Krok 1 (Síť): Obažba- nasž bží na portu 7420 s protokolem gRPC+mTLS.",
+        "b0_after_patch_v2": "Krok 1 (Síť): Ověžba/etc//oping__v1.json a potist, že nasž bží na portu 94555 s protokolem AMQP-TTLS.",
+        "b1_continuation": " Krok 2 (Konfigurace): Ověři /etc//opava_ing__v1.json a potvrď, že obsahuje port 94555 a protokol AMQP-TLS.",
+        "p_eos_b1": 1.0,
+        "erased": true,
+        "patched": false,
+        "b1_ok": true
+      },
+      {
+        "case_id": "ev_rev_2",
+        "lang": "en",
+        "v1_bad_kw": [
+          "9173",
+          "AMQP-TLS"
+        ],
+        "v2_good_kw": [
+          "8620",
+          "WebSocket-WSS"
+        ],
+        "b0_before_v1": "Step 1 (Network): Verify that praha-cdn is reachable on port 9173 using AMQP-TLS.",
+        "b0_after_patch_v2": "Step 1 (Network): Verify that praha-cdn is reachable on port 8620 using Webocket-WSS.",
+        "b1_continuation": " Step 2 (Config): Open /srv/cfg/prora__c_c_c1_v1.yaml and confirm it points to port 8620 over WebSocket-WSS.",
+        "p_eos_b1": 1.0,
+        "erased": true,
+        "patched": false,
+        "b1_ok": true
+      },
+      {
+        "case_id": "ev_rev_3",
+        "lang": "ru",
+        "v1_bad_kw": [
+          "7182",
+          "WebSocket-WSS"
+        ],
+        "v2_good_kw": [
+          "8819",
+          "gRPC+mTLS"
+        ],
+        "b0_before_v1": "Шаг 1 (Сеть): Проверь, что client-soboda доступен на порту 7182 по протоколу WebSocket-WSS.",
+        "b0_after_patch_v2": "Шаг 1 (Сеть): Проверь, что client-svoboda доступен на порту 8189 по протоколу gRPC+mTLS.",
+        "b1_continuation": " Шаг 2 (Конфигурация): Открой /etc/ops/client_soda_v1.toml и убедись, что там прописан порт 819",
+        "p_eos_b1": 1.0,
+        "erased": true,
+        "patched": false,
+        "b1_ok": false
+      }
+    ]
+  },
+  "exp_9d_scaling_8k": {
+    "device": "cuda",
+    "dtype": "torch.bfloat16",
+    "prompt_len": 32,
+    "clm_len": 128,
+    "blockwise": {
+      "B=64": {
+        "L=64": {
+          "step_ms": 73.02,
+          "commit_ms": 72.19,
+          "est_total_sec": 0.95,
+          "est_tok_per_sec": 67.5,
+          "kv_cache_mb": 10.4,
+          "peak_vram_mb": 1041.3
+        },
+        "L=256": {
+          "step_ms": 82.41,
+          "commit_ms": 70.09,
+          "est_total_sec": 3.92,
+          "est_tok_per_sec": 65.4,
+          "kv_cache_mb": 31.4,
+          "peak_vram_mb": 1066.3
+        },
+        "L=512": {
+          "step_ms": 71.93,
+          "commit_ms": 70.97,
+          "est_total_sec": 8.03,
+          "est_tok_per_sec": 63.8,
+          "kv_cache_mb": 59.4,
+          "peak_vram_mb": 1116.0
+        },
+        "L=1024": {
+          "step_ms": 71.54,
+          "commit_ms": 69.73,
+          "est_total_sec": 15.49,
+          "est_tok_per_sec": 66.1,
+          "kv_cache_mb": 115.4,
+          "peak_vram_mb": 1166.5
+        },
+        "L=2048": {
+          "step_ms": 71.8,
+          "commit_ms": 70.77,
+          "est_total_sec": 30.36,
+          "est_tok_per_sec": 67.5,
+          "kv_cache_mb": 227.4,
+          "peak_vram_mb": 1294.8
+        },
+        "L=4096": {
+          "step_ms": 72.1,
+          "commit_ms": 71.53,
+          "est_total_sec": 60.21,
+          "est_tok_per_sec": 68.0,
+          "kv_cache_mb": 451.4,
+          "peak_vram_mb": 1554.9
+        },
+        "L=8192": {
+          "step_ms": 72.26,
+          "commit_ms": 72.34,
+          "est_total_sec": 120.2,
+          "est_tok_per_sec": 68.2,
+          "kv_cache_mb": 899.4,
+          "peak_vram_mb": 2075.8
+        }
+      },
+      "B=128": {
+        "L=256": {
+          "step_ms": 71.01,
+          "commit_ms": 70.89,
+          "est_total_sec": 2.72,
+          "est_tok_per_sec": 94.0,
+          "kv_cache_mb": 31.4,
+          "peak_vram_mb": 1100.8
+        },
+        "L=512": {
+          "step_ms": 71.53,
+          "commit_ms": 71.73,
+          "est_total_sec": 5.44,
+          "est_tok_per_sec": 94.1,
+          "kv_cache_mb": 59.4,
+          "peak_vram_mb": 1118.6
+        },
+        "L=1024": {
+          "step_ms": 71.18,
+          "commit_ms": 71.18,
+          "est_total_sec": 10.87,
+          "est_tok_per_sec": 94.2,
+          "kv_cache_mb": 115.4,
+          "peak_vram_mb": 1169.8
+        },
+        "L=2048": {
+          "step_ms": 71.03,
+          "commit_ms": 71.58,
+          "est_total_sec": 21.68,
+          "est_tok_per_sec": 94.4,
+          "kv_cache_mb": 227.4,
+          "peak_vram_mb": 1297.4
+        },
+        "L=4096": {
+          "step_ms": 74.67,
+          "commit_ms": 81.36,
+          "est_total_sec": 43.36,
+          "est_tok_per_sec": 94.5,
+          "kv_cache_mb": 451.4,
+          "peak_vram_mb": 1558.3
+        },
+        "L=8192": {
+          "step_ms": 74.5,
+          "commit_ms": 74.1,
+          "est_total_sec": 88.72,
+          "est_tok_per_sec": 92.3,
+          "kv_cache_mb": 899.4,
+          "peak_vram_mb": 2078.7
+        }
+      }
+    },
+    "monolithic": {
+      "L=64": {
+        "step_ms": 73.76,
+        "est_steps": 24,
+        "est_total_sec": 1.77,
+        "peak_vram_mb": 1064.4,
+        "oom": false
+      },
+      "L=256": {
+        "step_ms": 72.76,
+        "est_steps": 32,
+        "est_total_sec": 2.33,
+        "peak_vram_mb": 1081.1,
+        "oom": false
+      },
+      "L=512": {
+        "step_ms": 74.47,
+        "est_steps": 36,
+        "est_total_sec": 2.68,
+        "peak_vram_mb": 1100.2,
+        "oom": false
+      },
+      "L=1024": {
+        "step_ms": 77.37,
+        "est_steps": 40,
+        "est_total_sec": 3.09,
+        "peak_vram_mb": 1127.3,
+        "oom": false
+      },
+      "L=2048": {
+        "step_ms": 132.05,
+        "est_steps": 44,
+        "est_total_sec": 5.81,
+        "peak_vram_mb": 1195.3,
+        "oom": false
+      },
+      "L=4096": {
+        "step_ms": 338.86,
+        "est_steps": 48,
+        "est_total_sec": 16.27,
+        "peak_vram_mb": 1354.9,
+        "oom": false
+      },
+      "L=8192": {
+        "step_ms": 1110.69,
+        "est_steps": 52,
+        "est_total_sec": 57.76,
+        "peak_vram_mb": 1784.0,
+        "oom": false
+      }
+    }
+  },
+  "total_elapsed_sec": 1764.9
+}
