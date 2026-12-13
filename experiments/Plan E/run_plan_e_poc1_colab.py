@@ -34,6 +34,7 @@ def _run(cmd: List[str], check: bool = True) -> int:
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Run Plan E PoC 1 on Google Colab GPU")
     p.add_argument("--script", type=str, default="exp_plan_e_poc1.py", help="Script in experiments/Plan E/")
+    p.add_argument("--extra-files", type=str, nargs="*", default=[], help="Extra helper .py files in experiments/Plan E/ to upload to /content/")
     p.add_argument("--gpu", type=str, default="T4", choices=["T4", "L4", "A100"])
     p.add_argument("--fallback-gpu", type=str, default="L4", choices=["", "T4", "L4", "A100"])
     p.add_argument("--auth", type=str, default="oauth2", choices=["oauth2", "adc"])
@@ -74,6 +75,11 @@ def main() -> None:
             raise RuntimeError(f"Failed to allocate Colab VM (tried: {gpu_plan})")
 
         _run(_colab_cmd(args.auth, "upload", "-s", session_name, str(poc_script), f"/content/{args.script}"))
+        for ef in args.extra_files:
+            ef_path = PLAN_E_DIR / ef
+            if not ef_path.exists():
+                raise FileNotFoundError(f"Extra file not found: {ef_path}")
+            _run(_colab_cmd(args.auth, "upload", "-s", session_name, str(ef_path), f"/content/{ef_path.name}"))
 
         remote_json = f"/content/{stem}_results.json"
         remote_py = f"""

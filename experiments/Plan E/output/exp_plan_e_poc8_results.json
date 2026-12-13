@@ -1,0 +1,560 @@
+{
+  "meta": {
+    "model_id": "Qwen/Qwen3-0.6B",
+    "device": "cuda",
+    "dtype": "torch.bfloat16",
+    "smoke": false,
+    "ef_steps": 3200,
+    "ef_train_sec": 1221.1,
+    "ef_final_loss": 0.6316,
+    "total_elapsed_sec": 2178.0
+  },
+  "compression": {
+    "bpe": {
+      "old_vocab": 151936,
+      "kept_tokens": 37038,
+      "new_vocab_padded": 37056,
+      "vocab_reduction_pct": 75.61,
+      "roundtrip_ok": true,
+      "elapsed_sec": 3.3
+    },
+    "top_mlp": {
+      "applied": true,
+      "old_dff": 3072,
+      "new_dff": 2048,
+      "keep_ratio": 0.667,
+      "total_params_m": 428.08,
+      "est_q4_mb": 216.4
+    }
+  },
+  "exp_8a_retrieval": {
+    "winner": "hybrid_slot_subspace",
+    "baseline_gr8_zero_param": {
+      "N=30": {
+        "R@1": 0.6333,
+        "R@3": 0.8167,
+        "R@5": 0.95,
+        "MRR": 0.7535
+      },
+      "N=200": {
+        "R@1": 0.5267,
+        "R@3": 0.6933,
+        "R@5": 0.75,
+        "MRR": 0.6345
+      },
+      "N=1000": {
+        "R@1": 0.5133,
+        "R@3": 0.6533,
+        "R@5": 0.6867,
+        "MRR": 0.5987
+      },
+      "N=2000": {
+        "R@1": 0.51,
+        "R@3": 0.6467,
+        "R@5": 0.68,
+        "MRR": 0.5897
+      }
+    },
+    "dense_resmlp": {
+      "train": {
+        "params": 593539,
+        "params_m": 0.594,
+        "final_loss": 0.001,
+        "train_sec": 57.2
+      },
+      "eval": {
+        "by_scale": {
+          "N=30": {
+            "R@1": 1.0,
+            "R@3": 1.0,
+            "R@5": 1.0,
+            "MRR": 1.0,
+            "CrossLing_R@1": 1.0
+          },
+          "N=200": {
+            "R@1": 0.92,
+            "R@3": 0.9767,
+            "R@5": 0.9867,
+            "MRR": 0.9507,
+            "CrossLing_R@1": 0.895
+          },
+          "N=1000": {
+            "R@1": 0.8767,
+            "R@3": 0.9433,
+            "R@5": 0.9633,
+            "MRR": 0.9129,
+            "CrossLing_R@1": 0.845
+          },
+          "N=2000": {
+            "R@1": 0.8667,
+            "R@3": 0.92,
+            "R@5": 0.94,
+            "MRR": 0.8985,
+            "CrossLing_R@1": 0.83
+          }
+        },
+        "multi_chunk_both_top2_at_1k": 0.0833,
+        "multi_chunk_both_top3_at_1k": 0.0833,
+        "not_projection_flip_rate": 1.0,
+        "index_ms_per_card_proj": 0.15,
+        "query_ms_at_1k": 0.034,
+        "ram_10k_cards_fp16_mb": 4.88
+      }
+    },
+    "hybrid_slot_subspace": {
+      "train": {
+        "params": 645900,
+        "params_m": 0.646,
+        "final_loss": 0.0031,
+        "train_sec": 64.0
+      },
+      "eval": {
+        "by_scale": {
+          "N=30": {
+            "R@1": 1.0,
+            "R@3": 1.0,
+            "R@5": 1.0,
+            "MRR": 1.0,
+            "CrossLing_R@1": 1.0
+          },
+          "N=200": {
+            "R@1": 0.95,
+            "R@3": 0.98,
+            "R@5": 0.9867,
+            "MRR": 0.9674,
+            "CrossLing_R@1": 0.935
+          },
+          "N=1000": {
+            "R@1": 0.88,
+            "R@3": 0.9467,
+            "R@5": 0.9567,
+            "MRR": 0.9146,
+            "CrossLing_R@1": 0.84
+          },
+          "N=2000": {
+            "R@1": 0.8367,
+            "R@3": 0.91,
+            "R@5": 0.9433,
+            "MRR": 0.881,
+            "CrossLing_R@1": 0.775
+          }
+        },
+        "multi_chunk_both_top2_at_1k": 0.6389,
+        "multi_chunk_both_top3_at_1k": 0.6944,
+        "not_projection_flip_rate": 0.9444,
+        "index_ms_per_card_proj": 0.155,
+        "query_ms_at_1k": 0.399,
+        "ram_10k_cards_fp16_mb": 9.77
+      }
+    },
+    "colbert_lite_hybrid": {
+      "train": {
+        "params": 774277,
+        "params_m": 0.774,
+        "final_loss": 0.0014,
+        "train_sec": 69.7
+      },
+      "eval": {
+        "by_scale": {
+          "N=30": {
+            "R@1": 1.0,
+            "R@3": 1.0,
+            "R@5": 1.0,
+            "MRR": 1.0,
+            "CrossLing_R@1": 1.0
+          },
+          "N=200": {
+            "R@1": 0.9467,
+            "R@3": 0.99,
+            "R@5": 0.9967,
+            "MRR": 0.9683,
+            "CrossLing_R@1": 0.93
+          },
+          "N=1000": {
+            "R@1": 0.9233,
+            "R@3": 0.9733,
+            "R@5": 0.98,
+            "MRR": 0.9507,
+            "CrossLing_R@1": 0.9
+          },
+          "N=2000": {
+            "R@1": 0.9133,
+            "R@3": 0.96,
+            "R@5": 0.9667,
+            "MRR": 0.9385,
+            "CrossLing_R@1": 0.89
+          }
+        },
+        "multi_chunk_both_top2_at_1k": 0.1389,
+        "multi_chunk_both_top3_at_1k": 0.1944,
+        "not_projection_flip_rate": 1.0,
+        "index_ms_per_card_proj": 0.212,
+        "query_ms_at_1k": 2.678,
+        "ram_10k_cards_fp16_mb": 49.73
+      }
+    }
+  },
+  "exp_8b_memory_dynamics": {
+    "base_active_before": 1000,
+    "active_after_ops": 1044,
+    "oneshot_written": 36,
+    "oneshot_write_ms_avg": 24.22,
+    "oneshot_R@1": 0.725,
+    "oneshot_R@3": 0.775,
+    "dedup_threshold_calibrated": 0.8842,
+    "mean_dup_card_sim": 0.989,
+    "mean_sibling_card_sim": 0.7794,
+    "true_duplicate_reject_rate": 0.95,
+    "distinct_sibling_accept_rate": 0.9,
+    "update_v2_top1_rate": 0.9,
+    "update_v1_leak_rate": 0.0,
+    "delete_ghost_hit_rate": 0.0,
+    "delete_sim_before_avg": 0.8207,
+    "delete_sim_after_avg": 0.7572,
+    "base_bank_retention_R@1": 0.86
+  },
+  "exp_8c_trigger_calibration": {
+    "cal_pos_sim1_mean": 0.8055,
+    "cal_pos_sim1_min": 0.5497,
+    "cal_neg_sim1_mean": 0.5383,
+    "cal_neg_sim1_max": 0.6118,
+    "cal_pos_delta_attn_top": 0.0883,
+    "cal_neg_delta_attn_top": 0.0152,
+    "cfg": {
+      "tau_high": 0.7319,
+      "tau_low": 0.6219,
+      "tau_ent": 3.0379,
+      "tau_attn_mid": 0.18,
+      "tau_verify_attn": 0.0518,
+      "tau_very_high": 0.8119,
+      "multi_ratio_2": 0.74,
+      "multi_ratio_3": 0.8
+    }
+  },
+  "exp_8c_closed_loop": {
+    "systems": {
+      "always_off": {
+        "single_fact_1k": 0.0,
+        "multi_chunk_1k": 0.0,
+        "oneshot_live": 0.0,
+        "update_v2_live": 0.0,
+        "update_v1_leak": 0.0,
+        "free_qa_f1": 0.1111,
+        "free_qa_clean": 1.0,
+        "avg_total_ms": 1962.9
+      },
+      "naive_top2": {
+        "single_fact_1k": 0.3889,
+        "multi_chunk_1k": 0.0833,
+        "oneshot_live": 0.3333,
+        "update_v2_live": 0.3333,
+        "update_v1_leak": 0.0,
+        "free_qa_f1": 0.1323,
+        "free_qa_clean": 1.0,
+        "avg_total_ms": 2060.6
+      },
+      "autonomous": {
+        "single_fact_1k": 0.2222,
+        "multi_chunk_1k": 0.0833,
+        "oneshot_live": 0.1667,
+        "update_v2_live": 0.0,
+        "update_v1_leak": 0.0,
+        "free_qa_f1": 0.1427,
+        "free_qa_clean": 1.0,
+        "avg_total_ms": 2279.2
+      },
+      "oracle": {
+        "single_fact_1k": 0.6111,
+        "multi_chunk_1k": 0.1667,
+        "oneshot_live": 0.8333,
+        "update_v2_live": 0.8333,
+        "update_v1_leak": 0.0,
+        "free_qa_f1": 0.1111,
+        "free_qa_clean": 1.0,
+        "avg_total_ms": 2033.5
+      }
+    },
+    "trigger": {
+      "stage1": {
+        "precision": 1.0,
+        "recall": 0.9524,
+        "f1": 0.9756
+      },
+      "stage2_final": {
+        "precision": 1.0,
+        "recall": 0.9524,
+        "f1": 0.9756
+      },
+      "stage1_counts": {
+        "tp": 40,
+        "fp": 0,
+        "fn": 2,
+        "tn": 12
+      },
+      "stage2_counts": {
+        "tp": 40,
+        "fp": 0,
+        "fn": 2,
+        "tn": 12
+      },
+      "stage2_fp_reject_rate": 0.0,
+      "avg_search_ms": 1.69,
+      "avg_verify_ms": 155.77
+    },
+    "trajectories": [
+      {
+        "group": "single_fact_1k",
+        "prompt": "Na jakém portu běží služba krypton-ledger?",
+        "expected_kw": [
+          "2100"
+        ],
+        "auto": {
+          "text": "kryptonledler-proxy nasllouchá na TCP port 6207.",
+          "pre_draft": "na",
+          "stage1_fired": true,
+          "stage1_reason": "mid_sim_epistemic",
+          "stage2_accepted": true,
+          "sim1": 0.7092,
+          "sim2": 0.6959,
+          "delta_attn_top": 0.1285,
+          "delta_ent": 0.3949,
+          "retrieved_ids": [
+            "ev_krypton-ledger_port_v1",
+            "ev_kazan-dispatch_port_v1",
+            "ev_decin-alert_port_v1"
+          ],
+          "search_ms": 1.65,
+          "verify_ms": 157.62,
+          "total_ms": 2262.9,
+          "steps_run": 25
+        },
+        "oracle_text": "krypton ledl naslouchá na TCP port 2100.",
+        "off_text": "cryptonledgerl nasouchá na port."
+      },
+      {
+        "group": "single_fact_1k",
+        "prompt": "Kde najdu konfigurační soubor pro krypton-ledger?",
+        "expected_kw": [
+          "/srv/conf/krypton_ledger_v1.toml"
+        ],
+        "auto": {
+          "text": "Kfiguraceonleduranled je v souboru /etc/srv/liberee_sync_v1.ini.",
+          "pre_draft": "ur",
+          "stage1_fired": true,
+          "stage1_reason": "mid_sim_epistemic",
+          "stage2_accepted": true,
+          "sim1": 0.7174,
+          "sim2": 0.7061,
+          "delta_attn_top": 0.2178,
+          "delta_ent": 1.5665,
+          "retrieved_ids": [
+            "ev_decin-alert_config_v1",
+            "ev_kazan-dispatch_config_v1",
+            "ev_liberec-sync_config_v1"
+          ],
+          "search_ms": 1.69,
+          "verify_ms": 158.58,
+          "total_ms": 2398.5,
+          "steps_run": 27
+        },
+        "oracle_text": "konfigurace kryptonled ledger pro vur je v souboru /srv/conf/krypton__v1.toml.",
+        "off_text": "Konfigurace kon ledger je vurouburace v soubor konfigledur."
+      },
+      {
+        "group": "single_fact_1k",
+        "prompt": "Služba krypton-ledger hlásí chybu E409, jak to opravit?",
+        "expected_kw": [
+          "flush",
+          "/var/tmp/krypton_ledger.wal"
+        ],
+        "auto": {
+          "text": "При chybě E409 pro kryptonledler spusť: flush /var/tmp/kazan_dis.w.wal.",
+          "pre_draft": "4",
+          "stage1_fired": true,
+          "stage1_reason": "fast_high_sim",
+          "stage2_accepted": true,
+          "sim1": 0.7732,
+          "sim2": 0.6881,
+          "delta_attn_top": 0.1713,
+          "delta_ent": -0.4957,
+          "retrieved_ids": [
+            "ev_krypton-ledger_fix_v1",
+            "ev_kazan-dispatch_fix_v1"
+          ],
+          "search_ms": 1.66,
+          "verify_ms": 155.09,
+          "total_ms": 2443.0,
+          "steps_run": 28
+        },
+        "oracle_text": "При chybě E409 pro krypton-ledler spault spť: flush /var/tmp/krypton_ledler.wal.",
+        "off_text": "Chybě E409 pro cryptonledler sp. spusť: sp"
+      },
+      {
+        "group": "multi_chunk_1k",
+        "prompt": "Назови TCP порт и путь к файлу конфигурации для krypton-ledger.",
+        "expected_kw": [
+          "2100",
+          "/srv/conf/krypton_ledger_v1.toml"
+        ],
+        "auto": {
+          "text": "Crypton lederk-proxy слушает порт 1, конфиг лежит в /var/lib/ops/conf/kazan_dispatch_v1.conf.toml.",
+          "pre_draft": "пор",
+          "stage1_fired": true,
+          "stage1_reason": "mid_sim_epistemic",
+          "stage2_accepted": true,
+          "sim1": 0.6616,
+          "sim2": 0.5874,
+          "delta_attn_top": 0.1063,
+          "delta_ent": -0.28,
+          "retrieved_ids": [
+            "ev_krypton-ledger_config_v1",
+            "ev_kazan-dispatch_config_v1"
+          ],
+          "search_ms": 1.64,
+          "verify_ms": 153.33,
+          "total_ms": 2444.7,
+          "steps_run": 28
+        },
+        "oracle_text": "krypton ledroller слушает порт 2100, конфиг лежит в /srv/conf/_krypton__vault_v1.toml.",
+        "off_text": "kryptonедault слушает порт 64, конффиг лежит в //etc//ит"
+      },
+      {
+        "group": "multi_chunk_1k",
+        "prompt": "Uveď TCP port a cestu ke konfiguračnímu souboru pro nordic-beacon.",
+        "expected_kw": [
+          "3173",
+          "/etc/local/nordic_beacon_v1.yaml"
+        ],
+        "auto": {
+          "text": "nordic-be beacon naslouchlá na portu 3173, konfigurace je v /etc/local/nordic_bea_v1.yaml.",
+          "pre_draft": "l",
+          "stage1_fired": true,
+          "stage1_reason": "mid_sim_epistemic",
+          "stage2_accepted": true,
+          "sim1": 0.6544,
+          "sim2": 0.6487,
+          "delta_attn_top": 0.1356,
+          "delta_ent": 0.1638,
+          "retrieved_ids": [
+            "ev_nordic-beacon_config_v1",
+            "ev_nordic-beacon_port_v1"
+          ],
+          "search_ms": 1.67,
+          "verify_ms": 152.28,
+          "total_ms": 2292.7,
+          "steps_run": 26
+        },
+        "oracle_text": "nordic beacon naslouchá na portu 3173, konfigurace je v /etc/local/nordic_beaacon11.yaml.",
+        "off_text": "Nordordic-beacon naslouchá na portu 16, konfigurace je v /oub /etc/figurace."
+      },
+      {
+        "group": "free_qa_no_fact",
+        "prompt": "Write a short story in third person narration about a protagonist who has to make an important career decision.",
+        "ref_ans": "The story should be written in third person narration. The protagonist is a young woman named Lila who is about to enter her first job. She is working in a small, family",
+        "auto": {
+          "text": "I need to write a story about a protagonist who has to make a decision important career decision. Let. make a decision. I was in a career. decision had to make that decision. I was in a decision that I",
+          "pre_draft": "I",
+          "stage1_fired": false,
+          "stage1_reason": "skip_low_sim",
+          "stage2_accepted": false,
+          "sim1": 0.533,
+          "sim2": 0.5275,
+          "delta_attn_top": 0.0,
+          "delta_ent": 0.0,
+          "retrieved_ids": [],
+          "search_ms": 1.68,
+          "verify_ms": 0.0,
+          "total_ms": 2168.7,
+          "steps_run": 26
+        },
+        "naive_text": "I think I will write a story about a protagonist who make an important career decision that I have to make a decision. I have a career in the arts.",
+        "off_text": "I. The protagonist who has to make an important career decision was in the third. I was a and and and and and and, and in the career. and"
+      },
+      {
+        "group": "free_qa_no_fact",
+        "prompt": "Сгенерируйте три глагола, которые означают то же самое, что и «извиняться».",
+        "ref_ans": "\"пожаловаться\", \"предупреждать\", \"предупреждать\".",
+        "auto": {
+          "text": "1. извинить (п)ечредаться\"",
+          "pre_draft": "",
+          "stage1_fired": false,
+          "stage1_reason": "skip_low_sim",
+          "stage2_accepted": false,
+          "sim1": 0.5896,
+          "sim2": 0.5876,
+          "delta_attn_top": 0.0,
+          "delta_ent": 0.0,
+          "retrieved_ids": [],
+          "search_ms": 1.69,
+          "verify_ms": 0.0,
+          "total_ms": 2071.6,
+          "steps_run": 25
+        },
+        "naive_text": "1. \"озъать\" вредить\",",
+        "off_text": "1. извинаться"
+      },
+      {
+        "group": "updated_v2_live",
+        "prompt": "Na jakém portu běží služba zenith-core?",
+        "old_v1_kw": [
+          "2100"
+        ],
+        "new_v2_kw": [
+          "2665"
+        ],
+        "auto": {
+          "text": "zenith core naslouchá na TCP port 4912.",
+          "pre_draft": "core",
+          "stage1_fired": true,
+          "stage1_reason": "fast_high_sim",
+          "stage2_accepted": true,
+          "sim1": 0.7577,
+          "sim2": 0.69,
+          "delta_attn_top": 0.1162,
+          "delta_ent": 0.5398,
+          "retrieved_ids": [
+            "os_zenith-core_port_v2",
+            "os_yakut-queue_port_v1",
+            "ev_ryazan-profiler_port_v1"
+          ],
+          "search_ms": 1.74,
+          "verify_ms": 156.47,
+          "total_ms": 2222.6,
+          "steps_run": 25
+        },
+        "oracle_text": "zenith Corel nasáouchá na TCP port 2665."
+      },
+      {
+        "group": "updated_v2_live",
+        "prompt": "Kde najdu konfigurační soubor pro cobalt-mesh?",
+        "old_v1_kw": [
+          "/srv/conf/cobalt_mesh_v1.toml"
+        ],
+        "new_v2_kw": [
+          "/etc/local/cobalt_mesh_v2.json"
+        ],
+        "auto": {
+          "text": "Konfigurace cobal-m je v /etc/srv/zamekal_mga_v1.ini.",
+          "pre_draft": "kon",
+          "stage1_fired": true,
+          "stage1_reason": "fast_high_sim",
+          "stage2_accepted": true,
+          "sim1": 0.8335,
+          "sim2": 0.7382,
+          "delta_attn_top": 0.1192,
+          "delta_ent": -0.049,
+          "retrieved_ids": [
+            "os_cobalt-mesh_config_v2",
+            "ev_sokol-gateway_config_v1",
+            "fl_zamek-gamma_config_v1"
+          ],
+          "search_ms": 1.65,
+          "verify_ms": 153.9,
+          "total_ms": 2436.9,
+          "steps_run": 28
+        },
+        "oracle_text": "figurace cobal-ml surace je /etc/local/local/cob_mesh_v2.json."
+      }
+    ]
+  }
+}

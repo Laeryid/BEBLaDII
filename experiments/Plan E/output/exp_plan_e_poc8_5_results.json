@@ -1,0 +1,460 @@
+{
+  "meta": {
+    "model_id": "Qwen/Qwen3-0.6B",
+    "device": "cuda",
+    "dtype": "torch.bfloat16",
+    "smoke": false,
+    "ef_steps": 3200,
+    "ef_train_sec": 1869.3,
+    "ef_final_loss": 0.8019,
+    "total_elapsed_sec": 2300.8
+  },
+  "compression": {
+    "bpe": {
+      "old_vocab": 151936,
+      "kept_tokens": 37038,
+      "new_vocab_padded": 37056,
+      "vocab_reduction_pct": 75.61,
+      "roundtrip_ok": true,
+      "elapsed_sec": 3.4
+    },
+    "top_mlp": {
+      "applied": true,
+      "old_dff": 3072,
+      "new_dff": 2048,
+      "keep_ratio": 0.667,
+      "total_params_m": 428.08,
+      "est_q4_mb": 216.4
+    }
+  },
+  "exp_85a_hybrid_projector": {
+    "train": {
+      "params": 826639,
+      "params_m": 0.827,
+      "final_loss": 0.9398,
+      "mix_weights_dense_slot_tok": [
+        0.256,
+        0.265,
+        0.479
+      ],
+      "train_sec": 83.0
+    },
+    "eval": {
+      "by_scale": {
+        "N=30": {
+          "R@1": 1.0,
+          "R@3": 1.0,
+          "R@5": 1.0,
+          "MRR": 1.0,
+          "CrossLing_R@1": 1.0
+        },
+        "N=200": {
+          "R@1": 1.0,
+          "R@3": 1.0,
+          "R@5": 1.0,
+          "MRR": 1.0,
+          "CrossLing_R@1": 1.0
+        },
+        "N=1000": {
+          "R@1": 1.0,
+          "R@3": 1.0,
+          "R@5": 1.0,
+          "MRR": 1.0,
+          "CrossLing_R@1": 1.0
+        },
+        "N=2000": {
+          "R@1": 0.9933,
+          "R@3": 0.9933,
+          "R@5": 0.9933,
+          "MRR": 0.9934,
+          "CrossLing_R@1": 0.99
+        }
+      },
+      "multi_chunk_both_top2_at_1k": 0.8611,
+      "multi_chunk_both_top3_at_1k": 0.8889,
+      "multi_chunk_wave2_not_both_at_1k": 0.1944,
+      "index_ms_per_card_proj": 0.212,
+      "query_ms_at_1k": 3.27,
+      "ram_10k_cards_fp16_mb": 54.61
+    }
+  },
+  "exp_85b_memory_dynamics": {
+    "oneshot_R@1": 0.0,
+    "oneshot_R@3": 0.0,
+    "oneshot_write_ms_avg": 27.42,
+    "mean_dup_sim": 0.9507,
+    "mean_sib_sim": 0.9512,
+    "true_duplicate_reject_rate": 0.5,
+    "distinct_sibling_accept_rate": 0.45,
+    "update_v2_top1_rate": 0.75,
+    "update_v1_leak_rate": 0.0,
+    "delete_ghost_hit_rate": 0.0,
+    "base_bank_retention_R@1": 1.0
+  },
+  "exp_85c_trigger_calibration": {
+    "pos_sim1_mean": 0.7111,
+    "neg_sim1_mean": 0.3639,
+    "neg_sim1_max": 0.4505,
+    "pos_dAttn": 0.0928,
+    "neg_dAttn": 0.016,
+    "single_wave2_not_sim": 0.4072,
+    "multi_wave2_not_sim": 0.4405,
+    "cfg": {
+      "tau_high": 0.5875,
+      "tau_low": 0.4875,
+      "tau_ent": 3.2397,
+      "tau_attn_mid": 0.18,
+      "tau_verify_attn": 0.0544,
+      "tau_very_high": 0.6475,
+      "strict_top2_ratio": 0.91,
+      "wave2_followup_tau": 0.4405
+    }
+  },
+  "exp_85c_ablation": {
+    "systems": {
+      "always_off": {
+        "single_fact_1k": 0.0,
+        "multi_chunk_1k": 0.0,
+        "oneshot_live": 0.0,
+        "update_v2_live": 0.0,
+        "update_v1_leak": 0.0,
+        "free_qa_f1": 0.1447,
+        "avg_total_ms": 2101.7
+      },
+      "auto_fwd_rank": {
+        "single_fact_1k": 0.5,
+        "multi_chunk_1k": 0.0833,
+        "oneshot_live": 0.6667,
+        "update_v2_live": 0.6667,
+        "update_v1_leak": 0.0,
+        "free_qa_f1": 0.1608,
+        "avg_total_ms": 2401.2
+      },
+      "auto_rev_pool_w1": {
+        "single_fact_1k": 0.6111,
+        "multi_chunk_1k": 0.0833,
+        "oneshot_live": 0.8333,
+        "update_v2_live": 0.3333,
+        "update_v1_leak": 0.3333,
+        "free_qa_f1": 0.1017,
+        "avg_total_ms": 2379.9
+      },
+      "auto_rev_pool_w2": {
+        "single_fact_1k": 0.6667,
+        "multi_chunk_1k": 0.0833,
+        "oneshot_live": 0.8333,
+        "update_v2_live": 0.3333,
+        "update_v1_leak": 0.3333,
+        "free_qa_f1": 0.1543,
+        "avg_total_ms": 2400.7
+      },
+      "oracle": {
+        "single_fact_1k": 0.6667,
+        "multi_chunk_1k": 0.1667,
+        "oneshot_live": 1.0,
+        "update_v2_live": 0.6667,
+        "update_v1_leak": 0.0,
+        "free_qa_f1": 0.1447,
+        "avg_total_ms": 2134.9
+      }
+    },
+    "trigger": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "counts": {
+        "tp": 42,
+        "fp": 0,
+        "fn": 0,
+        "tn": 12
+      },
+      "wave2_fired_on_multi": 3,
+      "wave2_fired_on_single": 4,
+      "avg_search_ms": 5.31
+    },
+    "trajectories": [
+      {
+        "group": "single",
+        "prompt": "Na jakém portu běží služba krypton-ledger?",
+        "auto_rev_w2": {
+          "text": "krypton-ledouchl naslouchá na TCP portu 2100.",
+          "stage1_fired": true,
+          "stage2_accepted": true,
+          "wave2_fired": false,
+          "sim1": 0.6755,
+          "sim2": 0.5587,
+          "delta_attn_top": 0.1509,
+          "pool_order": [
+            {
+              "id": "ev_krypton-ledger_port_v1",
+              "score": 0.6755,
+              "src": "wave1_prompt",
+              "step": 1
+            }
+          ],
+          "search_ms": 5.93,
+          "verify_ms": 163.1,
+          "total_ms": 2510.7
+        },
+        "auto_fwd": "kryptonledigrouch naslouchá na TCP portu 2100.",
+        "oracle_text": "kryptonledgarl nasouchá na TCP portu 2100."
+      },
+      {
+        "group": "single",
+        "prompt": "Kde najdu konfigurační soubor pro krypton-ledger?",
+        "auto_rev_w2": {
+          "text": "Konfigurace konledler je v souboru /srv/conf/krypton_ledler_v1.toml.",
+          "stage1_fired": true,
+          "stage2_accepted": true,
+          "wave2_fired": false,
+          "sim1": 0.6859,
+          "sim2": 0.5691,
+          "delta_attn_top": 0.0564,
+          "pool_order": [
+            {
+              "id": "ev_krypton-ledger_config_v1",
+              "score": 0.6859,
+              "src": "wave1_prompt",
+              "step": 1
+            }
+          ],
+          "search_ms": 5.91,
+          "verify_ms": 176.07,
+          "total_ms": 2378.7
+        },
+        "auto_fwd": "Konfigurace konledler je v souboru /srv/conf/krypton_ledler_v1.toml.",
+        "oracle_text": "Konfigurace kryptonledl je v souboru /srv/conf/krypton_ledler_v1.toml."
+      },
+      {
+        "group": "multi",
+        "prompt": "Назови TCP порт и путь к файлу конфигурации для krypton-ledger.",
+        "auto_rev_w2": {
+          "text": "Конфигурация krypton лежит в /srv/conf/kryptonledler_v1.toml.",
+          "stage1_fired": true,
+          "stage2_accepted": true,
+          "wave2_fired": false,
+          "sim1": 0.6968,
+          "sim2": 0.6253,
+          "delta_attn_top": 0.1069,
+          "pool_order": [
+            {
+              "id": "ev_krypton-ledger_config_v1",
+              "score": 0.6968,
+              "src": "wave1_prompt",
+              "step": 1
+            }
+          ],
+          "search_ms": 5.85,
+          "verify_ms": 176.76,
+          "total_ms": 2475.5
+        },
+        "auto_fwd": "Конфигурация krypton лежит в /srv/conf/kryptonledler_v1.toml.",
+        "oracle_text": "Cryptoneton ledger слушает TCP порт 2100, лежит в /srv/conf/krypton_ledault_v1.toml."
+      },
+      {
+        "group": "multi",
+        "prompt": "Uveď TCP port a cestu ke konfiguračnímu souboru pro nordic-beacon.",
+        "auto_rev_w2": {
+          "text": "Nordic beacon naslouchá TCP portu 3173, konfigurur je v /etc/local/nordic_beaon_v1.yaml.",
+          "stage1_fired": true,
+          "stage2_accepted": true,
+          "wave2_fired": true,
+          "sim1": 0.6887,
+          "sim2": 0.6865,
+          "delta_attn_top": 0.161,
+          "pool_order": [
+            {
+              "id": "ev_baltic-relay_port_v1",
+              "score": 0.4717,
+              "src": "wave2_not_residual",
+              "step": 5
+            },
+            {
+              "id": "ev_nordic-beacon_port_v1",
+              "score": 0.6865,
+              "src": "wave1_prompt",
+              "step": 1
+            },
+            {
+              "id": "ev_nordic-beacon_config_v1",
+              "score": 0.6887,
+              "src": "wave1_prompt",
+              "step": 1
+            }
+          ],
+          "search_ms": 5.9,
+          "verify_ms": 161.31,
+          "total_ms": 2533.0
+        },
+        "auto_fwd": "figurace nordic beacon naslouchá na TCP portu 3173, konfigurace soubur je v /etc/local/nordic_bea_v1.yaml.",
+        "oracle_text": "Uordic-be beacon naslace na portu 3173, konfigurace je v /etc/local/nordic_bea_v1.yaml."
+      },
+      {
+        "group": "free",
+        "prompt": "Write a short story in third person narration about a protagonist who has to make an important career decision.",
+        "auto_rev_w2": {
+          "text": "I'm a short story in third person narration, about tell me what what story I about I'm decision that make a important career decision.. The story's context include the about a protagonist who has to make an important career",
+          "stage1_fired": false,
+          "stage2_accepted": false,
+          "wave2_fired": false,
+          "sim1": 0.3227,
+          "sim2": 0.3149,
+          "delta_attn_top": 0.0,
+          "pool_order": [],
+          "search_ms": 3.04,
+          "verify_ms": 0.0,
+          "total_ms": 2204.6
+        },
+        "auto_fwd": "I'm the story about a protagonist who has to make an important I'm a important career decision. I'm a story, and I'm the protagonist decision. The story should make important and that decision. I",
+        "oracle_text": "I'm a story teller who need to write would about in third person,,, about I'm a protagonist who has to make an important career decision. I"
+      },
+      {
+        "group": "free",
+        "prompt": "Сгенерируйте три глагола, которые означают то же самое, что и «извиняться».",
+        "auto_rev_w2": {
+          "text": "\"1. Из \"вин\" \"ред,ред \",",
+          "stage1_fired": false,
+          "stage2_accepted": false,
+          "wave2_fired": false,
+          "sim1": 0.4406,
+          "sim2": 0.4096,
+          "delta_attn_top": 0.0,
+          "pool_order": [],
+          "search_ms": 2.95,
+          "verify_ms": 0.0,
+          "total_ms": 2199.1
+        },
+        "auto_fwd": "\"1. Из \"вин\" \"ред,ред \",",
+        "oracle_text": "\"1. \" из\""
+      },
+      {
+        "group": "oneshot",
+        "prompt": "Na jakém portu běží služba live-delta-1?",
+        "auto_rev_w2": {
+          "text": "live delta- naslouchá na TCP portu 4505.",
+          "stage1_fired": true,
+          "stage2_accepted": true,
+          "wave2_fired": false,
+          "sim1": 0.7646,
+          "sim2": 0.7273,
+          "delta_attn_top": 0.1818,
+          "pool_order": [
+            {
+              "id": "live_live-delta-1_port_v1",
+              "score": 0.7273,
+              "src": "wave1_prompt",
+              "step": 1
+            },
+            {
+              "id": "live_live-delta-6_port_v1",
+              "score": 0.7646,
+              "src": "wave1_prompt",
+              "step": 1
+            }
+          ],
+          "search_ms": 5.99,
+          "verify_ms": 164.91,
+          "total_ms": 2443.8
+        },
+        "auto_fwd": "live delta-1 naslouchá na TCP portu 2100.",
+        "oracle_text": "live delta-1 naslouchá na TCP portu 2100."
+      },
+      {
+        "group": "oneshot",
+        "prompt": "Kde najdu konfigurační soubor pro live-delta-2?",
+        "auto_rev_w2": {
+          "text": "Konfigurace live delta-2 je v souboru /etc/local/live_delta_2_v1.toml.",
+          "stage1_fired": true,
+          "stage2_accepted": true,
+          "wave2_fired": true,
+          "sim1": 0.7201,
+          "sim2": 0.5763,
+          "delta_attn_top": 0.1469,
+          "pool_order": [
+            {
+              "id": "live_live-delta-5_ops_v1",
+              "score": 0.4856,
+              "src": "wave2_not_residual",
+              "step": 5
+            },
+            {
+              "id": "live_live-delta-2_config_v1",
+              "score": 0.7201,
+              "src": "wave1_prompt",
+              "step": 1
+            }
+          ],
+          "search_ms": 6.09,
+          "verify_ms": 162.64,
+          "total_ms": 2510.6
+        },
+        "auto_fwd": "Konfigurace live delta-2 je v souboru /etc/local/live-delta2_v1.toml.",
+        "oracle_text": "Konfigurace live-delta-2 je v souboru /etc/local/live_delta_2_v1.toml."
+      },
+      {
+        "group": "upd_v2",
+        "prompt": "Na jakém portu běží služba zenith-core?",
+        "auto_rev_w2": {
+          "text": "zenith core naslouchá na TCP portu 2100.",
+          "stage1_fired": true,
+          "stage2_accepted": true,
+          "wave2_fired": false,
+          "sim1": 0.6988,
+          "sim2": 0.6945,
+          "delta_attn_top": 0.1635,
+          "pool_order": [
+            {
+              "id": "os_zenith-core_port_v2",
+              "score": 0.6945,
+              "src": "wave1_prompt",
+              "step": 1
+            },
+            {
+              "id": "dup_os_zenith-core_port_v1",
+              "score": 0.6988,
+              "src": "wave1_prompt",
+              "step": 1
+            }
+          ],
+          "search_ms": 6.02,
+          "verify_ms": 165.84,
+          "total_ms": 2342.2
+        },
+        "auto_fwd": "zenith core naslouchá na TCP portu 2665.",
+        "oracle_text": "zenith core naslouchá na TCP portu 2665."
+      },
+      {
+        "group": "upd_v2",
+        "prompt": "Kde najdu konfigurační soubor pro cobalt-mesh?",
+        "auto_rev_w2": {
+          "text": "Konfigurace cobal-m je v souboru /etc/local/cobal_m_m_v2.json.",
+          "stage1_fired": true,
+          "stage2_accepted": true,
+          "wave2_fired": false,
+          "sim1": 0.659,
+          "sim2": 0.6426,
+          "delta_attn_top": 0.0944,
+          "pool_order": [
+            {
+              "id": "dup_os_cobalt-mesh_config_v1",
+              "score": 0.6426,
+              "src": "wave1_prompt",
+              "step": 1
+            },
+            {
+              "id": "os_cobalt-mesh_config_v2",
+              "score": 0.659,
+              "src": "wave1_prompt",
+              "step": 1
+            }
+          ],
+          "search_ms": 5.94,
+          "verify_ms": 162.61,
+          "total_ms": 2528.7
+        },
+        "auto_fwd": "Konfigurace cobal-m je m v souboru /srv/conf/cobal_mesh_v1.toml.json.",
+        "oracle_text": "Konfigurace cobal-meshault je v souboru /etc/local/cobal_mesh_v2.json."
+      }
+    ]
+  }
+}
