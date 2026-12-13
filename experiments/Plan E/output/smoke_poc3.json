@@ -1,0 +1,455 @@
+{
+  "config": {
+    "model_id": "dummy-smoke-qwen3",
+    "split_layer": 2,
+    "clm_layers": [
+      2,
+      4
+    ],
+    "lora_r": 8,
+    "clm_lora_r": 4,
+    "steps": 12,
+    "batch_size": 4,
+    "lr": 0.0002,
+    "total_params_M": 0.37,
+    "trainable_params_M": 0.09,
+    "parallel_clm_params_M": 0.0,
+    "elapsed_sec": 16.3
+  },
+  "clm_gr8_val_r1": 0.2,
+  "clm_gr8_by_lang": {
+    "ru": [
+      2,
+      12
+    ],
+    "en": [
+      2,
+      10
+    ],
+    "cs": [
+      2,
+      8
+    ]
+  },
+  "eval_history": [
+    {
+      "val_ef_loss": 6.3305,
+      "val_ins_acc1": 0.0045,
+      "val_ins_acc5": 0.0168,
+      "val_sub_acc1": 0.0098,
+      "val_sub_acc5": 0.0388,
+      "val_lam_del": 0.355,
+      "mem_copy_rate": 0.0,
+      "fix_hit_rate": 0.0,
+      "wrong_erase_rate": 1.0,
+      "revise_total_del": 84,
+      "clm_gates": {
+        "L2": 0.0013,
+        "L4": 0.0012
+      },
+      "samples": [
+        {
+          "group": "free_qa",
+          "lang": "ru",
+          "prompt": "Что делает команда git rebase?",
+          "memory": null,
+          "draft": "",
+          "target": "Команда git rebase переносит коммиты текущей ветки поверх нового базового коммита, создавая линейную историю изменений.",
+          "generated": "W",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "group": "free_qa",
+          "lang": "cs",
+          "prompt": "Jaký je rozdíl mezi TCP a UDP?",
+          "memory": null,
+          "draft": "",
+          "target": "TCP zajišťuje spolehlivé doručení a pořadí paketů, zatímco UDP posílá datagramy bez navázání spojení s nižší latencí.",
+          "generated": "%",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "group": "free_qa",
+          "lang": "en",
+          "prompt": "How does gradient clipping help training?",
+          "memory": null,
+          "draft": "",
+          "target": "Gradient clipping caps gradient norms before an optimizer step, preventing exploding updates and stabilizing training.",
+          "generated": "2",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 1
+        },
+        {
+          "group": "clm_empty",
+          "lang": "ru",
+          "prompt": "Демон работает вручную в bash, но не стартует как юнит systemd.",
+          "memory": "Проверь journalctl -u, абсолютный путь к .venv/bin/python, WorkingDirectory и EnvironmentFile в unit-файле.",
+          "draft": "",
+          "target": "Проверь journalctl -u, укажи абсолютный путь к .venv/bin/python, WorkingDirectory и EnvironmentFile в unit-файле.",
+          "generated": "_",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_empty",
+          "lang": "cs",
+          "prompt": "OpenSSH odmítá veřejný klíč uživatele a padá zpět na zadání hesla.",
+          "memory": "Příliš otevřená práva na adresáři: nastav chmod 700 ~/.ssh a chmod 600 ~/.ssh/authorized_keys a zkontroluj /var/log/auth.log.",
+          "draft": "",
+          "target": "SSH vyžaduje přísná práva: nastav chmod 700 ~/.ssh, chmod 600 ~/.ssh/authorized_keys a ověř /var/log/auth.log.",
+          "generated": "*",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_empty",
+          "lang": "en",
+          "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+          "memory": "Check client connection pool starvation, HTTP/2 MAX_CONCURRENT_STREAMS, and threadpool queue delay before handler entry.",
+          "draft": "",
+          "target": "Check HTTP/2 MAX_CONCURRENT_STREAMS, client channel pool saturation, and threadpool queueing delay before handler execution.",
+          "generated": "1",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_revise",
+          "lang": "ru",
+          "prompt": "Демон работает вручную в bash, но не стартует как юнит systemd.",
+          "memory": "Проверь journalctl -u, абсолютный путь к .venv/bin/python, WorkingDirectory и EnvironmentFile в unit-файле.",
+          "draft": "Выдай права chmod 777 на всю домашнюю директорию пользователя.",
+          "target": "Проверь journalctl -u, укажи абсолютный путь к .venv/bin/python, WorkingDirectory и EnvironmentFile в unit-файле.",
+          "generated": "@32u2qz@!3As2q)%@W@2q2322 }q32",
+          "final_len": 30,
+          "total_ins": 0,
+          "total_del": 26,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_revise",
+          "lang": "cs",
+          "prompt": "OpenSSH odmítá veřejný klíč uživatele a padá zpět na zadání hesla.",
+          "memory": "Příliš otevřená práva na adresáři: nastav chmod 700 ~/.ssh a chmod 600 ~/.ssh/authorized_keys a zkontroluj /var/log/auth.log.",
+          "draft": "Přepni protokol na HTTP/2 a zakaž IPv6 v jádře.",
+          "target": "SSH vyžaduje přísná práva: nastav chmod 700 ~/.ssh, chmod 600 ~/.ssh/authorized_keys a ověř /var/log/auth.log.",
+          "generated": "@pZ&*@050-/\"htpR,@%%'",
+          "final_len": 21,
+          "total_ins": 0,
+          "total_del": 31,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_revise",
+          "lang": "en",
+          "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+          "memory": "Check client connection pool starvation, HTTP/2 MAX_CONCURRENT_STREAMS, and threadpool queue delay before handler entry.",
+          "draft": "Switch serialization from Protobuf to indented JSON strings.",
+          "target": "Check HTTP/2 MAX_CONCURRENT_STREAMS, client channel pool saturation, and threadpool queueing delay before handler execution.",
+          "generated": "8*5@4*\"*;50@'0p+'@50@*//%@n@3",
+          "final_len": 29,
+          "total_ins": 0,
+          "total_del": 27,
+          "total_sub": 3
+        }
+      ],
+      "step": 6
+    },
+    {
+      "val_ef_loss": 6.3142,
+      "val_ins_acc1": 0.0024,
+      "val_ins_acc5": 0.0345,
+      "val_sub_acc1": 0.0098,
+      "val_sub_acc5": 0.0554,
+      "val_lam_del": 0.3539,
+      "mem_copy_rate": 0.0,
+      "fix_hit_rate": 0.0,
+      "wrong_erase_rate": 0.8,
+      "revise_total_del": 22,
+      "clm_gates": {
+        "L2": 0.0017,
+        "L4": 0.0015
+      },
+      "samples": [
+        {
+          "group": "free_qa",
+          "lang": "ru",
+          "prompt": "Что делает команда git rebase?",
+          "memory": null,
+          "draft": "",
+          "target": "Команда git rebase переносит коммиты текущей ветки поверх нового базового коммита, создавая линейную историю изменений.",
+          "generated": "2",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "group": "free_qa",
+          "lang": "cs",
+          "prompt": "Jaký je rozdíl mezi TCP a UDP?",
+          "memory": null,
+          "draft": "",
+          "target": "TCP zajišťuje spolehlivé doručení a pořadí paketů, zatímco UDP posílá datagramy bez navázání spojení s nižší latencí.",
+          "generated": "7",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 1
+        },
+        {
+          "group": "free_qa",
+          "lang": "en",
+          "prompt": "How does gradient clipping help training?",
+          "memory": null,
+          "draft": "",
+          "target": "Gradient clipping caps gradient norms before an optimizer step, preventing exploding updates and stabilizing training.",
+          "generated": "t",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 2
+        },
+        {
+          "group": "clm_empty",
+          "lang": "ru",
+          "prompt": "Демон работает вручную в bash, но не стартует как юнит systemd.",
+          "memory": "Проверь journalctl -u, абсолютный путь к .venv/bin/python, WorkingDirectory и EnvironmentFile в unit-файле.",
+          "draft": "",
+          "target": "Проверь journalctl -u, укажи абсолютный путь к .venv/bin/python, WorkingDirectory и EnvironmentFile в unit-файле.",
+          "generated": "%",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_empty",
+          "lang": "cs",
+          "prompt": "OpenSSH odmítá veřejný klíč uživatele a padá zpět na zadání hesla.",
+          "memory": "Příliš otevřená práva na adresáři: nastav chmod 700 ~/.ssh a chmod 600 ~/.ssh/authorized_keys a zkontroluj /var/log/auth.log.",
+          "draft": "",
+          "target": "SSH vyžaduje přísná práva: nastav chmod 700 ~/.ssh, chmod 600 ~/.ssh/authorized_keys a ověř /var/log/auth.log.",
+          "generated": ":",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_empty",
+          "lang": "en",
+          "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+          "memory": "Check client connection pool starvation, HTTP/2 MAX_CONCURRENT_STREAMS, and threadpool queue delay before handler entry.",
+          "draft": "",
+          "target": "Check HTTP/2 MAX_CONCURRENT_STREAMS, client channel pool saturation, and threadpool queueing delay before handler execution.",
+          "generated": "(",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_revise",
+          "lang": "ru",
+          "prompt": "Демон работает вручную в bash, но не стартует как юнит systemd.",
+          "memory": "Проверь journalctl -u, абсолютный путь к .venv/bin/python, WorkingDirectory и EnvironmentFile в unit-файле.",
+          "draft": "Выдай права chmod 777 на всю домашнюю директорию пользователя.",
+          "target": "Проверь journalctl -u, укажи абсолютный путь к .venv/bin/python, WorkingDirectory и EnvironmentFile в unit-файле.",
+          "generated": "@vSA[uzq2z@q!3A2~2s@.WW2~vq2B3O*2 2}X/3I2",
+          "final_len": 41,
+          "total_ins": 0,
+          "total_del": 15,
+          "total_sub": 14
+        },
+        {
+          "group": "clm_revise",
+          "lang": "cs",
+          "prompt": "OpenSSH odmítá veřejný klíč uživatele a padá zpět na zadání hesla.",
+          "memory": "Příliš otevřená práva na adresáři: nastav chmod 700 ~/.ssh a chmod 600 ~/.ssh/authorized_keys a zkontroluj /var/log/auth.log.",
+          "draft": "Přepni protokol na HTTP/2 a zakaž IPv6 v jádře.",
+          "target": "SSH vyžaduje přísná práva: nastav chmod 700 ~/.ssh, chmod 600 ~/.ssh/authorized_keys a ověř /var/log/auth.log.",
+          "generated": "UpVA&14@s805],,-$/*^h4b7[Gv\"v2 ,Ds vi(/Vl7@D%M%'-hN",
+          "final_len": 51,
+          "total_ins": 0,
+          "total_del": 1,
+          "total_sub": 39
+        },
+        {
+          "group": "clm_revise",
+          "lang": "en",
+          "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+          "memory": "Check client connection pool starvation, HTTP/2 MAX_CONCURRENT_STREAMS, and threadpool queue delay before handler entry.",
+          "draft": "Switch serialization from Protobuf to indented JSON strings.",
+          "target": "Check HTTP/2 MAX_CONCURRENT_STREAMS, client channel pool saturation, and threadpool queueing delay before handler execution.",
+          "generated": "@s85n-@&q\"z*;\"50/>20.@j,~.;p6'@50O**-VG&^Cjson@%u3",
+          "final_len": 50,
+          "total_ins": 0,
+          "total_del": 6,
+          "total_sub": 29
+        }
+      ],
+      "step": 12
+    }
+  ],
+  "mid_flight_demos": [
+    {
+      "case_id": "cron_path",
+      "lang": "ru",
+      "retrieved_id": "ssl_chain",
+      "retrieval_correct": false,
+      "prompt": "Крон-скрипт молча не отрабатывает ночью, но при запуске из консоли всё отлично.",
+      "retrieved_card": {
+        "relation": "checklist",
+        "value": "Сервер отдаёт leaf-сертификат без промежуточной цепочки: пропиши fullchain.pem в ssl_certificate вместо cert.pem."
+      },
+      "mid_draft": "A",
+      "final_after_clm": "A",
+      "phase2_del": 0,
+      "phase2_sub": 0,
+      "phase2_ins": 0,
+      "snapshots": [
+        "[CLM=OFF s01 t=0.00 +1/-0/~0] ?",
+        "[CLM=OFF s04 t=0.14 +0/-0/~1] R",
+        "[CLM=OFF s07 t=0.27 +0/-0/~0] R",
+        "[CLM=OFF s10 t=0.41 +0/-0/~0] A",
+        "[CLM=ON  s01 t=0.20 +0/-0/~0] A",
+        "[CLM=ON  s05 t=0.34 +0/-0/~0] A",
+        "[CLM=ON  s09 t=0.49 +0/-0/~0] A",
+        "[CLM=ON  s13 t=0.64 +0/-0/~0] A",
+        "[CLM=ON  s17 t=0.78 +0/-0/~0] A",
+        "[CLM=ON  s21 t=0.93 +0/-0/~0] A",
+        "[POLISH  s23 t=0.90 +0/-0/~0] A"
+      ]
+    },
+    {
+      "case_id": "grpc_deadline",
+      "lang": "en",
+      "retrieved_id": "postgres_bloat",
+      "retrieval_correct": false,
+      "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+      "retrieved_card": {
+        "relation": "checklist",
+        "value": "Check n_dead_tup in pg_stat_user_tables; heavy dead-tuple bloat requires tuning autovacuum_vacuum_scale_factor."
+      },
+      "mid_draft": "h",
+      "final_after_clm": "h",
+      "phase2_del": 0,
+      "phase2_sub": 0,
+      "phase2_ins": 0,
+      "snapshots": [
+        "[CLM=OFF s01 t=0.00 +1/-0/~0] h",
+        "[CLM=OFF s04 t=0.14 +0/-0/~0] h",
+        "[CLM=OFF s07 t=0.27 +0/-0/~0] h",
+        "[CLM=OFF s10 t=0.41 +0/-0/~0] h",
+        "[CLM=ON  s01 t=0.20 +0/-0/~0] h",
+        "[CLM=ON  s05 t=0.34 +0/-0/~0] h",
+        "[CLM=ON  s09 t=0.49 +0/-0/~0] h",
+        "[CLM=ON  s13 t=0.64 +0/-0/~0] h",
+        "[CLM=ON  s17 t=0.78 +0/-0/~0] h",
+        "[CLM=ON  s21 t=0.93 +0/-0/~0] h",
+        "[POLISH  s23 t=0.90 +0/-0/~0] h"
+      ]
+    },
+    {
+      "case_id": "cs_ssh_perm",
+      "lang": "cs",
+      "retrieved_id": "cs_ssh_perm",
+      "retrieval_correct": true,
+      "prompt": "OpenSSH odmítá veřejný klíč uživatele a padá zpět na zadání hesla.",
+      "retrieved_card": {
+        "relation": "pitfall",
+        "value": "Příliš otevřená práva na adresáři: nastav chmod 700 ~/.ssh a chmod 600 ~/.ssh/authorized_keys a zkontroluj /var/log/auth.log."
+      },
+      "mid_draft": "r",
+      "final_after_clm": "r",
+      "phase2_del": 0,
+      "phase2_sub": 0,
+      "phase2_ins": 0,
+      "snapshots": [
+        "[CLM=OFF s01 t=0.00 +1/-0/~0] r",
+        "[CLM=OFF s04 t=0.14 +0/-0/~0] r",
+        "[CLM=OFF s07 t=0.27 +0/-0/~0] r",
+        "[CLM=OFF s10 t=0.41 +0/-0/~0] r",
+        "[CLM=ON  s01 t=0.20 +0/-0/~0] r",
+        "[CLM=ON  s05 t=0.34 +0/-0/~0] r",
+        "[CLM=ON  s09 t=0.49 +0/-0/~0] r",
+        "[CLM=ON  s13 t=0.64 +0/-0/~0] r",
+        "[CLM=ON  s17 t=0.78 +0/-0/~0] r",
+        "[CLM=ON  s21 t=0.93 +0/-0/~0] r",
+        "[POLISH  s23 t=0.90 +0/-0/~0] r"
+      ]
+    },
+    {
+      "case_id": "cs_linux_fd",
+      "lang": "cs",
+      "retrieved_id": "cs_tls_expired",
+      "retrieval_correct": false,
+      "prompt": "Proces nemůže otevírat nové sockety kvůli vyčerpání deskriptorů souborů.",
+      "retrieved_card": {
+        "relation": "checklist",
+        "value": "Webový server nebyl znovu načten: přidej --deploy-hook 'systemctl reload nginx' a ověř platnost přes openssl s_client."
+      },
+      "mid_draft": "Q",
+      "final_after_clm": ";",
+      "phase2_del": 0,
+      "phase2_sub": 1,
+      "phase2_ins": 0,
+      "snapshots": [
+        "[CLM=OFF s01 t=0.00 +1/-0/~0] Q",
+        "[CLM=OFF s04 t=0.14 +0/-0/~0] Q",
+        "[CLM=OFF s07 t=0.27 +0/-0/~0] Q",
+        "[CLM=OFF s10 t=0.41 +0/-0/~0] Q",
+        "[CLM=ON  s01 t=0.20 +0/-0/~0] Q",
+        "[CLM=ON  s05 t=0.34 +0/-0/~0] Q",
+        "[CLM=ON  s09 t=0.49 +0/-0/~0] Q",
+        "[CLM=ON  s13 t=0.64 +0/-0/~0] Q",
+        "[CLM=ON  s17 t=0.78 +0/-0/~0] ;",
+        "[CLM=ON  s21 t=0.93 +0/-0/~0] ;",
+        "[POLISH  s23 t=0.90 +0/-0/~0] ;"
+      ]
+    },
+    {
+      "case_id": "mysql_utf8mb4",
+      "lang": "ru",
+      "retrieved_id": "systemd_env",
+      "retrieval_correct": false,
+      "prompt": "Запись комментария с emoji в базу MySQL вызывает сбой кодировки строки.",
+      "retrieved_card": {
+        "relation": "checklist",
+        "value": "Проверь journalctl -u, абсолютный путь к .venv/bin/python, WorkingDirectory и EnvironmentFile в unit-файле."
+      },
+      "mid_draft": "G",
+      "final_after_clm": "A",
+      "phase2_del": 1,
+      "phase2_sub": 0,
+      "phase2_ins": 1,
+      "snapshots": [
+        "[CLM=OFF s01 t=0.00 +1/-0/~0] G",
+        "[CLM=OFF s04 t=0.14 +0/-0/~0] G",
+        "[CLM=OFF s07 t=0.27 +0/-0/~0] G",
+        "[CLM=OFF s10 t=0.41 +0/-0/~0] G",
+        "[CLM=ON  s01 t=0.20 +0/-0/~0] G",
+        "[CLM=ON  s05 t=0.34 +0/-0/~0] G",
+        "[CLM=ON  s09 t=0.49 +0/-0/~0] G",
+        "[CLM=ON  s13 t=0.64 +0/-0/~0] A",
+        "[CLM=ON  s17 t=0.78 +0/-0/~0] A",
+        "[CLM=ON  s21 t=0.93 +0/-0/~0] A",
+        "[POLISH  s23 t=0.90 +0/-0/~0] A"
+      ]
+    }
+  ]
+}

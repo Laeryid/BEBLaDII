@@ -1,0 +1,318 @@
+{
+  "config": {
+    "model_id": "dummy-smoke-qwen3",
+    "split_layer": 2,
+    "num_layers": 4,
+    "lora_r": 8,
+    "steps": 12,
+    "batch_size": 4,
+    "lr": 0.0002,
+    "noise_prob": 0.45,
+    "total_params_M": 0.28,
+    "trainable_params_M": 0.07,
+    "elapsed_sec": 14.4
+  },
+  "clm_gr8_val_r1": 0.0833,
+  "eval_history": [
+    {
+      "val_ef_loss": 6.8888,
+      "val_ins_acc1": 0.0067,
+      "val_ins_acc5": 0.0394,
+      "val_sub_acc1": 0.0,
+      "val_sub_acc5": 0.0,
+      "val_lam_del": 0.356,
+      "mem_copy_rate": 0.0,
+      "fix_hit_rate": 0.0,
+      "wrong_erase_rate": 1.0,
+      "revise_total_del": 63,
+      "samples": [
+        {
+          "group": "free_qa",
+          "sampler": "conf",
+          "prompt": "Зачем нужен индекс в базе данных?",
+          "memory": null,
+          "draft": "",
+          "target": "Индекс ускоряет поиск строк по столбцам, избавляя базу от полного сканирования таблицы, ценой дополнительной памяти и замедления записи.",
+          "generated": "0",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "group": "free_qa",
+          "sampler": "conf",
+          "prompt": "Чем отличается TCP от UDP?",
+          "memory": null,
+          "draft": "",
+          "target": "TCP гарантирует доставку и порядок пакетов с подтверждением, а UDP отправляет датаграммы без установки соединения ради минимальной задержки.",
+          "generated": "i",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_empty",
+          "sampler": "conf",
+          "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+          "memory": "Check client connection pool starvation, HTTP/2 MAX_CONCURRENT_STREAMS, and threadpool queue delay before handler entry.",
+          "draft": "",
+          "target": "Check HTTP/2 MAX_CONCURRENT_STREAMS, client channel pool saturation, and threadpool queueing delay before handler execution.",
+          "generated": "o",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_empty",
+          "sampler": "conf",
+          "prompt": "Fork calls fail inside a container even though memory and CPU usage are low.",
+          "memory": "PID limit reached due to unreaped zombie processes: run ps aux | grep Z and launch container with --init (tini).",
+          "draft": "",
+          "target": "PID exhaustion from zombie processes: inspect with ps aux for Z state and run the container with --init (tini).",
+          "generated": "]",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_revise",
+          "sampler": "conf",
+          "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+          "memory": "Check client connection pool starvation, HTTP/2 MAX_CONCURRENT_STREAMS, and threadpool queue delay before handler entry.",
+          "draft": "Switch serialization from Protobuf to indented JSON strings.",
+          "target": "Check HTTP/2 MAX_CONCURRENT_STREAMS, client channel pool saturation, and threadpool queueing delay before handler execution.",
+          "generated": "s$)43\"-;5*0'.56@50@*&&@s3",
+          "final_len": 25,
+          "total_ins": 0,
+          "total_del": 31,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_revise",
+          "sampler": "conf",
+          "prompt": "Fork calls fail inside a container even though memory and CPU usage are low.",
+          "memory": "PID limit reached due to unreaped zombie processes: run ps aux | grep Z and launch container with --init (tini).",
+          "draft": "Disable swap partitions on the host kernel and set vm.swappiness=0.",
+          "target": "PID exhaustion from zombie processes: inspect with ps aux for Z state and run the container with --init (tini).",
+          "generated": "d\"&@81@5*5*0/5@)0,-\"/&57",
+          "final_len": 24,
+          "total_ins": 0,
+          "total_del": 32,
+          "total_sub": 0
+        }
+      ],
+      "step": 6
+    },
+    {
+      "val_ef_loss": 6.8597,
+      "val_ins_acc1": 0.0199,
+      "val_ins_acc5": 0.0834,
+      "val_sub_acc1": 0.0,
+      "val_sub_acc5": 0.0,
+      "val_lam_del": 0.3566,
+      "mem_copy_rate": 0.0,
+      "fix_hit_rate": 0.0,
+      "wrong_erase_rate": 1.0,
+      "revise_total_del": 63,
+      "samples": [
+        {
+          "group": "free_qa",
+          "sampler": "conf",
+          "prompt": "Зачем нужен индекс в базе данных?",
+          "memory": null,
+          "draft": "",
+          "target": "Индекс ускоряет поиск строк по столбцам, избавляя базу от полного сканирования таблицы, ценой дополнительной памяти и замедления записи.",
+          "generated": "@",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "group": "free_qa",
+          "sampler": "conf",
+          "prompt": "Чем отличается TCP от UDP?",
+          "memory": null,
+          "draft": "",
+          "target": "TCP гарантирует доставку и порядок пакетов с подтверждением, а UDP отправляет датаграммы без установки соединения ради минимальной задержки.",
+          "generated": "'",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_empty",
+          "sampler": "conf",
+          "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+          "memory": "Check client connection pool starvation, HTTP/2 MAX_CONCURRENT_STREAMS, and threadpool queue delay before handler entry.",
+          "draft": "",
+          "target": "Check HTTP/2 MAX_CONCURRENT_STREAMS, client channel pool saturation, and threadpool queueing delay before handler execution.",
+          "generated": "C",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_empty",
+          "sampler": "conf",
+          "prompt": "Fork calls fail inside a container even though memory and CPU usage are low.",
+          "memory": "PID limit reached due to unreaped zombie processes: run ps aux | grep Z and launch container with --init (tini).",
+          "draft": "",
+          "target": "PID exhaustion from zombie processes: inspect with ps aux for Z state and run the container with --init (tini).",
+          "generated": "9",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_revise",
+          "sampler": "conf",
+          "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+          "memory": "Check client connection pool starvation, HTTP/2 MAX_CONCURRENT_STREAMS, and threadpool queue delay before handler entry.",
+          "draft": "Switch serialization from Protobuf to indented JSON strings.",
+          "target": "Check HTTP/2 MAX_CONCURRENT_STREAMS, client channel pool saturation, and threadpool queueing delay before handler execution.",
+          "generated": "s$)43\"-;5*0'.56@50@*&&@s3",
+          "final_len": 25,
+          "total_ins": 0,
+          "total_del": 31,
+          "total_sub": 0
+        },
+        {
+          "group": "clm_revise",
+          "sampler": "conf",
+          "prompt": "Fork calls fail inside a container even though memory and CPU usage are low.",
+          "memory": "PID limit reached due to unreaped zombie processes: run ps aux | grep Z and launch container with --init (tini).",
+          "draft": "Disable swap partitions on the host kernel and set vm.swappiness=0.",
+          "target": "PID exhaustion from zombie processes: inspect with ps aux for Z state and run the container with --init (tini).",
+          "generated": "d\"&@81@5*5*0/5@)0,-\"/&57",
+          "final_len": 24,
+          "total_ins": 0,
+          "total_del": 32,
+          "total_sub": 0
+        }
+      ],
+      "step": 12
+    }
+  ],
+  "mid_flight_demos": [
+    {
+      "case_id": "grpc_deadline",
+      "retrieved_id": "fp16_grad_nan",
+      "retrieval_correct": false,
+      "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+      "retrieved_card": {
+        "relation": "pitfall",
+        "value": "FP16 overflows above 65504 in attention scores or squared norms: switch to bf16 or force float32 in reductions and softmax."
+      },
+      "mid_draft": "Z",
+      "final_after_clm": "Z",
+      "phase2_total_del": 0,
+      "phase2_total_sub": 0,
+      "phase2_total_ins": 0,
+      "snapshots": [
+        "[no-CLM s01 t=0.00 +1/-0/~0] Z",
+        "[no-CLM s04 t=0.14 +0/-0/~0] Z",
+        "[no-CLM s07 t=0.27 +0/-0/~0] Z",
+        "[no-CLM s10 t=0.41 +0/-0/~0] Z",
+        "[+CLM   s01 t=0.20 +0/-0/~0] Z",
+        "[+CLM   s05 t=0.34 +0/-0/~0] Z",
+        "[+CLM   s09 t=0.49 +0/-0/~0] Z",
+        "[+CLM   s13 t=0.64 +0/-0/~0] Z",
+        "[+CLM   s17 t=0.78 +0/-0/~0] Z",
+        "[+CLM   s21 t=0.93 +0/-0/~0] Z",
+        "[POLISH s23 t=0.90 +0/-0/~0] Z"
+      ]
+    },
+    {
+      "case_id": "linux_zombie",
+      "retrieved_id": "s3_etag_multipart",
+      "retrieval_correct": false,
+      "prompt": "Fork calls fail inside a container even though memory and CPU usage are low.",
+      "retrieved_card": {
+        "relation": "fact",
+        "value": "For multipart uploads, S3 ETag is MD5 of concatenated part MD5s followed by -<part_count>, not the full-file MD5."
+      },
+      "mid_draft": "R",
+      "final_after_clm": "Y",
+      "phase2_total_del": 2,
+      "phase2_total_sub": 0,
+      "phase2_total_ins": 2,
+      "snapshots": [
+        "[no-CLM s01 t=0.00 +1/-0/~0] R",
+        "[no-CLM s04 t=0.14 +0/-0/~0] R",
+        "[no-CLM s07 t=0.27 +0/-0/~0] R",
+        "[no-CLM s10 t=0.41 +0/-0/~0] R",
+        "[+CLM   s01 t=0.20 +0/-0/~0] R",
+        "[+CLM   s05 t=0.34 +0/-0/~0] 2",
+        "[+CLM   s09 t=0.49 +0/-0/~0] 2",
+        "[+CLM   s13 t=0.64 +1/-0/~0] Y",
+        "[+CLM   s17 t=0.78 +0/-0/~0] Y",
+        "[+CLM   s21 t=0.93 +0/-0/~0] Y",
+        "[POLISH s23 t=0.90 +0/-0/~0] Y"
+      ]
+    },
+    {
+      "case_id": "cron_path",
+      "retrieved_id": "ssl_chain",
+      "retrieval_correct": false,
+      "prompt": "Крон-скрипт молча не отрабатывает ночью, но при запуске из консоли всё отлично.",
+      "retrieved_card": {
+        "relation": "checklist",
+        "value": "Сервер отдаёт leaf-сертификат без промежуточной цепочки: пропиши fullchain.pem в ssl_certificate вместо cert.pem."
+      },
+      "mid_draft": "6",
+      "final_after_clm": "\"",
+      "phase2_total_del": 1,
+      "phase2_total_sub": 0,
+      "phase2_total_ins": 1,
+      "snapshots": [
+        "[no-CLM s01 t=0.00 +1/-0/~0] 6",
+        "[no-CLM s04 t=0.14 +0/-0/~0] 6",
+        "[no-CLM s07 t=0.27 +0/-0/~0] 6",
+        "[no-CLM s10 t=0.41 +0/-0/~0] 6",
+        "[+CLM   s01 t=0.20 +0/-0/~0] 6",
+        "[+CLM   s05 t=0.34 +0/-1/~0] ",
+        "[+CLM   s09 t=0.49 +0/-0/~0] \"",
+        "[+CLM   s13 t=0.64 +0/-0/~0] \"",
+        "[+CLM   s17 t=0.78 +0/-0/~0] \"",
+        "[+CLM   s21 t=0.93 +0/-0/~0] \"",
+        "[POLISH s23 t=0.90 +0/-0/~0] \""
+      ]
+    },
+    {
+      "case_id": "mysql_utf8mb4",
+      "retrieved_id": "cron_path",
+      "retrieval_correct": false,
+      "prompt": "Запись комментария с emoji в базу MySQL вызывает сбой кодировки строки.",
+      "retrieved_card": {
+        "relation": "checklist",
+        "value": "У cron урезанный PATH и нет профилей shell: укажи полные пути к бинарникам, перенаправь stderr в лог и проверь /var/log/syslog."
+      },
+      "mid_draft": "g",
+      "final_after_clm": "g",
+      "phase2_total_del": 0,
+      "phase2_total_sub": 0,
+      "phase2_total_ins": 0,
+      "snapshots": [
+        "[no-CLM s01 t=0.00 +1/-0/~0] g",
+        "[no-CLM s04 t=0.14 +0/-0/~0] g",
+        "[no-CLM s07 t=0.27 +0/-0/~0] g",
+        "[no-CLM s10 t=0.41 +0/-0/~0] g",
+        "[+CLM   s01 t=0.20 +0/-0/~0] g",
+        "[+CLM   s05 t=0.34 +0/-0/~0] g",
+        "[+CLM   s09 t=0.49 +0/-0/~0] g",
+        "[+CLM   s13 t=0.64 +0/-0/~0] g",
+        "[+CLM   s17 t=0.78 +0/-0/~0] g",
+        "[+CLM   s21 t=0.93 +0/-0/~0] g",
+        "[POLISH s23 t=0.90 +0/-0/~0] g"
+      ]
+    }
+  ]
+}
