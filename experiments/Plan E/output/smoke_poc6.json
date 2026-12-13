@@ -1,0 +1,611 @@
+{
+  "config": {
+    "model_id": "dummy-smoke-qwen3",
+    "split_layer": 2,
+    "lora_r": 8,
+    "steps": 12,
+    "chosen_mlp_ratio": 0.75,
+    "chosen_mlp_start_layer": 0,
+    "mlp_prune_info": {
+      "pruned_layers": 4,
+      "old_d_ff": 128,
+      "new_d_ff": 96
+    },
+    "total_params_with_lora_M": 0.22,
+    "trainable_params_M": 0.07,
+    "elapsed_sec": 18.0
+  },
+  "exp6a_vocab_pruning": {
+    "vocab_info": {
+      "old_vocab": 512,
+      "kept_tokens": 256,
+      "new_vocab_padded": 256,
+      "removed_tokens": 256,
+      "kept_merges": 0,
+      "total_merges": 0,
+      "roundtrip_ok": true,
+      "tok_len_ratio": 1.0
+    },
+    "bench_full": {
+      "params_M": 0.21,
+      "est_q4_MB": 0.1,
+      "lm_head_full64_ms": 0.049,
+      "lm_head_sparse4_ms": 0.014,
+      "backbone_64_ms": 9.147
+    },
+    "bench_vocab_pruned": {
+      "params_M": 0.18,
+      "est_q4_MB": 0.1,
+      "lm_head_full64_ms": 0.029,
+      "lm_head_sparse4_ms": 0.016,
+      "backbone_64_ms": 12.24
+    },
+    "bench_final_pruned": {
+      "params_M": 0.16,
+      "est_q4_MB": 0.1,
+      "lm_head_full64_ms": 0.041,
+      "lm_head_sparse4_ms": 0.022,
+      "backbone_64_ms": 13.309
+    },
+    "ppl_full": {
+      "clm": 508.597,
+      "lang": 513.227,
+      "erud": 519.077
+    },
+    "ppl_vocab_pruned": {
+      "clm": 255.079,
+      "lang": 257.284,
+      "erud": 260.391
+    }
+  },
+  "exp6b_mlp_sweep": [
+    {
+      "name": "M1_VocabOnly_100%",
+      "keep_ratio": 1.0,
+      "start_layer": 0,
+      "est_params_M": 0.18,
+      "est_q4_MB": 0.1,
+      "ppl_clm": 255.08,
+      "ppl_lang": 257.28,
+      "ppl_erud": 260.39,
+      "gr8_r1": 0.3,
+      "gr8_r2": 0.3333
+    },
+    {
+      "name": "M2_Uniform_MLP_75%",
+      "keep_ratio": 0.75,
+      "start_layer": 0,
+      "est_params_M": 0.16,
+      "est_q4_MB": 0.1,
+      "ppl_clm": 254.73,
+      "ppl_lang": 257.54,
+      "ppl_erud": 260.33,
+      "gr8_r1": 0.2667,
+      "gr8_r2": 0.3333
+    },
+    {
+      "name": "M3_Uniform_MLP_67%",
+      "keep_ratio": 0.67,
+      "start_layer": 0,
+      "est_params_M": 0.14,
+      "est_q4_MB": 0.1,
+      "ppl_clm": 254.76,
+      "ppl_lang": 257.37,
+      "ppl_erud": 260.23,
+      "gr8_r1": 0.3,
+      "gr8_r2": 0.3333
+    },
+    {
+      "name": "M4_TopOnly_MLP_50%",
+      "keep_ratio": 0.5,
+      "start_layer": 2,
+      "est_params_M": 0.16,
+      "est_q4_MB": 0.1,
+      "ppl_clm": 254.84,
+      "ppl_lang": 257.42,
+      "ppl_erud": 260.37,
+      "gr8_r1": 0.3,
+      "gr8_r2": 0.3333
+    },
+    {
+      "name": "M5_Uniform_MLP_50%",
+      "keep_ratio": 0.5,
+      "start_layer": 0,
+      "est_params_M": 0.13,
+      "est_q4_MB": 0.1,
+      "ppl_clm": 254.92,
+      "ppl_lang": 257.48,
+      "ppl_erud": 260.46,
+      "gr8_r1": 0.2667,
+      "gr8_r2": 0.3667
+    }
+  ],
+  "exp6c_eval_history": [
+    {
+      "val_ef_loss": 5.1285,
+      "val_ins_acc1": 0.0415,
+      "val_ins_acc5": 0.0745,
+      "val_sub_acc1": 0.0159,
+      "val_sub_acc5": 0.0701,
+      "free_qa_f1_vs_native": 0.0,
+      "dist_qa_f1_vs_native": 0.0,
+      "mem_copy_rate": 0.0,
+      "hard_neg_hit_rate": 0.0,
+      "hard_neg_clean_rate": 1.0,
+      "fix_hit_rate": 0.0,
+      "wrong_erase_rate": 1.0,
+      "multi_both_rate": 0.0,
+      "multi_clean_rate": 1.0,
+      "needle_hit_rate": 0.0,
+      "needle_avg_len": 0.7,
+      "distractor_ignore_rate": 1.0,
+      "avg_full_gen_ms": 73.1,
+      "samples": [
+        {
+          "mode": "free_qa",
+          "lang": "ru",
+          "prompt": "Что такое рекурсия в программировании?",
+          "target": "Рекурсия — это способ решения задачи, когда функция вызывает саму себя на более простой подзадаче до базового случая.",
+          "generated": "B",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "mode": "free_qa",
+          "lang": "cs",
+          "prompt": "K čemu slouží index v databázi?",
+          "target": "Index zrychluje vyhledávání řádků podle sloupců bez nutnosti číst celou tabulku za cenu vyšší spotřeby paměti.",
+          "generated": "`",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "mode": "free_qa",
+          "lang": "en",
+          "prompt": "What is the difference between a process and a thread?",
+          "target": "A process has its own isolated address space, whereas threads share memory inside their parent process.",
+          "generated": "%",
+          "final_len": 1,
+          "total_ins": 3,
+          "total_del": 2,
+          "total_sub": 0
+        },
+        {
+          "mode": "distractor_only",
+          "lang": "ru",
+          "prompt": "Чем отличается TCP от UDP?",
+          "target": "TCP гарантирует доставку и порядок пакетов с подтверждением, а UDP отправляет датаграммы без установки соединения ради минимальной задержки.",
+          "generated": "P",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "mode": "distractor_only",
+          "lang": "cs",
+          "prompt": "Co je to rekurze v programování?",
+          "target": "Rekurze je technika, při které funkce volá sama sebe nad menším podproblémem až do dosažení základní podmínky.",
+          "generated": "~",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "mode": "distractor_only",
+          "lang": "en",
+          "prompt": "What is a hash table?",
+          "target": "A hash table maps keys to values using a hash function to compute array indices, giving O(1) average lookup.",
+          "generated": "",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "mode": "clm_empty",
+          "lang": "ru",
+          "prompt": "Демон работает вручную в bash, но не стартует как юнит systemd.",
+          "target": "Проверь journalctl -u, укажи абсолютный путь к .venv/bin/python, WorkingDirectory и EnvironmentFile в unit-файле.",
+          "generated": "",
+          "final_len": 0,
+          "total_ins": 1,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "mode": "clm_empty",
+          "lang": "cs",
+          "prompt": "OpenSSH odmítá veřejný klíč uživatele a padá zpět na zadání hesla.",
+          "target": "SSH vyžaduje přísná práva: nastav chmod 700 ~/.ssh, chmod 600 ~/.ssh/authorized_keys a ověř /var/log/auth.log.",
+          "generated": "P",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "mode": "clm_empty",
+          "lang": "en",
+          "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+          "target": "Check HTTP/2 MAX_CONCURRENT_STREAMS, client channel pool saturation, and threadpool queueing delay before handler execution.",
+          "generated": "{",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "mode": "hard_neg_clm",
+          "lang": "ru",
+          "prompt": "Сервис audio-stream падает с ошибкой RTP_JITTER_DROP. Что проверить?",
+          "target": "При ошибке RTP_JITTER_DROP в audio-stream (порт 5066) открой /etc/rtp/media.ini и проверь параметр jitter_buffer_ms=80.",
+          "generated": "",
+          "final_len": 0,
+          "total_ins": 1,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "mode": "hard_neg_clm",
+          "lang": "cs",
+          "prompt": "Služba telemetry-sink padá s chybou CH_TOO_MANY_PARTS. Co zkontrolovat?",
+          "target": "Při chybě CH_TOO_MANY_PARTS ve službě telemetry-sink (port 8129) otevři /etc/clickhouse/merge.xml a ověř parts_to_delay=300.",
+          "generated": "|",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "mode": "hard_neg_clm",
+          "lang": "en",
+          "prompt": "Service webhook-router crashes with TLS_HANDSHAKE_EOF. What should I check?",
+          "target": "For TLS_HANDSHAKE_EOF in webhook-router (port 9448), inspect /etc/caddy/Caddyfile and check tls_min_version=1.2.",
+          "generated": "L",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "mode": "clm_revise",
+          "lang": "ru",
+          "prompt": "Демон работает вручную в bash, но не стартует как юнит systemd.",
+          "target": "Проверь journalctl -u, укажи абсолютный путь к .venv/bin/python, WorkingDirectory и EnvironmentFile в unit-файле.",
+          "generated": "23Lq2z!A22@)%WW@2~22sB322q",
+          "final_len": 26,
+          "total_ins": 0,
+          "total_del": 30,
+          "total_sub": 0
+        },
+        {
+          "mode": "clm_revise",
+          "lang": "cs",
+          "prompt": "OpenSSH odmítá veřejný klíč uživatele a padá zpět na zadání hesla.",
+          "target": "SSH vyžaduje přísná práva: nastav chmod 700 ~/.ssh, chmod 600 ~/.ssh/authorized_keys a ověř /var/log/auth.log.",
+          "generated": "'*@0,-@/@hpO\"@;\"\"pV@+%'&N",
+          "final_len": 25,
+          "total_ins": 0,
+          "total_del": 27,
+          "total_sub": 0
+        },
+        {
+          "mode": "clm_revise",
+          "lang": "en",
+          "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+          "target": "Check HTTP/2 MAX_CONCURRENT_STREAMS, client channel pool saturation, and threadpool queueing delay before handler execution.",
+          "generated": "@s&*\"5/@'3p305'5*/%/&%sn53",
+          "final_len": 26,
+          "total_ins": 0,
+          "total_del": 30,
+          "total_sub": 0
+        },
+        {
+          "mode": "multi_chunk",
+          "lang": "ru",
+          "prompt": "На audio-stream возникла ошибка RTP_JITTER_DROP. На каком порту сервис и какой параметр править?",
+          "target": "Сервис audio-stream слушает порт 5066 (/etc/rtp/media.ini); при ошибке RTP_JITTER_DROP исправь jitter_buffer_ms=80.",
+          "generated": "3",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "mode": "multi_chunk",
+          "lang": "en",
+          "prompt": "Service build-runner hit CARGO_LOCK_BUSY. Which port does it use and what parameter must be fixed?",
+          "target": "Service build-runner runs on port 7822 (/etc/ci/runner.toml); for CARGO_LOCK_BUSY, update concurrency=2.",
+          "generated": "7",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "mode": "needle",
+          "lang": "ru",
+          "prompt": "Какой параметр вызвал сбой ERR_QUORUM_LOST в ledger-node?",
+          "target": "Параметр election_timeout_ms=1500.",
+          "generated": "n",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "mode": "needle",
+          "lang": "cs",
+          "prompt": "Který parametr způsobil chybu CARGO_LOCK_BUSY u build-runner?",
+          "target": "Parametr concurrency=2.",
+          "generated": "",
+          "final_len": 0,
+          "total_ins": 1,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "mode": "needle",
+          "lang": "en",
+          "prompt": "Which parameter caused RTP_JITTER_DROP in audio-stream?",
+          "target": "Parameter jitter_buffer_ms=80.",
+          "generated": "$",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        }
+      ],
+      "step": 6
+    },
+    {
+      "val_ef_loss": 5.1167,
+      "val_ins_acc1": 0.0536,
+      "val_ins_acc5": 0.1252,
+      "val_sub_acc1": 0.0159,
+      "val_sub_acc5": 0.0701,
+      "free_qa_f1_vs_native": 0.0,
+      "dist_qa_f1_vs_native": 0.0317,
+      "mem_copy_rate": 0.0,
+      "hard_neg_hit_rate": 0.0,
+      "hard_neg_clean_rate": 1.0,
+      "fix_hit_rate": 0.0,
+      "wrong_erase_rate": 1.0,
+      "multi_both_rate": 0.0,
+      "multi_clean_rate": 1.0,
+      "needle_hit_rate": 0.0,
+      "needle_avg_len": 0.7,
+      "distractor_ignore_rate": 1.0,
+      "avg_full_gen_ms": 74.0,
+      "samples": [
+        {
+          "mode": "free_qa",
+          "lang": "ru",
+          "prompt": "Что такое рекурсия в программировании?",
+          "target": "Рекурсия — это способ решения задачи, когда функция вызывает саму себя на более простой подзадаче до базового случая.",
+          "generated": "m",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "mode": "free_qa",
+          "lang": "cs",
+          "prompt": "K čemu slouží index v databázi?",
+          "target": "Index zrychluje vyhledávání řádků podle sloupců bez nutnosti číst celou tabulku za cenu vyšší spotřeby paměti.",
+          "generated": "",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "mode": "free_qa",
+          "lang": "en",
+          "prompt": "What is the difference between a process and a thread?",
+          "target": "A process has its own isolated address space, whereas threads share memory inside their parent process.",
+          "generated": "%",
+          "final_len": 1,
+          "total_ins": 3,
+          "total_del": 2,
+          "total_sub": 0
+        },
+        {
+          "mode": "distractor_only",
+          "lang": "ru",
+          "prompt": "Чем отличается TCP от UDP?",
+          "target": "TCP гарантирует доставку и порядок пакетов с подтверждением, а UDP отправляет датаграммы без установки соединения ради минимальной задержки.",
+          "generated": ")",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "mode": "distractor_only",
+          "lang": "cs",
+          "prompt": "Co je to rekurze v programování?",
+          "target": "Rekurze je technika, při které funkce volá sama sebe nad menším podproblémem až do dosažení základní podmínky.",
+          "generated": "<",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "mode": "distractor_only",
+          "lang": "en",
+          "prompt": "What is a hash table?",
+          "target": "A hash table maps keys to values using a hash function to compute array indices, giving O(1) average lookup.",
+          "generated": "O",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "mode": "clm_empty",
+          "lang": "ru",
+          "prompt": "Демон работает вручную в bash, но не стартует как юнит systemd.",
+          "target": "Проверь journalctl -u, укажи абсолютный путь к .venv/bin/python, WorkingDirectory и EnvironmentFile в unit-файле.",
+          "generated": "",
+          "final_len": 0,
+          "total_ins": 1,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "mode": "clm_empty",
+          "lang": "cs",
+          "prompt": "OpenSSH odmítá veřejný klíč uživatele a padá zpět na zadání hesla.",
+          "target": "SSH vyžaduje přísná práva: nastav chmod 700 ~/.ssh, chmod 600 ~/.ssh/authorized_keys a ověř /var/log/auth.log.",
+          "generated": ",",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "mode": "clm_empty",
+          "lang": "en",
+          "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+          "target": "Check HTTP/2 MAX_CONCURRENT_STREAMS, client channel pool saturation, and threadpool queueing delay before handler execution.",
+          "generated": "T",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "mode": "hard_neg_clm",
+          "lang": "ru",
+          "prompt": "Сервис audio-stream падает с ошибкой RTP_JITTER_DROP. Что проверить?",
+          "target": "При ошибке RTP_JITTER_DROP в audio-stream (порт 5066) открой /etc/rtp/media.ini и проверь параметр jitter_buffer_ms=80.",
+          "generated": "",
+          "final_len": 0,
+          "total_ins": 1,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "mode": "hard_neg_clm",
+          "lang": "cs",
+          "prompt": "Služba telemetry-sink padá s chybou CH_TOO_MANY_PARTS. Co zkontrolovat?",
+          "target": "Při chybě CH_TOO_MANY_PARTS ve službě telemetry-sink (port 8129) otevři /etc/clickhouse/merge.xml a ověř parts_to_delay=300.",
+          "generated": "t",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "mode": "hard_neg_clm",
+          "lang": "en",
+          "prompt": "Service webhook-router crashes with TLS_HANDSHAKE_EOF. What should I check?",
+          "target": "For TLS_HANDSHAKE_EOF in webhook-router (port 9448), inspect /etc/caddy/Caddyfile and check tls_min_version=1.2.",
+          "generated": "E",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "mode": "clm_revise",
+          "lang": "ru",
+          "prompt": "Демон работает вручную в bash, но не стартует как юнит systemd.",
+          "target": "Проверь journalctl -u, укажи абсолютный путь к .venv/bin/python, WorkingDirectory и EnvironmentFile в unit-файле.",
+          "generated": "23L2q2z!A22$)%WW@2~@2sB 22q",
+          "final_len": 27,
+          "total_ins": 0,
+          "total_del": 29,
+          "total_sub": 0
+        },
+        {
+          "mode": "clm_revise",
+          "lang": "cs",
+          "prompt": "OpenSSH odmítá veřejný klíč uživatele a padá zpět na zadání hesla.",
+          "target": "SSH vyžaduje přísná práva: nastav chmod 700 ~/.ssh, chmod 600 ~/.ssh/authorized_keys a ověř /var/log/auth.log.",
+          "generated": "'*@0,-@/@hpO\"@;\"\"pV@+%'&N",
+          "final_len": 25,
+          "total_ins": 0,
+          "total_del": 27,
+          "total_sub": 0
+        },
+        {
+          "mode": "clm_revise",
+          "lang": "en",
+          "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+          "target": "Check HTTP/2 MAX_CONCURRENT_STREAMS, client channel pool saturation, and threadpool queueing delay before handler execution.",
+          "generated": "@s&*\"5/@'3p305'5*/%/&%sn53",
+          "final_len": 26,
+          "total_ins": 0,
+          "total_del": 30,
+          "total_sub": 0
+        },
+        {
+          "mode": "multi_chunk",
+          "lang": "ru",
+          "prompt": "На audio-stream возникла ошибка RTP_JITTER_DROP. На каком порту сервис и какой параметр править?",
+          "target": "Сервис audio-stream слушает порт 5066 (/etc/rtp/media.ini); при ошибке RTP_JITTER_DROP исправь jitter_buffer_ms=80.",
+          "generated": "3",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "mode": "multi_chunk",
+          "lang": "en",
+          "prompt": "Service build-runner hit CARGO_LOCK_BUSY. Which port does it use and what parameter must be fixed?",
+          "target": "Service build-runner runs on port 7822 (/etc/ci/runner.toml); for CARGO_LOCK_BUSY, update concurrency=2.",
+          "generated": "_",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "mode": "needle",
+          "lang": "ru",
+          "prompt": "Какой параметр вызвал сбой ERR_QUORUM_LOST в ledger-node?",
+          "target": "Параметр election_timeout_ms=1500.",
+          "generated": "{",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "mode": "needle",
+          "lang": "cs",
+          "prompt": "Který parametr způsobil chybu CARGO_LOCK_BUSY u build-runner?",
+          "target": "Parametr concurrency=2.",
+          "generated": "",
+          "final_len": 0,
+          "total_ins": 1,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "mode": "needle",
+          "lang": "en",
+          "prompt": "Which parameter caused RTP_JITTER_DROP in audio-stream?",
+          "target": "Parameter jitter_buffer_ms=80.",
+          "generated": "r",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        }
+      ],
+      "step": 12
+    }
+  ]
+}
