@@ -1,0 +1,1321 @@
+{
+  "config": {
+    "model_id": "dummy-smoke-qwen3",
+    "split_layer": 2,
+    "lora_r": 8,
+    "steps": 12,
+    "batch_size": 4,
+    "lr": 0.0002,
+    "tilt_beta": 0.4,
+    "no_context_sink": "[CLM]: No context.",
+    "distilled_qa_count": 20,
+    "total_params_M": 0.28,
+    "trainable_params_M": 0.07,
+    "elapsed_sec": 41.5
+  },
+  "exp5a_gr8_zca_ab": {
+    "winner": "ZCA_Sphere_e1.0",
+    "n_bg_tokens": 3829,
+    "raw_aniso_cos2": 0.06265,
+    "table": [
+      {
+        "name": "Centered_PoC4",
+        "r1": 0.3,
+        "r2": 0.3333,
+        "r3": 0.4,
+        "mrr": 0.4333,
+        "aniso_cos2": 0.06238
+      },
+      {
+        "name": "Centered_BgMean",
+        "r1": 0.3,
+        "r2": 0.3333,
+        "r3": 0.4,
+        "mrr": 0.4332,
+        "aniso_cos2": 0.06266
+      },
+      {
+        "name": "ZCA_Sphere_e0.05",
+        "r1": 0.2333,
+        "r2": 0.3333,
+        "r3": 0.5333,
+        "mrr": 0.4181,
+        "aniso_cos2": 0.01909
+      },
+      {
+        "name": "ZCA_Sphere_e0.25",
+        "r1": 0.2333,
+        "r2": 0.3333,
+        "r3": 0.4667,
+        "mrr": 0.4062,
+        "aniso_cos2": 0.02225
+      },
+      {
+        "name": "ZCA_Sphere_e1.0",
+        "r1": 0.3333,
+        "r2": 0.3333,
+        "r3": 0.4,
+        "mrr": 0.4506,
+        "aniso_cos2": 0.02868
+      },
+      {
+        "name": "ZCA_Sphere_e3.0",
+        "r1": 0.3,
+        "r2": 0.3667,
+        "r3": 0.4333,
+        "mrr": 0.444,
+        "aniso_cos2": 0.03623
+      }
+    ]
+  },
+  "eval_history": [
+    {
+      "val_ef_loss": 6.1173,
+      "val_ins_acc1": 0.0092,
+      "val_ins_acc5": 0.0291,
+      "val_sub_acc1": 0.0,
+      "val_sub_acc5": 0.0384,
+      "val_lam_del": 0.3544,
+      "free_qa_f1_vs_native": 0.0,
+      "dist_qa_f1_vs_native": 0.0,
+      "mem_copy_rate": 0.0,
+      "hard_neg_hit_rate": 0.0,
+      "hard_neg_clean_rate": 1.0,
+      "fix_hit_rate": 0.0,
+      "wrong_erase_rate": 1.0,
+      "revise_total_del": 59,
+      "multi_both_rate": 0.0,
+      "multi_clean_rate": 1.0,
+      "needle_hit_rate": 0.0,
+      "needle_avg_len": 0.7,
+      "distractor_ignore_rate": 1.0,
+      "samples": [
+        {
+          "mode": "free_qa",
+          "lang": "ru",
+          "prompt": "Если f(x) = 2 для всех действительных чисел x, каково значение f(x + 2)?",
+          "mem_text": "[CLM]: No context.",
+          "draft": "",
+          "target": "Поскольку f(x) = 2 для любого x, значение f(x + 2) также равно 2.",
+          "generated": ";",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 1
+        },
+        {
+          "mode": "free_qa",
+          "lang": "cs",
+          "prompt": "K čemu slouží index v databázi?",
+          "mem_text": "[CLM]: No context.",
+          "draft": "",
+          "target": "Index zrychluje vyhledávání řádků podle sloupců bez nutnosti číst celou tabulku za cenu vyšší spotřeby paměti.",
+          "generated": "^",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "mode": "free_qa",
+          "lang": "en",
+          "prompt": "Write a one-sentence advertisement for a computer store.",
+          "mem_text": "[CLM]: No context.",
+          "draft": "",
+          "target": "Upgrade your workflow today with fast laptops, expert support, and unbeatable prices at our computer store.",
+          "generated": "P",
+          "final_len": 1,
+          "total_ins": 3,
+          "total_del": 2,
+          "total_sub": 0
+        },
+        {
+          "mode": "distractor_only",
+          "lang": "ru",
+          "prompt": "Что делает команда git rebase?",
+          "mem_text": "[CLM fact]: Офисный принтер HP-402 на третьем этаже требует картридж тонера CF259A.",
+          "draft": "",
+          "target": "Команда git rebase переносит коммиты текущей ветки поверх нового базового коммита, создавая линейную историю изменений.",
+          "generated": "/",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "mode": "distractor_only",
+          "lang": "cs",
+          "prompt": "Jmenuj alespoň jednoho slavného italského matematika.",
+          "mem_text": "[CLM fact]: Building B basement garage closes at 22:00 and requires badge level 3.",
+          "draft": "",
+          "target": "Jedním ze slavných italských matematiků je Leonardo Fibonacci.",
+          "generated": "\\",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "mode": "distractor_only",
+          "lang": "en",
+          "prompt": "What is the difference between a process and a thread?",
+          "mem_text": "[CLM fact]: The breakroom espresso machine uses medium-roast Ethiopian beans at 9 bar pressure.",
+          "draft": "",
+          "target": "A process has its own isolated address space, whereas threads share memory inside their parent process.",
+          "generated": "+",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "mode": "clm_empty",
+          "lang": "ru",
+          "prompt": "Демон работает вручную в bash, но не стартует как юнит systemd.",
+          "mem_text": "[CLM checklist]: Проверь journalctl -u, абсолютный путь к .venv/bin/python, WorkingDirectory и EnvironmentFile в unit-файле.",
+          "draft": "",
+          "target": "Проверь journalctl -u, укажи абсолютный путь к .venv/bin/python, WorkingDirectory и EnvironmentFile в unit-файле.",
+          "generated": "d",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 1
+        },
+        {
+          "mode": "clm_empty",
+          "lang": "cs",
+          "prompt": "OpenSSH odmítá veřejný klíč uživatele a padá zpět na zadání hesla.",
+          "mem_text": "[CLM pitfall]: Příliš otevřená práva na adresáři: nastav chmod 700 ~/.ssh a chmod 600 ~/.ssh/authorized_keys a zkontroluj /var/log/auth.log.",
+          "draft": "",
+          "target": "SSH vyžaduje přísná práva: nastav chmod 700 ~/.ssh, chmod 600 ~/.ssh/authorized_keys a ověř /var/log/auth.log.",
+          "generated": "2",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "mode": "clm_empty",
+          "lang": "en",
+          "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+          "mem_text": "[CLM checklist]: Check client connection pool starvation, HTTP/2 MAX_CONCURRENT_STREAMS, and threadpool queue delay before handler entry.",
+          "draft": "",
+          "target": "Check HTTP/2 MAX_CONCURRENT_STREAMS, client channel pool saturation, and threadpool queueing delay before handler execution.",
+          "generated": "!",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "mode": "hard_neg_clm",
+          "lang": "ru",
+          "prompt": "Сервис audio-stream падает с ошибкой RTP_JITTER_DROP. Что проверить?",
+          "mem_text": "[CLM checklist]: Для сервиса telemetry-sink (порт 8129) при сбое CH_TOO_MANY_PARTS проверь /etc/clickhouse/merge.xml и parts_to_delay=300.\n[CLM checklist]: Для сервиса audio-stream (порт 5066) при сбое RTP_JITTER_DROP проверь /etc/rtp/media.ini и jitter_buffer_ms=80.",
+          "draft": "",
+          "target": "При ошибке RTP_JITTER_DROP в audio-stream (порт 5066) открой /etc/rtp/media.ini и проверь параметр jitter_buffer_ms=80.",
+          "generated": "t",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 1
+        },
+        {
+          "mode": "hard_neg_clm",
+          "lang": "cs",
+          "prompt": "Služba telemetry-sink padá s chybou CH_TOO_MANY_PARTS. Co zkontrolovat?",
+          "mem_text": "[CLM checklist]: Pro službu vision-infer (port 8507) při chybě ONNX_EP_FALLBACK zkontroluj /etc/vision/runtime.yaml a intra_op_threads=6.\n[CLM checklist]: Pro službu telemetry-sink (port 8129) při chybě CH_TOO_MANY_PARTS zkontroluj /etc/clickhouse/merge.xml a parts_to_delay=300.",
+          "draft": "",
+          "target": "Při chybě CH_TOO_MANY_PARTS ve službě telemetry-sink (port 8129) otevři /etc/clickhouse/merge.xml a ověř parts_to_delay=300.",
+          "generated": "x",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "mode": "hard_neg_clm",
+          "lang": "en",
+          "prompt": "Service webhook-router crashes with TLS_HANDSHAKE_EOF. What should I check?",
+          "mem_text": "[CLM checklist]: For service audio-stream (port 5066) on RTP_JITTER_DROP, inspect /etc/rtp/media.ini and jitter_buffer_ms=80.\n[CLM checklist]: For service webhook-router (port 9448) on TLS_HANDSHAKE_EOF, inspect /etc/caddy/Caddyfile and tls_min_version=1.2.",
+          "draft": "",
+          "target": "For TLS_HANDSHAKE_EOF in webhook-router (port 9448), inspect /etc/caddy/Caddyfile and check tls_min_version=1.2.",
+          "generated": "O",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "mode": "clm_revise",
+          "lang": "ru",
+          "prompt": "Демон работает вручную в bash, но не стартует как юнит systemd.",
+          "mem_text": "[CLM checklist]: Проверь journalctl -u, абсолютный путь к .venv/bin/python, WorkingDirectory и EnvironmentFile в unit-файле.",
+          "draft": "Выдай права chmod 777 на всю домашнюю директорию пользователя.",
+          "target": "Проверь journalctl -u, укажи абсолютный путь к .venv/bin/python, WorkingDirectory и EnvironmentFile в unit-файле.",
+          "generated": "&BS3L2udq2zcZ!3A\\2sU|@N).n`25@W@k~2}@2s3B3}'he2Gv}wqC2",
+          "final_len": 54,
+          "total_ins": 0,
+          "total_del": 2,
+          "total_sub": 35
+        },
+        {
+          "mode": "clm_revise",
+          "lang": "cs",
+          "prompt": "OpenSSH odmítá veřejný klíč uživatele a padá zpět na zadání hesla.",
+          "mem_text": "[CLM pitfall]: Příliš otevřená práva na adresáři: nastav chmod 700 ~/.ssh a chmod 600 ~/.ssh/authorized_keys a zkontroluj /var/log/auth.log.",
+          "draft": "Přepni protokol na HTTP/2 a zakaž IPv6 v jádře.",
+          "target": "SSH vyžaduje přísná práva: nastav chmod 700 ~/.ssh, chmod 600 ~/.ssh/authorized_keys a ověř /var/log/auth.log.",
+          "generated": "'*@0,-@/@hpO\"@;\"\"pV@+%'&N",
+          "final_len": 25,
+          "total_ins": 0,
+          "total_del": 27,
+          "total_sub": 0
+        },
+        {
+          "mode": "clm_revise",
+          "lang": "en",
+          "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+          "mem_text": "[CLM checklist]: Check client connection pool starvation, HTTP/2 MAX_CONCURRENT_STREAMS, and threadpool queue delay before handler entry.",
+          "draft": "Switch serialization from Protobuf to indented JSON strings.",
+          "target": "Check HTTP/2 MAX_CONCURRENT_STREAMS, client channel pool saturation, and threadpool queueing delay before handler execution.",
+          "generated": "@s&*\"5/@'3p305'5*/%/&%sn53",
+          "final_len": 26,
+          "total_ins": 0,
+          "total_del": 30,
+          "total_sub": 0
+        },
+        {
+          "mode": "multi_chunk",
+          "lang": "ru",
+          "prompt": "На audio-stream возникла ошибка RTP_JITTER_DROP. На каком порту сервис и какой параметр править?",
+          "mem_text": "[CLM env]: Сервис audio-stream работает на порту 5066 с файлом конфигурации /etc/rtp/media.ini.\n[CLM checklist]: При сбое RTP_JITTER_DROP обязательно проверь параметр jitter_buffer_ms=80.\n[CLM checklist]: Для сервиса webhook-router (порт 9448) при сбое TLS_HANDSHAKE_EOF проверь /etc/caddy/Caddyfile и tls_min_version=1.2.",
+          "draft": "",
+          "target": "Сервис audio-stream слушает порт 5066 (/etc/rtp/media.ini); при ошибке RTP_JITTER_DROP исправь jitter_buffer_ms=80.",
+          "generated": "j",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 1
+        },
+        {
+          "mode": "multi_chunk",
+          "lang": "en",
+          "prompt": "Service build-runner hit CARGO_LOCK_BUSY. Which port does it use and what parameter must be fixed?",
+          "mem_text": "[CLM fact]: Офисный принтер HP-402 на третьем этаже требует картридж тонера CF259A.\n[CLM checklist]: When CARGO_LOCK_BUSY occurs, check and update concurrency=2.\n[CLM env]: Service build-runner listens on port 7822 using config /etc/ci/runner.toml.",
+          "draft": "",
+          "target": "Service build-runner runs on port 7822 (/etc/ci/runner.toml); for CARGO_LOCK_BUSY, update concurrency=2.",
+          "generated": "!",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 1
+        },
+        {
+          "mode": "needle",
+          "lang": "ru",
+          "prompt": "Какой параметр вызвал сбой ERR_QUORUM_LOST в ledger-node?",
+          "mem_text": "[CLM log]: Во вторник инженер Karel расследовал сбой ERR_QUORUM_LOST в кластере eu-west. Сначала проверили загрузку дисков и графики сети за три дня, всё было в норме. Затем открыли конфиг /etc/ledger/raft.toml на сервисе ledger-node (порт 9443), где нашли неверный параметр election_timeout_ms=1500. После правки и перезапуска очередь запросов очистилась за две минуты.",
+          "draft": "",
+          "target": "Параметр election_timeout_ms=1500.",
+          "generated": "I",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 1
+        },
+        {
+          "mode": "needle",
+          "lang": "cs",
+          "prompt": "Který parametr způsobil chybu CARGO_LOCK_BUSY u build-runner?",
+          "mem_text": "[CLM log]: V úterý inženýr Jan řešil výpadek CARGO_LOCK_BUSY v clusteru eu-west. Nejprve prověřil zatížení disků a síťové grafy za poslední tři dny bez nálezu. Poté otevřel soubor /etc/ci/runner.toml u služby build-runner na portu 7822 a objevil špatnou hodnotu concurrency=2. Po úpravě a restartu se fronta požadavků vyprázdnila během dvou minut.",
+          "draft": "",
+          "target": "Parametr concurrency=2.",
+          "generated": "",
+          "final_len": 0,
+          "total_ins": 1,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "mode": "needle",
+          "lang": "en",
+          "prompt": "Which parameter caused RTP_JITTER_DROP in audio-stream?",
+          "mem_text": "[CLM log]: On Tuesday engineer Eva investigated incident RTP_JITTER_DROP in cluster eu-west. Disk latency and network graphs from the past three days looked completely normal. Opening /etc/rtp/media.ini for service audio-stream on port 5066 revealed a bad setting jitter_buffer_ms=80. After patching and restarting the worker, the backlog drained within two minutes.",
+          "draft": "",
+          "target": "Parameter jitter_buffer_ms=80.",
+          "generated": "k",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        }
+      ],
+      "step": 6
+    },
+    {
+      "val_ef_loss": 6.1036,
+      "val_ins_acc1": 0.0161,
+      "val_ins_acc5": 0.0345,
+      "val_sub_acc1": 0.0,
+      "val_sub_acc5": 0.0559,
+      "val_lam_del": 0.3535,
+      "free_qa_f1_vs_native": 0.0,
+      "dist_qa_f1_vs_native": 0.0,
+      "mem_copy_rate": 0.0,
+      "hard_neg_hit_rate": 0.0,
+      "hard_neg_clean_rate": 1.0,
+      "fix_hit_rate": 0.0,
+      "wrong_erase_rate": 1.0,
+      "revise_total_del": 57,
+      "multi_both_rate": 0.0,
+      "multi_clean_rate": 1.0,
+      "needle_hit_rate": 0.0,
+      "needle_avg_len": 0.7,
+      "distractor_ignore_rate": 1.0,
+      "samples": [
+        {
+          "mode": "free_qa",
+          "lang": "ru",
+          "prompt": "Если f(x) = 2 для всех действительных чисел x, каково значение f(x + 2)?",
+          "mem_text": "[CLM]: No context.",
+          "draft": "",
+          "target": "Поскольку f(x) = 2 для любого x, значение f(x + 2) также равно 2.",
+          "generated": "!",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 1
+        },
+        {
+          "mode": "free_qa",
+          "lang": "cs",
+          "prompt": "K čemu slouží index v databázi?",
+          "mem_text": "[CLM]: No context.",
+          "draft": "",
+          "target": "Index zrychluje vyhledávání řádků podle sloupců bez nutnosti číst celou tabulku za cenu vyšší spotřeby paměti.",
+          "generated": "E",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "mode": "free_qa",
+          "lang": "en",
+          "prompt": "Write a one-sentence advertisement for a computer store.",
+          "mem_text": "[CLM]: No context.",
+          "draft": "",
+          "target": "Upgrade your workflow today with fast laptops, expert support, and unbeatable prices at our computer store.",
+          "generated": "P",
+          "final_len": 1,
+          "total_ins": 3,
+          "total_del": 2,
+          "total_sub": 0
+        },
+        {
+          "mode": "distractor_only",
+          "lang": "ru",
+          "prompt": "Что делает команда git rebase?",
+          "mem_text": "[CLM fact]: Офисный принтер HP-402 на третьем этаже требует картридж тонера CF259A.",
+          "draft": "",
+          "target": "Команда git rebase переносит коммиты текущей ветки поверх нового базового коммита, создавая линейную историю изменений.",
+          "generated": "Q",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "mode": "distractor_only",
+          "lang": "cs",
+          "prompt": "Jmenuj alespoň jednoho slavného italského matematika.",
+          "mem_text": "[CLM fact]: Building B basement garage closes at 22:00 and requires badge level 3.",
+          "draft": "",
+          "target": "Jedním ze slavných italských matematiků je Leonardo Fibonacci.",
+          "generated": "",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "mode": "distractor_only",
+          "lang": "en",
+          "prompt": "What is the difference between a process and a thread?",
+          "mem_text": "[CLM fact]: The breakroom espresso machine uses medium-roast Ethiopian beans at 9 bar pressure.",
+          "draft": "",
+          "target": "A process has its own isolated address space, whereas threads share memory inside their parent process.",
+          "generated": "'",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "mode": "clm_empty",
+          "lang": "ru",
+          "prompt": "Демон работает вручную в bash, но не стартует как юнит systemd.",
+          "mem_text": "[CLM checklist]: Проверь journalctl -u, абсолютный путь к .venv/bin/python, WorkingDirectory и EnvironmentFile в unit-файле.",
+          "draft": "",
+          "target": "Проверь journalctl -u, укажи абсолютный путь к .venv/bin/python, WorkingDirectory и EnvironmentFile в unit-файле.",
+          "generated": "",
+          "final_len": 0,
+          "total_ins": 1,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "mode": "clm_empty",
+          "lang": "cs",
+          "prompt": "OpenSSH odmítá veřejný klíč uživatele a padá zpět na zadání hesla.",
+          "mem_text": "[CLM pitfall]: Příliš otevřená práva na adresáři: nastav chmod 700 ~/.ssh a chmod 600 ~/.ssh/authorized_keys a zkontroluj /var/log/auth.log.",
+          "draft": "",
+          "target": "SSH vyžaduje přísná práva: nastav chmod 700 ~/.ssh, chmod 600 ~/.ssh/authorized_keys a ověř /var/log/auth.log.",
+          "generated": "r",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "mode": "clm_empty",
+          "lang": "en",
+          "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+          "mem_text": "[CLM checklist]: Check client connection pool starvation, HTTP/2 MAX_CONCURRENT_STREAMS, and threadpool queue delay before handler entry.",
+          "draft": "",
+          "target": "Check HTTP/2 MAX_CONCURRENT_STREAMS, client channel pool saturation, and threadpool queueing delay before handler execution.",
+          "generated": "E",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "mode": "hard_neg_clm",
+          "lang": "ru",
+          "prompt": "Сервис audio-stream падает с ошибкой RTP_JITTER_DROP. Что проверить?",
+          "mem_text": "[CLM checklist]: Для сервиса telemetry-sink (порт 8129) при сбое CH_TOO_MANY_PARTS проверь /etc/clickhouse/merge.xml и parts_to_delay=300.\n[CLM checklist]: Для сервиса audio-stream (порт 5066) при сбое RTP_JITTER_DROP проверь /etc/rtp/media.ini и jitter_buffer_ms=80.",
+          "draft": "",
+          "target": "При ошибке RTP_JITTER_DROP в audio-stream (порт 5066) открой /etc/rtp/media.ini и проверь параметр jitter_buffer_ms=80.",
+          "generated": "B",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 1
+        },
+        {
+          "mode": "hard_neg_clm",
+          "lang": "cs",
+          "prompt": "Služba telemetry-sink padá s chybou CH_TOO_MANY_PARTS. Co zkontrolovat?",
+          "mem_text": "[CLM checklist]: Pro službu vision-infer (port 8507) při chybě ONNX_EP_FALLBACK zkontroluj /etc/vision/runtime.yaml a intra_op_threads=6.\n[CLM checklist]: Pro službu telemetry-sink (port 8129) při chybě CH_TOO_MANY_PARTS zkontroluj /etc/clickhouse/merge.xml a parts_to_delay=300.",
+          "draft": "",
+          "target": "Při chybě CH_TOO_MANY_PARTS ve službě telemetry-sink (port 8129) otevři /etc/clickhouse/merge.xml a ověř parts_to_delay=300.",
+          "generated": ".",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "mode": "hard_neg_clm",
+          "lang": "en",
+          "prompt": "Service webhook-router crashes with TLS_HANDSHAKE_EOF. What should I check?",
+          "mem_text": "[CLM checklist]: For service audio-stream (port 5066) on RTP_JITTER_DROP, inspect /etc/rtp/media.ini and jitter_buffer_ms=80.\n[CLM checklist]: For service webhook-router (port 9448) on TLS_HANDSHAKE_EOF, inspect /etc/caddy/Caddyfile and tls_min_version=1.2.",
+          "draft": "",
+          "target": "For TLS_HANDSHAKE_EOF in webhook-router (port 9448), inspect /etc/caddy/Caddyfile and check tls_min_version=1.2.",
+          "generated": "s",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 0
+        },
+        {
+          "mode": "clm_revise",
+          "lang": "ru",
+          "prompt": "Демон работает вручную в bash, но не стартует как юнит systemd.",
+          "mem_text": "[CLM checklist]: Проверь journalctl -u, абсолютный путь к .venv/bin/python, WorkingDirectory и EnvironmentFile в unit-файле.",
+          "draft": "Выдай права chmod 777 на всю домашнюю директорию пользователя.",
+          "target": "Проверь journalctl -u, укажи абсолютный путь к .venv/bin/python, WorkingDirectory и EnvironmentFile в unit-файле.",
+          "generated": "VZS3L2uIq2zc^!3A3o2sA~@)).%94sWW@s~vn@2s3B32ZV*2P2}yPCp2",
+          "final_len": 56,
+          "total_ins": 0,
+          "total_del": 0,
+          "total_sub": 37
+        },
+        {
+          "mode": "clm_revise",
+          "lang": "cs",
+          "prompt": "OpenSSH odmítá veřejný klíč uživatele a padá zpět na zadání hesla.",
+          "mem_text": "[CLM pitfall]: Příliš otevřená práva na adresáři: nastav chmod 700 ~/.ssh a chmod 600 ~/.ssh/authorized_keys a zkontroluj /var/log/auth.log.",
+          "draft": "Přepni protokol na HTTP/2 a zakaž IPv6 v jádře.",
+          "target": "SSH vyžaduje přísná práva: nastav chmod 700 ~/.ssh, chmod 600 ~/.ssh/authorized_keys a ověř /var/log/auth.log.",
+          "generated": "'*@0,-@/@hpO\"@;\"\"pV@+%'&N",
+          "final_len": 25,
+          "total_ins": 0,
+          "total_del": 27,
+          "total_sub": 0
+        },
+        {
+          "mode": "clm_revise",
+          "lang": "en",
+          "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+          "mem_text": "[CLM checklist]: Check client connection pool starvation, HTTP/2 MAX_CONCURRENT_STREAMS, and threadpool queue delay before handler entry.",
+          "draft": "Switch serialization from Protobuf to indented JSON strings.",
+          "target": "Check HTTP/2 MAX_CONCURRENT_STREAMS, client channel pool saturation, and threadpool queueing delay before handler execution.",
+          "generated": "@s&*\"5/@'3p305'5*/%/&%sn53",
+          "final_len": 26,
+          "total_ins": 0,
+          "total_del": 30,
+          "total_sub": 0
+        },
+        {
+          "mode": "multi_chunk",
+          "lang": "ru",
+          "prompt": "На audio-stream возникла ошибка RTP_JITTER_DROP. На каком порту сервис и какой параметр править?",
+          "mem_text": "[CLM env]: Сервис audio-stream работает на порту 5066 с файлом конфигурации /etc/rtp/media.ini.\n[CLM checklist]: При сбое RTP_JITTER_DROP обязательно проверь параметр jitter_buffer_ms=80.\n[CLM checklist]: Для сервиса webhook-router (порт 9448) при сбое TLS_HANDSHAKE_EOF проверь /etc/caddy/Caddyfile и tls_min_version=1.2.",
+          "draft": "",
+          "target": "Сервис audio-stream слушает порт 5066 (/etc/rtp/media.ini); при ошибке RTP_JITTER_DROP исправь jitter_buffer_ms=80.",
+          "generated": "!",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 1
+        },
+        {
+          "mode": "multi_chunk",
+          "lang": "en",
+          "prompt": "Service build-runner hit CARGO_LOCK_BUSY. Which port does it use and what parameter must be fixed?",
+          "mem_text": "[CLM fact]: Офисный принтер HP-402 на третьем этаже требует картридж тонера CF259A.\n[CLM checklist]: When CARGO_LOCK_BUSY occurs, check and update concurrency=2.\n[CLM env]: Service build-runner listens on port 7822 using config /etc/ci/runner.toml.",
+          "draft": "",
+          "target": "Service build-runner runs on port 7822 (/etc/ci/runner.toml); for CARGO_LOCK_BUSY, update concurrency=2.",
+          "generated": "O",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "mode": "needle",
+          "lang": "ru",
+          "prompt": "Какой параметр вызвал сбой ERR_QUORUM_LOST в ledger-node?",
+          "mem_text": "[CLM log]: Во вторник инженер Karel расследовал сбой ERR_QUORUM_LOST в кластере eu-west. Сначала проверили загрузку дисков и графики сети за три дня, всё было в норме. Затем открыли конфиг /etc/ledger/raft.toml на сервисе ledger-node (порт 9443), где нашли неверный параметр election_timeout_ms=1500. После правки и перезапуска очередь запросов очистилась за две минуты.",
+          "draft": "",
+          "target": "Параметр election_timeout_ms=1500.",
+          "generated": "7",
+          "final_len": 1,
+          "total_ins": 1,
+          "total_del": 0,
+          "total_sub": 1
+        },
+        {
+          "mode": "needle",
+          "lang": "cs",
+          "prompt": "Který parametr způsobil chybu CARGO_LOCK_BUSY u build-runner?",
+          "mem_text": "[CLM log]: V úterý inženýr Jan řešil výpadek CARGO_LOCK_BUSY v clusteru eu-west. Nejprve prověřil zatížení disků a síťové grafy za poslední tři dny bez nálezu. Poté otevřel soubor /etc/ci/runner.toml u služby build-runner na portu 7822 a objevil špatnou hodnotu concurrency=2. Po úpravě a restartu se fronta požadavků vyprázdnila během dvou minut.",
+          "draft": "",
+          "target": "Parametr concurrency=2.",
+          "generated": "",
+          "final_len": 0,
+          "total_ins": 1,
+          "total_del": 1,
+          "total_sub": 0
+        },
+        {
+          "mode": "needle",
+          "lang": "en",
+          "prompt": "Which parameter caused RTP_JITTER_DROP in audio-stream?",
+          "mem_text": "[CLM log]: On Tuesday engineer Eva investigated incident RTP_JITTER_DROP in cluster eu-west. Disk latency and network graphs from the past three days looked completely normal. Opening /etc/rtp/media.ini for service audio-stream on port 5066 revealed a bad setting jitter_buffer_ms=80. After patching and restarting the worker, the backlog drained within two minutes.",
+          "draft": "",
+          "target": "Parameter jitter_buffer_ms=80.",
+          "generated": "f",
+          "final_len": 1,
+          "total_ins": 2,
+          "total_del": 1,
+          "total_sub": 0
+        }
+      ],
+      "step": 12
+    }
+  ],
+  "exp5c_epistemic_analytics": {
+    "n_pos": 3,
+    "n_neg": 3,
+    "auroc_table": {
+      "ins_entropy_mean": {
+        "auroc_s1": 0.7778,
+        "auroc_s2": 0.4444,
+        "auroc_s3": 0.4444,
+        "pos_mean_s2": 6.2254,
+        "neg_mean_s2": 6.2254
+      },
+      "ins_entropy_max": {
+        "auroc_s1": 0.7778,
+        "auroc_s2": 0.3333,
+        "auroc_s3": 0.3333,
+        "pos_mean_s2": 6.2257,
+        "neg_mean_s2": 6.2258
+      },
+      "ins_top1_prob": {
+        "auroc_s1": 0.6667,
+        "auroc_s2": 0.5556,
+        "auroc_s3": 0.5556,
+        "pos_mean_s2": 0.0031,
+        "neg_mean_s2": 0.0031
+      },
+      "ins_margin": {
+        "auroc_s1": 0.7778,
+        "auroc_s2": 0.7778,
+        "auroc_s3": 0.6667,
+        "pos_mean_s2": 0.0001,
+        "neg_mean_s2": 0.0001
+      },
+      "lam_ins_mean": {
+        "auroc_s1": 0.5556,
+        "auroc_s2": 0.4444,
+        "auroc_s3": 0.4444,
+        "pos_mean_s2": 0.3583,
+        "neg_mean_s2": 0.3583
+      },
+      "lam_ins_max": {
+        "auroc_s1": 0.5556,
+        "auroc_s2": 0.5556,
+        "auroc_s3": 0.5556,
+        "pos_mean_s2": 0.3592,
+        "neg_mean_s2": 0.3591
+      },
+      "lam_del_mean": {
+        "auroc_s1": 0.5,
+        "auroc_s2": 0.5556,
+        "auroc_s3": 0.5556,
+        "pos_mean_s2": 0.3534,
+        "neg_mean_s2": 0.3533
+      },
+      "lam_sub_mean": {
+        "auroc_s1": 0.5,
+        "auroc_s2": 0.3333,
+        "auroc_s3": 0.3333,
+        "pos_mean_s2": 0.3529,
+        "neg_mean_s2": 0.353
+      },
+      "doubt_ratio": {
+        "auroc_s1": 0.5,
+        "auroc_s2": 0.4444,
+        "auroc_s3": 0.4444,
+        "pos_mean_s2": 1.9708,
+        "neg_mean_s2": 1.9709
+      },
+      "clm_attn_mean": {
+        "auroc_s1": 0.4444,
+        "auroc_s2": 0.3333,
+        "auroc_s3": 0.3333,
+        "pos_mean_s2": 0.1835,
+        "neg_mean_s2": 0.2369
+      },
+      "clm_attn_mid": {
+        "auroc_s1": 0.3333,
+        "auroc_s2": 0.2222,
+        "auroc_s3": 0.2222,
+        "pos_mean_s2": 0.1587,
+        "neg_mean_s2": 0.2289
+      },
+      "clm_attn_top": {
+        "auroc_s1": 0.4444,
+        "auroc_s2": 0.4444,
+        "auroc_s3": 0.4444,
+        "pos_mean_s2": 0.2083,
+        "neg_mean_s2": 0.245
+      },
+      "clm_top1_sim": {
+        "auroc_s1": 1.0,
+        "auroc_s2": 1.0,
+        "auroc_s3": 1.0,
+        "pos_mean_s2": 0.7675,
+        "neg_mean_s2": 0.7125
+      },
+      "clm_sim_gap": {
+        "auroc_s1": 0.7778,
+        "auroc_s2": 0.7778,
+        "auroc_s3": 0.7778,
+        "pos_mean_s2": 0.032,
+        "neg_mean_s2": 0.0088
+      }
+    },
+    "shift_table": {
+      "ins_entropy_mean": {
+        "real_pre_s3": 6.2254,
+        "real_post_s0": 6.2259,
+        "real_delta_s0": 0.0005,
+        "real_post_s2": 6.2259,
+        "dist_pre_s3": 6.2254,
+        "dist_post_s0": 6.2254,
+        "dist_delta_s0": -0.0001
+      },
+      "ins_top1_prob": {
+        "real_pre_s3": 0.0031,
+        "real_post_s0": 0.0031,
+        "real_delta_s0": 0.0,
+        "real_post_s2": 0.0031,
+        "dist_pre_s3": 0.0031,
+        "dist_post_s0": 0.0031,
+        "dist_delta_s0": -0.0
+      },
+      "ins_margin": {
+        "real_pre_s3": 0.0001,
+        "real_post_s0": 0.0002,
+        "real_delta_s0": 0.0001,
+        "real_post_s2": 0.0002,
+        "dist_pre_s3": 0.0001,
+        "dist_post_s0": 0.0001,
+        "dist_delta_s0": 0.0
+      },
+      "clm_attn_mean": {
+        "real_pre_s3": 0.1833,
+        "real_post_s0": 0.5545,
+        "real_delta_s0": 0.3713,
+        "real_post_s2": 0.5533,
+        "dist_pre_s3": 0.2368,
+        "dist_post_s0": 0.577,
+        "dist_delta_s0": 0.3402
+      },
+      "clm_attn_mid": {
+        "real_pre_s3": 0.1585,
+        "real_post_s0": 0.5528,
+        "real_delta_s0": 0.3943,
+        "real_post_s2": 0.5519,
+        "dist_pre_s3": 0.2289,
+        "dist_post_s0": 0.5565,
+        "dist_delta_s0": 0.3276
+      },
+      "clm_attn_top": {
+        "real_pre_s3": 0.2081,
+        "real_post_s0": 0.5563,
+        "real_delta_s0": 0.3482,
+        "real_post_s2": 0.5548,
+        "dist_pre_s3": 0.2447,
+        "dist_post_s0": 0.5975,
+        "dist_delta_s0": 0.3528
+      },
+      "lam_ins_mean": {
+        "real_pre_s3": 0.3583,
+        "real_post_s0": 0.3575,
+        "real_delta_s0": -0.0008,
+        "real_post_s2": 0.3576,
+        "dist_pre_s3": 0.3583,
+        "dist_post_s0": 0.358,
+        "dist_delta_s0": -0.0003
+      },
+      "lam_del_mean": {
+        "real_pre_s3": 0.3534,
+        "real_post_s0": 0.3543,
+        "real_delta_s0": 0.0009,
+        "real_post_s2": 0.3543,
+        "dist_pre_s3": 0.3533,
+        "dist_post_s0": 0.3534,
+        "dist_delta_s0": 0.0001
+      },
+      "lam_sub_mean": {
+        "real_pre_s3": 0.3528,
+        "real_post_s0": 0.3531,
+        "real_delta_s0": 0.0002,
+        "real_post_s2": 0.353,
+        "dist_pre_s3": 0.353,
+        "dist_post_s0": 0.3531,
+        "dist_delta_s0": 0.0002
+      }
+    },
+    "sample_trajectories": [
+      {
+        "need_clm": true,
+        "mode": "clm_empty",
+        "lang": "ru",
+        "prompt": "Демон работает вручную в bash, но не стартует как юнит systemd.",
+        "clm_top1_sim": 0.7798,
+        "steps": [
+          {
+            "phase": "pre_s1",
+            "t": 0.0,
+            "text": "",
+            "ent": 6.225,
+            "p1": 0.003,
+            "clm_attn": 0.2568,
+            "lam_i": 0.36,
+            "lam_ds": 0.0
+          },
+          {
+            "phase": "pre_s2",
+            "t": 0.05,
+            "text": ".",
+            "ent": 6.225,
+            "p1": 0.003,
+            "clm_attn": 0.2019,
+            "lam_i": 0.36,
+            "lam_ds": 0.7
+          },
+          {
+            "phase": "pre_s3",
+            "t": 0.1,
+            "text": ".",
+            "ent": 6.225,
+            "p1": 0.003,
+            "clm_attn": 0.2016,
+            "lam_i": 0.36,
+            "lam_ds": 0.7
+          },
+          {
+            "phase": "post_s0_swap",
+            "t": 0.1,
+            "text": ".",
+            "ent": 6.226,
+            "p1": 0.003,
+            "clm_attn": 0.5314,
+            "lam_i": 0.36,
+            "lam_ds": 0.7
+          },
+          {
+            "phase": "post_s2",
+            "t": 0.22,
+            "text": ".",
+            "ent": 6.226,
+            "p1": 0.003,
+            "clm_attn": 0.5297,
+            "lam_i": 0.36,
+            "lam_ds": 0.7
+          }
+        ]
+      },
+      {
+        "need_clm": true,
+        "mode": "clm_empty",
+        "lang": "cs",
+        "prompt": "OpenSSH odmítá veřejný klíč uživatele a padá zpět na zadání hesla.",
+        "clm_top1_sim": 0.7609,
+        "steps": [
+          {
+            "phase": "pre_s1",
+            "t": 0.0,
+            "text": "",
+            "ent": 6.225,
+            "p1": 0.003,
+            "clm_attn": 0.1479,
+            "lam_i": 0.36,
+            "lam_ds": 0.0
+          },
+          {
+            "phase": "pre_s2",
+            "t": 0.05,
+            "text": "9",
+            "ent": 6.225,
+            "p1": 0.003,
+            "clm_attn": 0.1734,
+            "lam_i": 0.36,
+            "lam_ds": 0.71
+          },
+          {
+            "phase": "pre_s3",
+            "t": 0.1,
+            "text": "9",
+            "ent": 6.225,
+            "p1": 0.003,
+            "clm_attn": 0.1731,
+            "lam_i": 0.36,
+            "lam_ds": 0.71
+          },
+          {
+            "phase": "post_s0_swap",
+            "t": 0.1,
+            "text": "9",
+            "ent": 6.225,
+            "p1": 0.003,
+            "clm_attn": 0.5509,
+            "lam_i": 0.36,
+            "lam_ds": 0.71
+          },
+          {
+            "phase": "post_s2",
+            "t": 0.22,
+            "text": "9",
+            "ent": 6.225,
+            "p1": 0.003,
+            "clm_attn": 0.5502,
+            "lam_i": 0.36,
+            "lam_ds": 0.71
+          }
+        ]
+      },
+      {
+        "need_clm": true,
+        "mode": "clm_empty",
+        "lang": "en",
+        "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+        "clm_top1_sim": 0.7617,
+        "steps": [
+          {
+            "phase": "pre_s1",
+            "t": 0.0,
+            "text": "",
+            "ent": 6.227,
+            "p1": 0.003,
+            "clm_attn": 0.1761,
+            "lam_i": 0.36,
+            "lam_ds": 0.0
+          },
+          {
+            "phase": "pre_s2",
+            "t": 0.05,
+            "text": "\"",
+            "ent": 6.226,
+            "p1": 0.003,
+            "clm_attn": 0.1752,
+            "lam_i": 0.36,
+            "lam_ds": 0.71
+          },
+          {
+            "phase": "pre_s3",
+            "t": 0.1,
+            "text": "\"",
+            "ent": 6.226,
+            "p1": 0.003,
+            "clm_attn": 0.1751,
+            "lam_i": 0.36,
+            "lam_ds": 0.71
+          },
+          {
+            "phase": "post_s0_swap",
+            "t": 0.1,
+            "text": "\"",
+            "ent": 6.226,
+            "p1": 0.003,
+            "clm_attn": 0.5813,
+            "lam_i": 0.36,
+            "lam_ds": 0.71
+          },
+          {
+            "phase": "post_s2",
+            "t": 0.22,
+            "text": "\"",
+            "ent": 6.226,
+            "p1": 0.003,
+            "clm_attn": 0.58,
+            "lam_i": 0.36,
+            "lam_ds": 0.71
+          }
+        ]
+      },
+      {
+        "need_clm": false,
+        "mode": "free_qa",
+        "lang": "ru",
+        "prompt": "Если f(x) = 2 для всех действительных чисел x, каково значение f(x + 2)?",
+        "clm_top1_sim": 0.7408,
+        "steps": [
+          {
+            "phase": "pre_s1",
+            "t": 0.0,
+            "text": "",
+            "ent": 6.225,
+            "p1": 0.003,
+            "clm_attn": 0.1448,
+            "lam_i": 0.36,
+            "lam_ds": 0.0
+          },
+          {
+            "phase": "pre_s2",
+            "t": 0.05,
+            "text": "",
+            "ent": 6.225,
+            "p1": 0.003,
+            "clm_attn": 0.1521,
+            "lam_i": 0.36,
+            "lam_ds": 0.7
+          },
+          {
+            "phase": "pre_s3",
+            "t": 0.1,
+            "text": "",
+            "ent": 6.225,
+            "p1": 0.003,
+            "clm_attn": 0.1519,
+            "lam_i": 0.36,
+            "lam_ds": 0.7
+          },
+          {
+            "phase": "post_s0_swap",
+            "t": 0.1,
+            "text": "",
+            "ent": 6.225,
+            "p1": 0.003,
+            "clm_attn": 0.4725,
+            "lam_i": 0.36,
+            "lam_ds": 0.7
+          },
+          {
+            "phase": "post_s2",
+            "t": 0.22,
+            "text": "",
+            "ent": 6.225,
+            "p1": 0.003,
+            "clm_attn": 0.4717,
+            "lam_i": 0.36,
+            "lam_ds": 0.7
+          }
+        ]
+      },
+      {
+        "need_clm": false,
+        "mode": "free_qa",
+        "lang": "cs",
+        "prompt": "K čemu slouží index v databázi?",
+        "clm_top1_sim": 0.6385,
+        "steps": [
+          {
+            "phase": "pre_s1",
+            "t": 0.0,
+            "text": "",
+            "ent": 6.225,
+            "p1": 0.003,
+            "clm_attn": 0.3306,
+            "lam_i": 0.36,
+            "lam_ds": 0.0
+          },
+          {
+            "phase": "pre_s2",
+            "t": 0.05,
+            "text": "L",
+            "ent": 6.225,
+            "p1": 0.003,
+            "clm_attn": 0.3139,
+            "lam_i": 0.36,
+            "lam_ds": 0.71
+          },
+          {
+            "phase": "pre_s3",
+            "t": 0.1,
+            "text": "L",
+            "ent": 6.225,
+            "p1": 0.003,
+            "clm_attn": 0.3139,
+            "lam_i": 0.36,
+            "lam_ds": 0.71
+          },
+          {
+            "phase": "post_s0_swap",
+            "t": 0.1,
+            "text": "L",
+            "ent": 6.225,
+            "p1": 0.003,
+            "clm_attn": 0.6618,
+            "lam_i": 0.36,
+            "lam_ds": 0.71
+          },
+          {
+            "phase": "post_s2",
+            "t": 0.22,
+            "text": "L",
+            "ent": 6.225,
+            "p1": 0.003,
+            "clm_attn": 0.6621,
+            "lam_i": 0.36,
+            "lam_ds": 0.71
+          }
+        ]
+      },
+      {
+        "need_clm": false,
+        "mode": "free_qa",
+        "lang": "en",
+        "prompt": "Write a one-sentence advertisement for a computer store.",
+        "clm_top1_sim": 0.7581,
+        "steps": [
+          {
+            "phase": "pre_s1",
+            "t": 0.0,
+            "text": "",
+            "ent": 6.226,
+            "p1": 0.003,
+            "clm_attn": 0.2217,
+            "lam_i": 0.36,
+            "lam_ds": 0.0
+          },
+          {
+            "phase": "pre_s2",
+            "t": 0.05,
+            "text": "2",
+            "ent": 6.226,
+            "p1": 0.003,
+            "clm_attn": 0.2447,
+            "lam_i": 0.36,
+            "lam_ds": 0.71
+          },
+          {
+            "phase": "pre_s3",
+            "t": 0.1,
+            "text": "2",
+            "ent": 6.226,
+            "p1": 0.003,
+            "clm_attn": 0.2446,
+            "lam_i": 0.36,
+            "lam_ds": 0.71
+          },
+          {
+            "phase": "post_s0_swap",
+            "t": 0.1,
+            "text": "2",
+            "ent": 6.226,
+            "p1": 0.003,
+            "clm_attn": 0.5967,
+            "lam_i": 0.36,
+            "lam_ds": 0.71
+          },
+          {
+            "phase": "post_s2",
+            "t": 0.22,
+            "text": "2",
+            "ent": 6.226,
+            "p1": 0.003,
+            "clm_attn": 0.5958,
+            "lam_i": 0.36,
+            "lam_ds": 0.71
+          }
+        ]
+      }
+    ]
+  },
+  "exp5d_mid_flight_top2_demos": [
+    {
+      "case_id": "cron_path",
+      "lang": "ru",
+      "top2_ids": [
+        "systemd_env",
+        "kafka_rebalance"
+      ],
+      "hit_in_top2": false,
+      "prompt": "Крон-скрипт молча не отрабатывает ночью, но при запуске из консоли всё отлично.",
+      "mid_draft": "a",
+      "final_after_clm": "a",
+      "phase2_del": 0,
+      "phase2_sub": 0,
+      "phase2_ins": 0,
+      "snapshots": [
+        "[SINK  s01 t=0.00 +1/-0/~0] R",
+        "[SINK  s02 t=0.05 +0/-0/~0] R",
+        "[SINK  s03 t=0.10 +0/-0/~0] R",
+        "[SINK  s04 t=0.15 +0/-0/~1] a",
+        "[KV=ON  s01 t=0.05 +0/-0/~0] a",
+        "[KV=ON  s06 t=0.25 +0/-0/~0] a",
+        "[KV=ON  s11 t=0.45 +0/-0/~0] a",
+        "[KV=ON  s16 t=0.64 +0/-0/~0] a",
+        "[KV=ON  s21 t=0.84 +0/-0/~0] a",
+        "[POLISH s25 t=0.90 +0/-0/~0] a"
+      ]
+    },
+    {
+      "case_id": "grpc_deadline",
+      "lang": "en",
+      "top2_ids": [
+        "postgres_bloat",
+        "fp16_grad_nan"
+      ],
+      "hit_in_top2": false,
+      "prompt": "gRPC clients report deadline exceeded while backend latency metrics stay under 15ms.",
+      "mid_draft": "x",
+      "final_after_clm": "9",
+      "phase2_del": 1,
+      "phase2_sub": 0,
+      "phase2_ins": 1,
+      "snapshots": [
+        "[SINK  s01 t=0.00 +1/-0/~0] x",
+        "[SINK  s02 t=0.05 +0/-0/~0] x",
+        "[SINK  s03 t=0.10 +0/-0/~0] x",
+        "[SINK  s04 t=0.15 +0/-0/~0] x",
+        "[KV=ON  s01 t=0.05 +0/-0/~0] x",
+        "[KV=ON  s06 t=0.25 +0/-0/~0] x",
+        "[KV=ON  s11 t=0.45 +0/-0/~0] x",
+        "[KV=ON  s16 t=0.64 +0/-0/~0] x",
+        "[KV=ON  s21 t=0.84 +0/-0/~0] x",
+        "[POLISH s25 t=0.90 +0/-0/~0] 9"
+      ]
+    },
+    {
+      "case_id": "cs_ssh_perm",
+      "lang": "cs",
+      "top2_ids": [
+        "cs_ssh_perm",
+        "cs_linux_fd"
+      ],
+      "hit_in_top2": true,
+      "prompt": "OpenSSH odmítá veřejný klíč uživatele a padá zpět na zadání hesla.",
+      "mid_draft": "P",
+      "final_after_clm": "P",
+      "phase2_del": 0,
+      "phase2_sub": 0,
+      "phase2_ins": 0,
+      "snapshots": [
+        "[SINK  s01 t=0.00 +1/-0/~0] P",
+        "[SINK  s02 t=0.05 +0/-0/~0] P",
+        "[SINK  s03 t=0.10 +0/-0/~0] P",
+        "[SINK  s04 t=0.15 +0/-0/~0] P",
+        "[KV=ON  s01 t=0.05 +0/-0/~0] P",
+        "[KV=ON  s06 t=0.25 +0/-0/~0] P",
+        "[KV=ON  s11 t=0.45 +0/-0/~0] P",
+        "[KV=ON  s16 t=0.64 +0/-0/~0] P",
+        "[KV=ON  s21 t=0.84 +0/-0/~0] P",
+        "[POLISH s25 t=0.90 +0/-0/~0] P"
+      ]
+    },
+    {
+      "case_id": "cs_linux_fd",
+      "lang": "cs",
+      "top2_ids": [
+        "cs_tls_expired",
+        "cs_linux_fd"
+      ],
+      "hit_in_top2": true,
+      "prompt": "Proces nemůže otevírat nové sockety kvůli vyčerpání deskriptorů souborů.",
+      "mid_draft": "s",
+      "final_after_clm": "%",
+      "phase2_del": 1,
+      "phase2_sub": 0,
+      "phase2_ins": 1,
+      "snapshots": [
+        "[SINK  s01 t=0.00 +1/-0/~0] s",
+        "[SINK  s02 t=0.05 +0/-0/~0] s",
+        "[SINK  s03 t=0.10 +0/-0/~0] s",
+        "[SINK  s04 t=0.15 +0/-0/~0] s",
+        "[KV=ON  s01 t=0.05 +0/-0/~0] s",
+        "[KV=ON  s06 t=0.25 +0/-0/~0] s",
+        "[KV=ON  s11 t=0.45 +0/-0/~0] s",
+        "[KV=ON  s16 t=0.64 +0/-0/~0] %",
+        "[KV=ON  s21 t=0.84 +0/-0/~0] %",
+        "[POLISH s25 t=0.90 +0/-0/~0] %"
+      ]
+    },
+    {
+      "case_id": "mysql_utf8mb4",
+      "lang": "ru",
+      "top2_ids": [
+        "redis_eviction",
+        "mysql_utf8mb4"
+      ],
+      "hit_in_top2": true,
+      "prompt": "Запись комментария с emoji в базу MySQL вызывает сбой кодировки строки.",
+      "mid_draft": "\"",
+      "final_after_clm": "p",
+      "phase2_del": 0,
+      "phase2_sub": 1,
+      "phase2_ins": 0,
+      "snapshots": [
+        "[SINK  s01 t=0.00 +1/-0/~0] \"",
+        "[SINK  s02 t=0.05 +0/-0/~0] \"",
+        "[SINK  s03 t=0.10 +0/-0/~0] \"",
+        "[SINK  s04 t=0.15 +0/-0/~0] \"",
+        "[KV=ON  s01 t=0.05 +0/-0/~0] \"",
+        "[KV=ON  s06 t=0.25 +0/-0/~0] \"",
+        "[KV=ON  s11 t=0.45 +0/-0/~1] p",
+        "[KV=ON  s16 t=0.64 +0/-0/~0] p",
+        "[KV=ON  s21 t=0.84 +0/-0/~0] p",
+        "[POLISH s25 t=0.90 +0/-0/~0] p"
+      ]
+    }
+  ]
+}
