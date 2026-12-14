@@ -16,6 +16,8 @@
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
+import contextlib
 import copy
 import dataclasses
 import gc
@@ -344,12 +346,13 @@ class PlanEEnvConfig:
             use_amp = False
             amp_dtype = torch.float32
         else:
-            device = torch.device("cuda")
+            device = torch.device("cuda:0")
             torch.backends.cuda.matmul.allow_tf32 = True
             torch.backends.cudnn.allow_tf32 = True
-            bf16_ok = torch.cuda.is_bf16_supported()
+            # Аппаратный bf16 есть только на Ampere+ (cc >= 8.0: L4, A100); на T4 (cc 7.5) / P100 (cc 6.0) строго fp16!
+            cc_major, _ = torch.cuda.get_device_capability(0)
             use_amp = True
-            amp_dtype = torch.bfloat16 if bf16_ok else torch.float16
+            amp_dtype = torch.bfloat16 if cc_major >= 8 else torch.float16
 
         if override_wandb == "disabled":
             wb_mode = "disabled"
@@ -649,10 +652,11 @@ class PlanEModel(nn.Module):
                 if isinstance(h, tuple):
                     h = h[0]
 
-        h = h.detach()
+        h = h.detach().float()
+        pos_emb_top = (pos_emb[0].float(), pos_emb[1].float())
         clm_kv: Dict[int, Tuple[torch.Tensor, torch.Tensor]] = {}
         for idx in range(self.split_layer, self.num_layers):
-            h, kv = self._run_top_layer(self.core.layers[idx], h, pos_emb=pos_emb, mask_self=mask_top, return_own_kv=True)
+            h, kv = self._run_top_layer(self.core.layers[idx], h, pos_emb=pos_emb_top, mask_self=mask_top, return_own_kv=True)
             if kv is not None:
                 clm_kv[idx] = kv
         return clm_kv, ext_mask
@@ -680,7 +684,8 @@ class PlanEModel(nn.Module):
                 if isinstance(h, tuple):
                     h = h[0]
 
-        h = h.detach()
+        h = h.detach().float()
+        pos_emb_top = (pos_emb[0].float(), pos_emb[1].float())
         t_mid = self.time_mid(t).to(h.dtype)
         ans_mask = torch.zeros((bsz, seq_len, 1), device=device, dtype=h.dtype)
         for b in range(bsz):
@@ -689,7 +694,7 @@ class PlanEModel(nn.Module):
 
         for idx in range(self.split_layer, self.num_layers):
             ext_kv = clm_kv[idx] if clm_kv is not None else None
-            h, _ = self._run_top_layer(self.core.layers[idx], h, pos_emb=pos_emb, mask_self=mask_top, ext_kv=ext_kv, ext_mask=clm_mask)
+            h, _ = self._run_top_layer(self.core.layers[idx], h, pos_emb=pos_emb_top, mask_self=mask_top, ext_kv=ext_kv, ext_mask=clm_mask)
 
         h = self.core.norm(h).float()
         t_h = self.time_head(t)
@@ -1488,9 +1493,11 @@ def train_plan_e_v1(cfg: Dict[str, Any]) -> None:
     sync_gcs_flag = (not cfg.get("no_gcs", False)) and (env.is_colab or env.is_kaggle or bool(cfg.get("force_gcs", False)))
     use_wandb = env.wandb_mode == "online"
 
+    n_gpus = torch.cuda.device_count() if env.device.type == "cuda" else 0
+    gpu_names = [torch.cuda.get_device_name(i) for i in range(n_gpus)] if n_gpus > 0 else ["cpu"]
     print(
         f"=== Plan E v1 GPU Trainer | colab={env.is_colab} kaggle={env.is_kaggle} "
-        f"device={env.device} amp={env.use_amp}({env.amp_dtype}) wandb={env.wandb_mode} gcs={sync_gcs_flag} ===",
+        f"gpus={n_gpus} ({gpu_names[0]}) amp={env.use_amp}({env.amp_dtype}) wandb={env.wandb_mode} gcs={sync_gcs_flag} ===",
         flush=True,
     )
 
@@ -1498,6 +1505,12 @@ def train_plan_e_v1(cfg: Dict[str, Any]) -> None:
     base_lm, tokenizer = prepare_compressed_base(cfg, env, sync_gcs=sync_gcs_flag)
     split_layer = 2 if cfg.get("smoke_test", False) else int(cfg["split_layer"])
     model = PlanEModel(base_lm, split_layer=split_layer).to(env.device)
+    # Замороженные Bottom 0..11 + embed/lm_head переводим в amp_dtype для экономии VRAM и скорости на T4/L4
+    if env.use_amp:
+        model.core.embed_tokens.to(dtype=env.amp_dtype)
+        model.lm_head.to(dtype=env.amp_dtype)
+        for idx in range(model.split_layer):
+            model.core.layers[idx].to(dtype=env.amp_dtype)
     ema = EMATracker(model, decay=float(cfg["ema_decay"]))
 
     # 2. Оптимизатор с раздельными LR (защита PopQA-Head!) + CosineAnnealingLR
@@ -1596,13 +1609,69 @@ def train_plan_e_v1(cfg: Dict[str, Any]) -> None:
         if not ok_pf:
             print("[GCS PREFLIGHT FAILED] Запись в GCS не удалась! Проверьте секрет GCP_SA_JSON и права на бакет.", flush=True)
 
-    # 6. Цикл обучения с Gradient Accumulation и бюджетным автостопом
+    # 6. Цикл обучения с нативной Multi-GPU параллелизацией (2xT4!), Gradient Accumulation и бюджетным автостопом
     rng = random.Random(int(cfg["seed"]) + start_step)
     pad_id = int(getattr(tokenizer, "pad_token_id", 0) or 0)
     vocab_size = int(model.config.vocab_size)
     bs = int(cfg["batch_size"])
     grad_accum = max(int(cfg["grad_accum"]), 1)
     max_min = float(cfg.get("max_session_minutes", 0.0))
+
+    # Нативная Multi-GPU параллелизация (работает прямо в Kaggle Notebook без mp.spawn/NCCL!)
+    use_multi_gpu = (n_gpus >= 2) and (not cfg.get("smoke_test", False))
+    active_gpus = n_gpus if use_multi_gpu else 1
+    replicas: List[PlanEModel] = [model]
+    replica_tr_params: List[List[nn.Parameter]] = [trainable_params]
+    replica_devices: List[torch.device] = [env.device]
+    if use_multi_gpu:
+        for gi in range(1, n_gpus):
+            dev_i = torch.device(f"cuda:{gi}")
+            m_i = copy.deepcopy(model).to(dev_i)
+            m_i.train()
+            replicas.append(m_i)
+            replica_devices.append(dev_i)
+            # Сохраняем ровно тот же порядок обучаемых параметров (backbone + head) для 1:1 синхронизации градиентов
+            bp_i, hp_i = [], []
+            for n, p in m_i.named_parameters():
+                if not p.requires_grad:
+                    continue
+                if n.startswith(head_prefixes) or "layernorm" in n or n.endswith("core.norm.weight"):
+                    hp_i.append(p)
+                else:
+                    bp_i.append(p)
+            replica_tr_params.append(bp_i + hp_i)
+        print(
+            f"[Multi-GPU] Активированы {n_gpus} GPU ({', '.join(gpu_names)})! "
+            f"eff_batch={bs * grad_accum} ({bs} x {max(grad_accum // n_gpus, 1)} micro/GPU x {n_gpus} GPU)",
+            flush=True,
+        )
+
+    per_gpu_micro = max(grad_accum // active_gpus, 1)
+    total_micro = per_gpu_micro * active_gpus
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=active_gpus) if use_multi_gpu else None
+
+    def _run_gpu_microbatches(
+        gpu_idx: int,
+        micro_batches: List[Tuple[List[List[int]], List[List[int]], List[EditSample]]],
+        scale_val: float,
+    ) -> Dict[str, float]:
+        dev_i = replica_devices[gpu_idx]
+        m_i = replicas[gpu_idx]
+        local_acc = {"loss": 0.0, "bregman": 0.0, "boundary": 0.0, "ins_acc1": 0.0, "sub_acc1": 0.0}
+        with torch.cuda.device(dev_i) if dev_i.type == "cuda" else contextlib.nullcontext():
+            for bp, bm, bs_list in micro_batches:
+                with torch.amp.autocast(device_type=dev_i.type, dtype=env.amp_dtype, enabled=env.use_amp):
+                    loss, m_step = compute_plan_e_batch_loss(m_i, bp, bm, bs_list, pad_id=pad_id, device=dev_i)
+                    loss_scaled = loss / float(total_micro)
+                if gpu_idx == 0 and scaler.is_enabled():
+                    scaler.scale(loss_scaled).backward()
+                elif scaler.is_enabled():
+                    (loss_scaled * scale_val).backward()
+                else:
+                    loss_scaled.backward()
+                for k in local_acc:
+                    local_acc[k] += m_step[k] / float(total_micro)
+        return local_acc
 
     model.train()
     t_start = time.time()
@@ -1611,31 +1680,52 @@ def train_plan_e_v1(cfg: Dict[str, Any]) -> None:
     samples_since_log = 0
     t_log0 = time.time()
 
-    for step in range(start_step + 1, max_steps + 1):
+    try:
+      for step in range(start_step + 1, max_steps + 1):
         optimizer.zero_grad(set_to_none=True)
+        for gi in range(1, active_gpus):
+            for p in replica_tr_params[gi]:
+                p.grad = None
+
+        # Заранее формируем все микробатчи на CPU (потокобезопасно для rng!)
+        gpu_batches: List[List[Tuple[List[List[int]], List[List[int]], List[EditSample]]]] = []
+        for _ in range(active_gpus):
+            mb_list = []
+            for _ in range(per_gpu_micro):
+                chunk = [train_ex[rng.randrange(len(train_ex))] for _ in range(bs)]
+                bp, bm, bs_list = [], [], []
+                for ex in chunk:
+                    x0 = [] if rng.random() < 0.55 else _synthesize_noisy_canvas(ex.target_ids, vocab_size, rng)
+                    bp.append(ex.prefix_ids)
+                    bm.append(ex.mem_ids)
+                    bs_list.append(sample_hybrid_ordered(x0, ex.target_ids, ex.is_final_block, rng, k_ord=K_ORD))
+                mb_list.append((bp, bm, bs_list))
+            gpu_batches.append(mb_list)
+
+        scale_val = float(scaler.get_scale()) if scaler.is_enabled() else 1.0
         m_acc = {"loss": 0.0, "bregman": 0.0, "boundary": 0.0, "ins_acc1": 0.0, "sub_acc1": 0.0}
 
-        for _ in range(grad_accum):
-            chunk = [train_ex[rng.randrange(len(train_ex))] for _ in range(bs)]
-            bp, bm, bs_list = [], [], []
-            for ex in chunk:
-                x0 = [] if rng.random() < 0.55 else _synthesize_noisy_canvas(ex.target_ids, vocab_size, rng)
-                bp.append(ex.prefix_ids)
-                bm.append(ex.mem_ids)
-                bs_list.append(sample_hybrid_ordered(x0, ex.target_ids, ex.is_final_block, rng, k_ord=K_ORD))
+        if use_multi_gpu and pool is not None:
+            futs = [pool.submit(_run_gpu_microbatches, gi, gpu_batches[gi], scale_val) for gi in range(active_gpus)]
+            for fut in futs:
+                part = fut.result()
+                for k in m_acc:
+                    m_acc[k] += part[k]
+            # Суммируем градиенты обучаемых Top 12..27 + голов с GPU 1..N-1 на GPU 0
+            with torch.no_grad():
+                for gi in range(1, active_gpus):
+                    for p0, pi in zip(replica_tr_params[0], replica_tr_params[gi]):
+                        if pi.grad is not None:
+                            g_xfer = pi.grad.to(dtype=env.amp_dtype).to(env.device, non_blocking=True)
+                            if p0.grad is None:
+                                p0.grad = g_xfer.to(dtype=p0.dtype)
+                            else:
+                                p0.grad.add_(g_xfer.to(dtype=p0.dtype))
+                            pi.grad = None
+        else:
+            m_acc = _run_gpu_microbatches(0, gpu_batches[0], scale_val)
 
-            with torch.amp.autocast(device_type=env.device.type, dtype=env.amp_dtype, enabled=env.use_amp):
-                loss, m_step = compute_plan_e_batch_loss(model, bp, bm, bs_list, pad_id=pad_id, device=env.device)
-                loss_scaled = loss / float(grad_accum)
-
-            if scaler.is_enabled():
-                scaler.scale(loss_scaled).backward()
-            else:
-                loss_scaled.backward()
-
-            for k in m_acc:
-                m_acc[k] += m_step[k] / float(grad_accum)
-            samples_since_log += bs
+        samples_since_log += bs * total_micro
 
         if scaler.is_enabled():
             scaler.unscale_(optimizer)
@@ -1647,6 +1737,13 @@ def train_plan_e_v1(cfg: Dict[str, Any]) -> None:
             optimizer.step()
         scheduler.step()
         ema.update(model)
+
+        # Рассылаем обновлённые веса только обучаемых параметров Top 12..27 на GPU 1..N-1
+        if use_multi_gpu:
+            with torch.no_grad():
+                for gi in range(1, active_gpus):
+                    for p0, pi in zip(replica_tr_params[0], replica_tr_params[gi]):
+                        pi.data.copy_(p0.data, non_blocking=True)
 
         done_in_session += 1
         last_step = step
@@ -1680,6 +1777,8 @@ def train_plan_e_v1(cfg: Dict[str, Any]) -> None:
                 )
 
         if step % int(cfg["eval_every"]) == 0:
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
             vm, previews = run_validation(
                 model, ema, tokenizer, val_ex, env, batch_size=bs, max_batches=int(cfg["eval_batches"])
             )
@@ -1710,6 +1809,9 @@ def train_plan_e_v1(cfg: Dict[str, Any]) -> None:
                         flush=True,
                     )
                     break
+    finally:
+        if pool is not None:
+            pool.shutdown(wait=True)
 
     # Финальная валидация, чекпоинт и компактный fp16 deploy-бандл
     if last_step > start_step:
@@ -1741,8 +1843,8 @@ TRAINING_CONFIG: Dict[str, Any] = {
     "corpus_size": 180000,
     "max_steps": 30000,
     "max_session_minutes": 500.0,   # 8.3h автостоп под лимит 9h Kaggle GPU (для Colab ставьте 300.0)
-    "batch_size": 8,                # 8 x grad_accum=4 -> эффективный батч 32 (влезает в T4/P100 16GB и L4 24GB!)
-    "grad_accum": 4,
+    "batch_size": 4,                # 4 x grad_accum=8 -> эффективный батч 32 (безопасно по VRAM для 2xT4 15GB даже на 512 tok!)
+    "grad_accum": 8,
     "warmup_steps": 400,
     "lr_backbone": 2.5e-5,          # Бережный LR Top 12..27 (сохраняет PopQA-Head!)
     "lr_heads": 2.5e-4,             # LR новых Edit Flows & Boundary голов

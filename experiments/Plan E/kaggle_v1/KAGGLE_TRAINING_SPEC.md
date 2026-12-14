@@ -43,7 +43,7 @@
 - **GPU & Precision:**
   - `L4 / A100`: `bf16` autocast + `TF32` (без `GradScaler`).
   - `T4 / P100`: `fp16` autocast + `GradScaler`.
-  - Эффективный батч: **`batch_size = 8 × grad_accum = 4 = 32`** (комфортно влезает в `16 GB` VRAM на `T4 / P100` и `24 GB` на `L4`).
+  - Эффективный батч: **`batch_size = 4 × grad_accum = 8 = 32`** (`4 × 4 micro/GPU × 2 GPU` на `2×T4`, безопасный пик VRAM ~7–8 ГБ из 15 ГБ даже на 512-токенных Blockwise примерах).
   - Раздельный LR: **`lr_backbone = 2.5e-5`** (`Top 12..27`), **`lr_heads = 2.5e-4`** (Edit/Boundary головы), `warmup = 400`, `CosineAnnealingLR`, `EMA decay = 0.999` (backup в CPU RAM — `0 МБ` лишней VRAM!).
   - Loss: **`Hybrid Ordered-Gap Bregman (k_ord = 4)`** + `0.15 * BCE(BoundaryStopHead)`.
 - **W&B (`wandb`):**
