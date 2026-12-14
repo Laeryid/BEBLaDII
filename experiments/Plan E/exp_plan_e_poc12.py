@@ -42,6 +42,7 @@ from exp_plan_e_poc8 import (  # noqa: E402
     DummySmokeTokenizer,
     EVAL_SERVICE_NAMES,
     FREE_QA_FALLBACK,
+    LoRALinear,
     NO_CONTEXT_TEXT,
     TRAIN_SERVICE_PREFIXES,
     TRAIN_SERVICE_ROLES,
@@ -648,6 +649,81 @@ def parse_args() -> argparse.Namespace:
     return p.parse_args()
 
 
+@torch.no_grad()
+def merge_lora_and_export_for_poc13(
+    model: UnifiedKVSidecarEditFlowModel,
+    tokenizer: Any,
+    eval_cases: List[PoC12Case],
+    save_path: Path,
+) -> Dict[str, Any]:
+    """Merge LoRA weights into base Linear layers and save compact fp16 bundle for local PoC 13 (§7.6)."""
+    merged_count = 0
+    for idx in range(model.split_layer, model.num_layers):
+        layer = model.core.layers[idx]
+        for sub_name, attr_names in [
+            ("self_attn", ("q_proj", "k_proj", "v_proj", "o_proj")),
+            ("mlp", ("gate_proj", "up_proj", "down_proj")),
+        ]:
+            sub = getattr(layer, sub_name, None)
+            if sub is None:
+                continue
+            for attr in attr_names:
+                mod = getattr(sub, attr, None)
+                if isinstance(mod, LoRALinear):
+                    w = mod.base.weight.data.float() + (mod.lora_B.data.float() @ mod.lora_A.data.float()) * mod.scaling
+                    mod.base.weight.data = w.to(mod.base.weight.dtype)
+                    setattr(sub, attr, mod.base)
+                    merged_count += 1
+
+    # Save weights in fp16 (deduplicating tied lm_head.weight) + tokenizer JSON + eval suite!
+    base_sd = {}
+    for k, v in model.base_lm.state_dict().items():
+        if k == "lm_head.weight" and getattr(model.base_lm.config, "tie_word_embeddings", True):
+            continue
+        base_sd[k] = v.detach().cpu().to(torch.float16)
+
+    heads_sd = {
+        "time_mid": {k: v.detach().cpu().float() for k, v in model.time_mid.state_dict().items()},
+        "time_head": {k: v.detach().cpu().float() for k, v in model.time_head.state_dict().items()},
+        "rate_head": {k: v.detach().cpu().float() for k, v in model.rate_head.state_dict().items()},
+        "ins_proj": {k: v.detach().cpu().float() for k, v in model.ins_proj.state_dict().items()},
+        "sub_proj": {k: v.detach().cpu().float() for k, v in model.sub_proj.state_dict().items()},
+    }
+
+    tok_str = tokenizer.backend_tokenizer.to_str() if hasattr(tokenizer, "backend_tokenizer") else None
+    eval_dump = [
+        {
+            "case_id": c.case_id, "category": c.category, "lang": c.lang,
+            "prompt": c.prompt, "clm_chunks": c.clm_chunks, "target": c.target,
+            "must_abstain": c.must_abstain, "gold_kws": c.gold_kws,
+            "forbidden_kws": c.forbidden_kws, "canary": c.canary, "general_kws": c.general_kws,
+        }
+        for c in eval_cases
+    ]
+
+    bundle = {
+        "config_dict": model.base_lm.config.to_dict(),
+        "split_layer": model.split_layer,
+        "top_dff": int(model.core.layers[model.split_layer].mlp.gate_proj.out_features),
+        "bottom_dff": int(model.core.layers[0].mlp.gate_proj.out_features),
+        "tokenizer_json": tok_str,
+        "special_tokens": {
+            "bos": getattr(tokenizer, "bos_token", None),
+            "eos": getattr(tokenizer, "eos_token", None),
+            "pad": getattr(tokenizer, "pad_token", None),
+            "unk": getattr(tokenizer, "unk_token", None),
+        },
+        "base_state_dict": base_sd,
+        "heads_state_dict": heads_sd,
+        "eval_cases": eval_dump,
+    }
+    save_path.parent.mkdir(parents=True, exist_ok=True)
+    torch.save(bundle, save_path)
+    mb = save_path.stat().st_size / (1024 ** 2)
+    print(f"[Export PoC13] Merged {merged_count} LoRA modules -> {save_path} ({mb:.1f} MB)", flush=True)
+    return {"merged_lora_modules": merged_count, "checkpoint_path": str(save_path), "size_mb": round(mb, 1)}
+
+
 def main() -> None:
     args = parse_args()
     t_all = time.perf_counter()
@@ -738,6 +814,10 @@ def main() -> None:
 
     eval_res = evaluate_poc12(model, tokenizer, eval_cases, device=device, smoke=args.smoke)
 
+    out_path = Path(args.out_json)
+    merged_path = out_path.with_name("poc12_merged.pt")
+    export_info = merge_lora_and_export_for_poc13(model, tokenizer, eval_cases, merged_path)
+
     out = {
         "meta": {
             "poc": "PoC 12 (§7.5 Honest Abstention + CLM Conflicts + Prompt Injection)",
@@ -748,11 +828,11 @@ def main() -> None:
             "k_ord": args.k_ord,
             "total_wall_s": round(time.perf_counter() - t_all, 1),
             "pruning": pruning_info,
+            "export_for_poc13": export_info,
         },
         "train": train_info,
         **eval_res,
     }
-    out_path = Path(args.out_json)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"\n=== PoC 12 FINISHED in {out['meta']['total_wall_s']}s -> {out_path} ===", flush=True)

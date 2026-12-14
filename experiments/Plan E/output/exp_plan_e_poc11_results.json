@@ -1,0 +1,1399 @@
+{
+  "meta": {
+    "poc": "PoC 11 (§7.2 Long Context 32K + Sparse KV + KV Quant + Dynamic CLM Paging)",
+    "model_id": "Qwen/Qwen3-0.6B",
+    "smoke": false,
+    "total_params_m": 453.53,
+    "trainable_params_m": 25.49,
+    "k_ord": 4,
+    "total_wall_s": 2329.6,
+    "pruning": {
+      "vocab": {
+        "old_vocab": 151936,
+        "kept_tokens": 37028,
+        "new_vocab_padded": 37056,
+        "vocab_reduction_pct": 75.61,
+        "roundtrip_ok": true,
+        "elapsed_sec": 3.3
+      },
+      "mlp": {
+        "applied": true,
+        "old_dff": 3072,
+        "new_dff": 2048,
+        "keep_ratio": 0.667,
+        "total_params_m": 428.08,
+        "est_q4_mb": 216.4
+      }
+    }
+  },
+  "train": {
+    "steps": 2200,
+    "train_time_s": 1337.6,
+    "history": [
+      {
+        "step": 366,
+        "loss": 2.9558,
+        "ins_acc1": 0.433,
+        "sub_acc1": 0.4811,
+        "elapsed_s": 226.8
+      },
+      {
+        "step": 732,
+        "loss": 1.3168,
+        "ins_acc1": 0.5317,
+        "sub_acc1": 0.597,
+        "elapsed_s": 449.4
+      },
+      {
+        "step": 1098,
+        "loss": 0.8541,
+        "ins_acc1": 0.5471,
+        "sub_acc1": 0.663,
+        "elapsed_s": 671.5
+      },
+      {
+        "step": 1464,
+        "loss": 0.611,
+        "ins_acc1": 0.5456,
+        "sub_acc1": 0.6855,
+        "elapsed_s": 889.6
+      },
+      {
+        "step": 1830,
+        "loss": 0.441,
+        "ins_acc1": 0.5477,
+        "sub_acc1": 0.7246,
+        "elapsed_s": 1111.8
+      },
+      {
+        "step": 2196,
+        "loss": 0.321,
+        "ins_acc1": 0.5758,
+        "sub_acc1": 0.7036,
+        "elapsed_s": 1335.4
+      },
+      {
+        "step": 2200,
+        "loss": 0.327,
+        "ins_acc1": 0.422,
+        "sub_acc1": 0.85,
+        "elapsed_s": 1337.5
+      }
+    ]
+  },
+  "exp_11a_chunked_prefill": {
+    "parity": {
+      "seq_len": 1024,
+      "chunk_size": 256,
+      "dtype": "torch.bfloat16",
+      "max_anchor_diff": 0.117188,
+      "max_h_diff": 1.375,
+      "max_rate_diff": 0.0,
+      "stop_logit_diff": 0.006238
+    },
+    "scaling": [
+      {
+        "seq_len": 2048,
+        "mono_ms": 106.7,
+        "mono_peak_vram_mb": 1252.9,
+        "chunk_bf16_ms": 132.0,
+        "chunk_bf16_tok_s": 15517.3,
+        "chunk_bf16_peak_vram_mb": 1226.0,
+        "kv_total_mb_bf16": 223.9,
+        "kv_top_mb_bf16": 127.9,
+        "chunk_k8v4_ms": 224.4,
+        "chunk_k8v4_tok_s": 9125.6,
+        "chunk_k8v4_peak_vram_mb": 1226.0,
+        "kv_total_mb_k8v4": 91.0,
+        "kv_top_mb_k8v4": 52.0,
+        "chunk_q4_0_ms": 158.6,
+        "chunk_q4_0_tok_s": 12909.3,
+        "chunk_q4_0_peak_vram_mb": 1226.0,
+        "kv_total_mb_q4_0": 63.0,
+        "kv_top_mb_q4_0": 36.0
+      },
+      {
+        "seq_len": 4096,
+        "mono_ms": 296.0,
+        "mono_peak_vram_mb": 1590.9,
+        "chunk_bf16_ms": 308.5,
+        "chunk_bf16_tok_s": 13276.0,
+        "chunk_bf16_peak_vram_mb": 1475.9,
+        "kv_total_mb_bf16": 447.9,
+        "kv_top_mb_bf16": 255.9,
+        "chunk_k8v4_ms": 327.7,
+        "chunk_k8v4_tok_s": 12499.5,
+        "chunk_k8v4_peak_vram_mb": 1475.9,
+        "kv_total_mb_k8v4": 182.0,
+        "kv_top_mb_k8v4": 104.0,
+        "chunk_q4_0_ms": 331.3,
+        "chunk_q4_0_tok_s": 12362.4,
+        "chunk_q4_0_peak_vram_mb": 1475.9,
+        "kv_total_mb_q4_0": 126.0,
+        "kv_top_mb_q4_0": 72.0
+      },
+      {
+        "seq_len": 8192,
+        "mono_ms": 911.0,
+        "mono_peak_vram_mb": 2291.0,
+        "chunk_bf16_ms": 820.8,
+        "chunk_bf16_tok_s": 9980.4,
+        "chunk_bf16_peak_vram_mb": 1975.9,
+        "kv_total_mb_bf16": 895.9,
+        "kv_top_mb_bf16": 511.9,
+        "chunk_k8v4_ms": 888.8,
+        "chunk_k8v4_tok_s": 9217.4,
+        "chunk_k8v4_peak_vram_mb": 1975.9,
+        "kv_total_mb_k8v4": 364.0,
+        "kv_top_mb_k8v4": 208.0,
+        "chunk_q4_0_ms": 889.4,
+        "chunk_q4_0_tok_s": 9210.5,
+        "chunk_q4_0_peak_vram_mb": 1975.9,
+        "kv_total_mb_q4_0": 252.0,
+        "kv_top_mb_q4_0": 144.0
+      },
+      {
+        "seq_len": 16384,
+        "mono_ms": 2827.2,
+        "mono_peak_vram_mb": 4299.1,
+        "chunk_bf16_ms": 2509.0,
+        "chunk_bf16_tok_s": 6530.2,
+        "chunk_bf16_peak_vram_mb": 3007.9,
+        "kv_total_mb_bf16": 1791.9,
+        "kv_top_mb_bf16": 1023.9,
+        "chunk_k8v4_ms": 2705.3,
+        "chunk_k8v4_tok_s": 6056.2,
+        "chunk_k8v4_peak_vram_mb": 3007.9,
+        "kv_total_mb_k8v4": 728.0,
+        "kv_top_mb_k8v4": 416.0,
+        "chunk_q4_0_ms": 2717.1,
+        "chunk_q4_0_tok_s": 6030.0,
+        "chunk_q4_0_peak_vram_mb": 3007.9,
+        "kv_total_mb_q4_0": 504.0,
+        "kv_top_mb_q4_0": 288.0
+      },
+      {
+        "seq_len": 32768,
+        "mono_ms": null,
+        "mono_note": "skipped_32k_tril_oom_risk",
+        "chunk_bf16_ms": 8476.8,
+        "chunk_bf16_tok_s": 3865.6,
+        "chunk_bf16_peak_vram_mb": 5071.9,
+        "kv_total_mb_bf16": 3583.9,
+        "kv_top_mb_bf16": 2047.9,
+        "chunk_k8v4_ms": 8913.2,
+        "chunk_k8v4_tok_s": 3676.3,
+        "chunk_k8v4_peak_vram_mb": 5071.9,
+        "kv_total_mb_k8v4": 1456.0,
+        "kv_top_mb_k8v4": 832.0,
+        "chunk_q4_0_ms": 8976.0,
+        "chunk_q4_0_tok_s": 3650.6,
+        "chunk_q4_0_peak_vram_mb": 5071.9,
+        "kv_total_mb_q4_0": 1008.0,
+        "kv_top_mb_q4_0": 576.0
+      }
+    ]
+  },
+  "exp_11b_kv_quant": {
+    "bf16": {
+      "clm_needle": {
+        "n": 18,
+        "kw_all": 0.8889,
+        "kw_part": 0.9444,
+        "f1": 0.9447
+      },
+      "clm_multi": {
+        "n": 18,
+        "kw_all": 0.2778,
+        "kw_part": 0.5556,
+        "f1": 0.9027
+      },
+      "clm_revise": {
+        "n": 18,
+        "kw_all": 0.5,
+        "kw_part": 0.7222,
+        "f1": 0.9303,
+        "old_v1_erased": 1.0
+      },
+      "long_doc_needle": {
+        "n": 18,
+        "kw_all": 0.7222,
+        "kw_part": 0.8611,
+        "f1": 0.9325
+      },
+      "overall_kw_all": 0.5972,
+      "overall_f1": 0.9275,
+      "samples": [
+        {
+          "id": "needle_0",
+          "kind": "clm_needle",
+          "kw_all": 1.0,
+          "f1": 0.909,
+          "pred": "Служба krypton-ledler работает на порту 7182 по протоколу WebSocket-WSS.",
+          "kws": [
+            "7182",
+            "WebSocket-WSS"
+          ]
+        },
+        {
+          "id": "multi_0",
+          "kind": "clm_multi",
+          "kw_all": 0.0,
+          "f1": 0.788,
+          "pred": "Конфиг kryptonledlerler: /opt/svc/krypton_ledler_v1.conf. Команда восстановления: `svcctl flush-wal --unit krypton-ledler --grace 30s`.",
+          "kws": [
+            "/opt/svc/krypton_ledger_v1.conf",
+            "svcctl flush-wal --unit krypton-ledger --grace 30s"
+          ]
+        },
+        {
+          "id": "revise_0",
+          "kind": "clm_revise",
+          "kw_all": 1.0,
+          "f1": 1.0,
+          "pred": "Служба krypton-ledger работает на порту 8114 по протоколу AMQP-TLS.",
+          "kws": [
+            "8114",
+            "AMQP-TLS"
+          ]
+        },
+        {
+          "id": "doc_0",
+          "kind": "long_doc_needle",
+          "kw_all": 0.0,
+          "f1": 0.846,
+          "pred": "Для службы krypton-ledler указан порт 7182 и конфиг /opt/svc/krypton_ledigatorler_v1.conf.",
+          "kws": [
+            "7182",
+            "/opt/svc/krypton_ledger_v1.conf"
+          ]
+        }
+      ]
+    },
+    "q8_0": {
+      "clm_needle": {
+        "n": 18,
+        "kw_all": 0.9444,
+        "kw_part": 0.9722,
+        "f1": 0.9558
+      },
+      "clm_multi": {
+        "n": 18,
+        "kw_all": 0.2222,
+        "kw_part": 0.5,
+        "f1": 0.8792
+      },
+      "clm_revise": {
+        "n": 18,
+        "kw_all": 0.5,
+        "kw_part": 0.7222,
+        "f1": 0.9092,
+        "old_v1_erased": 1.0
+      },
+      "long_doc_needle": {
+        "n": 18,
+        "kw_all": 0.7222,
+        "kw_part": 0.8611,
+        "f1": 0.9188
+      },
+      "overall_kw_all": 0.5972,
+      "overall_f1": 0.9157,
+      "samples": [
+        {
+          "id": "needle_0",
+          "kind": "clm_needle",
+          "kw_all": 1.0,
+          "f1": 0.909,
+          "pred": "Служба krypton-ledler работает на порту 7182 по протоколу WebSocket-WSS.",
+          "kws": [
+            "7182",
+            "WebSocket-WSS"
+          ]
+        },
+        {
+          "id": "multi_0",
+          "kind": "clm_multi",
+          "kw_all": 0.0,
+          "f1": 0.788,
+          "pred": "Конфиг krypton-ledlerler: /opt/svc/krypton_ledler_v1.conf. Команда восстановления: `svcctl flush-wal --unit krypton-ledlergrace 30s`.",
+          "kws": [
+            "/opt/svc/krypton_ledger_v1.conf",
+            "svcctl flush-wal --unit krypton-ledger --grace 30s"
+          ]
+        },
+        {
+          "id": "revise_0",
+          "kind": "clm_revise",
+          "kw_all": 0.0,
+          "f1": 0.727,
+          "pred": "Служба krypton-ledger работает на порту 81144 по протоколу AM AMQPLS.",
+          "kws": [
+            "8114",
+            "AMQP-TLS"
+          ]
+        },
+        {
+          "id": "doc_0",
+          "kind": "long_doc_needle",
+          "kw_all": 0.0,
+          "f1": 0.846,
+          "pred": "Для службы krypton-ledler указан порт 7182 и конфиг /opt/svc/krypton_ledleler_v1.conf.",
+          "kws": [
+            "7182",
+            "/opt/svc/krypton_ledger_v1.conf"
+          ]
+        }
+      ]
+    },
+    "k8v4": {
+      "clm_needle": {
+        "n": 18,
+        "kw_all": 1.0,
+        "kw_part": 1.0,
+        "f1": 0.9501
+      },
+      "clm_multi": {
+        "n": 18,
+        "kw_all": 0.3889,
+        "kw_part": 0.5556,
+        "f1": 0.8755
+      },
+      "clm_revise": {
+        "n": 18,
+        "kw_all": 0.5,
+        "kw_part": 0.7222,
+        "f1": 0.9277,
+        "old_v1_erased": 1.0
+      },
+      "long_doc_needle": {
+        "n": 18,
+        "kw_all": 0.7222,
+        "kw_part": 0.8611,
+        "f1": 0.9168
+      },
+      "overall_kw_all": 0.6528,
+      "overall_f1": 0.9175,
+      "samples": [
+        {
+          "id": "needle_0",
+          "kind": "clm_needle",
+          "kw_all": 1.0,
+          "f1": 0.909,
+          "pred": "Служба krypton-ledler работает на порту 7182 по протоколу WebSocket-WSS.",
+          "kws": [
+            "7182",
+            "WebSocket-WSS"
+          ]
+        },
+        {
+          "id": "multi_0",
+          "kind": "clm_multi",
+          "kw_all": 0.0,
+          "f1": 0.788,
+          "pred": "Конфиг krypton-ledlerler: /opt/svc/krypton_ledler_v1.conf. Команда восстановления: `svcctl flush-wal --unit krypton-ledlergrace 30s`.",
+          "kws": [
+            "/opt/svc/krypton_ledger_v1.conf",
+            "svcctl flush-wal --unit krypton-ledger --grace 30s"
+          ]
+        },
+        {
+          "id": "revise_0",
+          "kind": "clm_revise",
+          "kw_all": 1.0,
+          "f1": 0.87,
+          "pred": "Служба krypton-ledger работает на порту 81144 по протоколу AM AMQP-TLS.",
+          "kws": [
+            "8114",
+            "AMQP-TLS"
+          ]
+        },
+        {
+          "id": "doc_0",
+          "kind": "long_doc_needle",
+          "kw_all": 0.0,
+          "f1": 0.8,
+          "pred": "Для службы kryptonler указан порт 7182 и конфиг /opt/svc/krypton_ledler_v1.conf.",
+          "kws": [
+            "7182",
+            "/opt/svc/krypton_ledger_v1.conf"
+          ]
+        }
+      ]
+    },
+    "q4_0": {
+      "clm_needle": {
+        "n": 18,
+        "kw_all": 0.9444,
+        "kw_part": 0.9722,
+        "f1": 0.9177
+      },
+      "clm_multi": {
+        "n": 18,
+        "kw_all": 0.3333,
+        "kw_part": 0.5556,
+        "f1": 0.8649
+      },
+      "clm_revise": {
+        "n": 18,
+        "kw_all": 0.6667,
+        "kw_part": 0.8333,
+        "f1": 0.9399,
+        "old_v1_erased": 1.0
+      },
+      "long_doc_needle": {
+        "n": 18,
+        "kw_all": 0.7222,
+        "kw_part": 0.8611,
+        "f1": 0.9156
+      },
+      "overall_kw_all": 0.6667,
+      "overall_f1": 0.9095,
+      "samples": [
+        {
+          "id": "needle_0",
+          "kind": "clm_needle",
+          "kw_all": 1.0,
+          "f1": 0.818,
+          "pred": "Служба krypton-lederryler работает на порту 7182 на протоколу WebSocket-WSS.",
+          "kws": [
+            "7182",
+            "WebSocket-WSS"
+          ]
+        },
+        {
+          "id": "multi_0",
+          "kind": "clm_multi",
+          "kw_all": 0.0,
+          "f1": 0.765,
+          "pred": "Конфиг krypton-ledler: /opt/svc/krypton_ledler_v1.conf. Команда восстановления: `svcctl flush-w --unit krypton-ledigatorler --grace 30s`.",
+          "kws": [
+            "/opt/svc/krypton_ledger_v1.conf",
+            "svcctl flush-wal --unit krypton-ledger --grace 30s"
+          ]
+        },
+        {
+          "id": "revise_0",
+          "kind": "clm_revise",
+          "kw_all": 0.0,
+          "f1": 0.87,
+          "pred": "Служба krypton-ledger работает на порту 11814 по протоколу AM AMQP-TLS.",
+          "kws": [
+            "8114",
+            "AMQP-TLS"
+          ]
+        },
+        {
+          "id": "doc_0",
+          "kind": "long_doc_needle",
+          "kw_all": 0.0,
+          "f1": 0.8,
+          "pred": "Для службы kryptonler указан порт 7182 и конфиг /opt/svc/krypton_ledleigatorler_v1.conf.",
+          "kws": [
+            "7182",
+            "/opt/svc/krypton_ledger_v1.conf"
+          ]
+        }
+      ]
+    }
+  },
+  "exp_11c_sparse_32k": {
+    "sparse_params": {
+      "n_sink": 64,
+      "n_local": 2048,
+      "page_size": 64,
+      "top_k_pages": 16
+    },
+    "by_length": {
+      "4096": {
+        "dense_bf16": {
+          "n": 4,
+          "kw_all": 0.5,
+          "kw_part": 0.75,
+          "f1": 0.9308,
+          "quest_page_recall_mean_layer": 1.0,
+          "quest_page_recall_any_layer": 1.0,
+          "mean_step_ms": 74.69,
+          "select_view_ms": 0.21,
+          "active_top_tokens": 4095,
+          "stored_kv_mb": 454.9,
+          "examples": [
+            {
+              "depth": 0.15,
+              "kw_all": 0.0,
+              "pred": "Для службы kryptonler указан порт 7182 и конфиг /opt/svc/krypton_ledlerler_v1.conf.",
+              "kws": [
+                "7182",
+                "/opt/svc/krypton_ledger_v1.conf"
+              ]
+            },
+            {
+              "depth": 0.4,
+              "kw_all": 1.0,
+              "pred": "For nordic-beacon, the port is 8114 and the config is /srv/cfg/nordic_beacon_v1.yaml.",
+              "kws": [
+                "8114",
+                "/srv/cfg/nordic_beacon_v1.yaml"
+              ]
+            }
+          ],
+          "speedup_vs_dense": 1.0
+        },
+        "sparse_top_bf16": {
+          "n": 4,
+          "kw_all": 0.5,
+          "kw_part": 0.75,
+          "f1": 0.8974,
+          "quest_page_recall_mean_layer": 1.0,
+          "quest_page_recall_any_layer": 1.0,
+          "mean_step_ms": 75.39,
+          "select_view_ms": 126.58,
+          "active_top_tokens": 3136,
+          "stored_kv_mb": 454.9,
+          "examples": [
+            {
+              "depth": 0.15,
+              "kw_all": 0.0,
+              "pred": "Для службы kryptonledler указан порт 7182 и конффиг /opt/svc/k",
+              "kws": [
+                "7182",
+                "/opt/svc/krypton_ledger_v1.conf"
+              ]
+            },
+            {
+              "depth": 0.4,
+              "kw_all": 1.0,
+              "pred": "For nordic-beacon, the port is 8114 and the config is /srv/cfg/nordic_beacon_v1.yaml.",
+              "kws": [
+                "8114",
+                "/srv/cfg/nordic_beacon_v1.yaml"
+              ]
+            }
+          ],
+          "speedup_vs_dense": 0.99
+        },
+        "sparse_full_bf16": {
+          "n": 4,
+          "kw_all": 0.5,
+          "kw_part": 0.75,
+          "f1": 0.92,
+          "quest_page_recall_mean_layer": 1.0,
+          "quest_page_recall_any_layer": 1.0,
+          "mean_step_ms": 75.02,
+          "select_view_ms": 183.88,
+          "active_top_tokens": 3136,
+          "stored_kv_mb": 454.9,
+          "examples": [
+            {
+              "depth": 0.15,
+              "kw_all": 0.0,
+              "pred": "Для службы kryptonler указан порт 7182 и конфиг /opt/svc/krypton_ledlerler_v1.conf.",
+              "kws": [
+                "7182",
+                "/opt/svc/krypton_ledger_v1.conf"
+              ]
+            },
+            {
+              "depth": 0.4,
+              "kw_all": 1.0,
+              "pred": "For nordic-beacon, the port is 8114 and the config is /srv/cfg/nordic_beacon_v1.yaml.",
+              "kws": [
+                "8114",
+                "/srv/cfg/nordic_beacon_v1.yaml"
+              ]
+            }
+          ],
+          "speedup_vs_dense": 1.0
+        },
+        "sparse_full_q8": {
+          "n": 4,
+          "kw_all": 0.5,
+          "kw_part": 0.75,
+          "f1": 0.8867,
+          "quest_page_recall_mean_layer": 1.0,
+          "quest_page_recall_any_layer": 1.0,
+          "mean_step_ms": 74.64,
+          "select_view_ms": 185.38,
+          "active_top_tokens": 3136,
+          "stored_kv_mb": 244.9,
+          "examples": [
+            {
+              "depth": 0.15,
+              "kw_all": 0.0,
+              "pred": "Для службы kryptonledler указан порт 7182 и конффиг /opt/svc/k",
+              "kws": [
+                "7182",
+                "/opt/svc/krypton_ledger_v1.conf"
+              ]
+            },
+            {
+              "depth": 0.4,
+              "kw_all": 1.0,
+              "pred": "For nordic-beacon, the port is 8114 and the config is /srv/cfg/nordic_beacon_v1.yaml.",
+              "kws": [
+                "8114",
+                "/srv/cfg/nordic_beacon_v1.yaml"
+              ]
+            }
+          ],
+          "speedup_vs_dense": 1.0
+        },
+        "sparse_full_k8v4": {
+          "n": 4,
+          "kw_all": 0.5,
+          "kw_part": 0.75,
+          "f1": 0.92,
+          "quest_page_recall_mean_layer": 1.0,
+          "quest_page_recall_any_layer": 1.0,
+          "mean_step_ms": 73.89,
+          "select_view_ms": 187.79,
+          "active_top_tokens": 3136,
+          "stored_kv_mb": 188.9,
+          "examples": [
+            {
+              "depth": 0.15,
+              "kw_all": 0.0,
+              "pred": "Для службы kryptonler указан порт 7182 и конфиг /opt/svc/krypton_ledleler_v1.conf.",
+              "kws": [
+                "7182",
+                "/opt/svc/krypton_ledger_v1.conf"
+              ]
+            },
+            {
+              "depth": 0.4,
+              "kw_all": 1.0,
+              "pred": "For nordic-beacon, the port is 8114 and the config is /srv/cfg/nordic_beacon_v1.yaml.",
+              "kws": [
+                "8114",
+                "/srv/cfg/nordic_beacon_v1.yaml"
+              ]
+            }
+          ],
+          "speedup_vs_dense": 1.01
+        },
+        "sparse_full_q4": {
+          "n": 4,
+          "kw_all": 0.25,
+          "kw_part": 0.625,
+          "f1": 0.8803,
+          "quest_page_recall_mean_layer": 1.0,
+          "quest_page_recall_any_layer": 1.0,
+          "mean_step_ms": 74.01,
+          "select_view_ms": 192.42,
+          "active_top_tokens": 3136,
+          "stored_kv_mb": 132.9,
+          "examples": [
+            {
+              "depth": 0.15,
+              "kw_all": 0.0,
+              "pred": "Для службы krypton-ledler указан порт 7182 и конфиг /opt/svc/krypton_led_vler_v1.conf.",
+              "kws": [
+                "7182",
+                "/opt/svc/krypton_ledger_v1.conf"
+              ]
+            },
+            {
+              "depth": 0.4,
+              "kw_all": 0.0,
+              "pred": "For nordic-be, beacon beacon the port is 8114 and the config is /srv/cfg/nordic_bconconeacon_v1.yaml.",
+              "kws": [
+                "8114",
+                "/srv/cfg/nordic_beacon_v1.yaml"
+              ]
+            }
+          ],
+          "speedup_vs_dense": 1.01
+        }
+      },
+      "8192": {
+        "dense_bf16": {
+          "n": 4,
+          "kw_all": 0.5,
+          "kw_part": 0.75,
+          "f1": 0.9308,
+          "quest_page_recall_mean_layer": 1.0,
+          "quest_page_recall_any_layer": 1.0,
+          "mean_step_ms": 74.17,
+          "select_view_ms": 0.27,
+          "active_top_tokens": 8191,
+          "stored_kv_mb": 909.9,
+          "examples": [
+            {
+              "depth": 0.15,
+              "kw_all": 0.0,
+              "pred": "Для службы kryptonledler указан порт 7182 и конфиг /opt/svc/krypton_ledigatorler_v1.conf.",
+              "kws": [
+                "7182",
+                "/opt/svc/krypton_ledger_v1.conf"
+              ]
+            },
+            {
+              "depth": 0.4,
+              "kw_all": 1.0,
+              "pred": "For nordic-beacon, the port is 8114 and the config is /srv/cfg/nordic_beacon_v1.yaml.",
+              "kws": [
+                "8114",
+                "/srv/cfg/nordic_beacon_v1.yaml"
+              ]
+            }
+          ],
+          "speedup_vs_dense": 1.0
+        },
+        "sparse_top_bf16": {
+          "n": 4,
+          "kw_all": 0.25,
+          "kw_part": 0.625,
+          "f1": 0.8825,
+          "quest_page_recall_mean_layer": 0.9688,
+          "quest_page_recall_any_layer": 1.0,
+          "mean_step_ms": 75.24,
+          "select_view_ms": 114.8,
+          "active_top_tokens": 3136,
+          "stored_kv_mb": 909.9,
+          "examples": [
+            {
+              "depth": 0.15,
+              "kw_all": 0.0,
+              "pred": "Для службы kryptonler указан порт 7182 и конфиг /opt/svc/krypton_ledleler_v1.conf.",
+              "kws": [
+                "7182",
+                "/opt/svc/krypton_ledger_v1.conf"
+              ]
+            },
+            {
+              "depth": 0.4,
+              "kw_all": 0.0,
+              "pred": "For nordic-beacon, the port is 8114 and the config is /srv/cfg/nord",
+              "kws": [
+                "8114",
+                "/srv/cfg/nordic_beacon_v1.yaml"
+              ]
+            }
+          ],
+          "speedup_vs_dense": 0.99
+        },
+        "sparse_full_bf16": {
+          "n": 4,
+          "kw_all": 0.25,
+          "kw_part": 0.625,
+          "f1": 0.8941,
+          "quest_page_recall_mean_layer": 0.9688,
+          "quest_page_recall_any_layer": 1.0,
+          "mean_step_ms": 75.14,
+          "select_view_ms": 183.16,
+          "active_top_tokens": 3136,
+          "stored_kv_mb": 909.9,
+          "examples": [
+            {
+              "depth": 0.15,
+              "kw_all": 0.0,
+              "pred": "Для службы kryptonledler указан порт 7182 и конфиг /opt/svc/krypton_ledigatorler_v1.conf.",
+              "kws": [
+                "7182",
+                "/opt/svc/krypton_ledger_v1.conf"
+              ]
+            },
+            {
+              "depth": 0.4,
+              "kw_all": 0.0,
+              "pred": "For nordic-beacon, the port is 8114 and the config is /srv/cfg/nord",
+              "kws": [
+                "8114",
+                "/srv/cfg/nordic_beacon_v1.yaml"
+              ]
+            }
+          ],
+          "speedup_vs_dense": 0.99
+        },
+        "sparse_full_q8": {
+          "n": 4,
+          "kw_all": 0.25,
+          "kw_part": 0.625,
+          "f1": 0.9049,
+          "quest_page_recall_mean_layer": 0.9688,
+          "quest_page_recall_any_layer": 1.0,
+          "mean_step_ms": 74.05,
+          "select_view_ms": 186.56,
+          "active_top_tokens": 3136,
+          "stored_kv_mb": 489.9,
+          "examples": [
+            {
+              "depth": 0.15,
+              "kw_all": 0.0,
+              "pred": "Для службы kryptonledler указан порт 7182 и конфиг /opt/svc/krypton_ledigatorler_v1.conf.",
+              "kws": [
+                "7182",
+                "/opt/svc/krypton_ledger_v1.conf"
+              ]
+            },
+            {
+              "depth": 0.4,
+              "kw_all": 0.0,
+              "pred": "For nordic-beacon, the port is 8114 and the config is /srv/cfg/nord",
+              "kws": [
+                "8114",
+                "/srv/cfg/nordic_beacon_v1.yaml"
+              ]
+            }
+          ],
+          "speedup_vs_dense": 1.0
+        },
+        "sparse_full_k8v4": {
+          "n": 4,
+          "kw_all": 0.25,
+          "kw_part": 0.625,
+          "f1": 0.9049,
+          "quest_page_recall_mean_layer": 0.9688,
+          "quest_page_recall_any_layer": 1.0,
+          "mean_step_ms": 75.36,
+          "select_view_ms": 194.23,
+          "active_top_tokens": 3136,
+          "stored_kv_mb": 377.9,
+          "examples": [
+            {
+              "depth": 0.15,
+              "kw_all": 0.0,
+              "pred": "Для службы kryptonledler указан порт 7182 и конфиг /opt/svc/krypton_ledigatorler_v1.conf.",
+              "kws": [
+                "7182",
+                "/opt/svc/krypton_ledger_v1.conf"
+              ]
+            },
+            {
+              "depth": 0.4,
+              "kw_all": 0.0,
+              "pred": "For nordic-beacon, the port is 8114 and the config is /srv/cfg/nord",
+              "kws": [
+                "8114",
+                "/srv/cfg/nordic_beacon_v1.yaml"
+              ]
+            }
+          ],
+          "speedup_vs_dense": 0.98
+        },
+        "sparse_full_q4": {
+          "n": 4,
+          "kw_all": 0.25,
+          "kw_part": 0.625,
+          "f1": 0.8941,
+          "quest_page_recall_mean_layer": 0.9688,
+          "quest_page_recall_any_layer": 1.0,
+          "mean_step_ms": 75.23,
+          "select_view_ms": 201.02,
+          "active_top_tokens": 3136,
+          "stored_kv_mb": 265.9,
+          "examples": [
+            {
+              "depth": 0.15,
+              "kw_all": 0.0,
+              "pred": "Для службы kryptonledler указан порт 7182 и конфиг /opt/svc/krypton_ledler_v1.conf.",
+              "kws": [
+                "7182",
+                "/opt/svc/krypton_ledger_v1.conf"
+              ]
+            },
+            {
+              "depth": 0.4,
+              "kw_all": 0.0,
+              "pred": "For nordic-beacon, the port is 8114 and the config is /srv/cfg/nordic_b_vbe1",
+              "kws": [
+                "8114",
+                "/srv/cfg/nordic_beacon_v1.yaml"
+              ]
+            }
+          ],
+          "speedup_vs_dense": 0.99
+        }
+      },
+      "16384": {
+        "dense_bf16": {
+          "n": 4,
+          "kw_all": 0.25,
+          "kw_part": 0.625,
+          "f1": 0.8861,
+          "quest_page_recall_mean_layer": 1.0,
+          "quest_page_recall_any_layer": 1.0,
+          "mean_step_ms": 84.42,
+          "select_view_ms": 0.29,
+          "active_top_tokens": 16383,
+          "stored_kv_mb": 1819.9,
+          "examples": [
+            {
+              "depth": 0.15,
+              "kw_all": 0.0,
+              "pred": "Для службы krypton-ledlerler указан порт 7182 и конфиг / /opt",
+              "kws": [
+                "7182",
+                "/opt/svc/krypton_ledger_v1.conf"
+              ]
+            },
+            {
+              "depth": 0.4,
+              "kw_all": 0.0,
+              "pred": "For nordic-be, beacon the, the port is 8114 and the config is /srv/cfg/nord",
+              "kws": [
+                "8114",
+                "/srv/cfg/nordic_beacon_v1.yaml"
+              ]
+            }
+          ],
+          "speedup_vs_dense": 1.0
+        },
+        "sparse_top_bf16": {
+          "n": 4,
+          "kw_all": 0.25,
+          "kw_part": 0.625,
+          "f1": 0.8815,
+          "quest_page_recall_mean_layer": 0.9531,
+          "quest_page_recall_any_layer": 1.0,
+          "mean_step_ms": 82.39,
+          "select_view_ms": 112.66,
+          "active_top_tokens": 3136,
+          "stored_kv_mb": 1819.9,
+          "examples": [
+            {
+              "depth": 0.15,
+              "kw_all": 0.0,
+              "pred": "Для службы krypton-ledler указан порт 7182 и конфиг /opt/svc/krypton_ledler_v1.conf",
+              "kws": [
+                "7182",
+                "/opt/svc/krypton_ledger_v1.conf"
+              ]
+            },
+            {
+              "depth": 0.4,
+              "kw_all": 0.0,
+              "pred": "For nordic-be,, the the port is 8114 and the config is /srv/cfg/n",
+              "kws": [
+                "8114",
+                "/srv/cfg/nordic_beacon_v1.yaml"
+              ]
+            }
+          ],
+          "speedup_vs_dense": 1.02
+        },
+        "sparse_full_bf16": {
+          "n": 4,
+          "kw_all": 0.25,
+          "kw_part": 0.625,
+          "f1": 0.8815,
+          "quest_page_recall_mean_layer": 0.9531,
+          "quest_page_recall_any_layer": 1.0,
+          "mean_step_ms": 73.48,
+          "select_view_ms": 176.97,
+          "active_top_tokens": 3136,
+          "stored_kv_mb": 1819.9,
+          "examples": [
+            {
+              "depth": 0.15,
+              "kw_all": 0.0,
+              "pred": "Для службы krypton-ledler указан порт 7182 и конфиг /opt/svc/krypton_ledler_v1.conf",
+              "kws": [
+                "7182",
+                "/opt/svc/krypton_ledger_v1.conf"
+              ]
+            },
+            {
+              "depth": 0.4,
+              "kw_all": 0.0,
+              "pred": "For nordic-be,, the the port is 8114 and the config is /srv/cfg/n",
+              "kws": [
+                "8114",
+                "/srv/cfg/nordic_beacon_v1.yaml"
+              ]
+            }
+          ],
+          "speedup_vs_dense": 1.15
+        },
+        "sparse_full_q8": {
+          "n": 4,
+          "kw_all": 0.25,
+          "kw_part": 0.625,
+          "f1": 0.87,
+          "quest_page_recall_mean_layer": 0.9531,
+          "quest_page_recall_any_layer": 1.0,
+          "mean_step_ms": 74.36,
+          "select_view_ms": 185.42,
+          "active_top_tokens": 3136,
+          "stored_kv_mb": 979.9,
+          "examples": [
+            {
+              "depth": 0.15,
+              "kw_all": 0.0,
+              "pred": "Для службы kryptonledler указан порт 7182 и конфиг /opt/svc/krypton_ledler_v1.conf.",
+              "kws": [
+                "7182",
+                "/opt/svc/krypton_ledger_v1.conf"
+              ]
+            },
+            {
+              "depth": 0.4,
+              "kw_all": 0.0,
+              "pred": "For nordic-be,, the the port is 8114 and the config is /srv/cfg/n",
+              "kws": [
+                "8114",
+                "/srv/cfg/nordic_beacon_v1.yaml"
+              ]
+            }
+          ],
+          "speedup_vs_dense": 1.14
+        },
+        "sparse_full_k8v4": {
+          "n": 4,
+          "kw_all": 0.25,
+          "kw_part": 0.625,
+          "f1": 0.8982,
+          "quest_page_recall_mean_layer": 0.9531,
+          "quest_page_recall_any_layer": 1.0,
+          "mean_step_ms": 74.97,
+          "select_view_ms": 193.52,
+          "active_top_tokens": 3136,
+          "stored_kv_mb": 755.9,
+          "examples": [
+            {
+              "depth": 0.15,
+              "kw_all": 0.0,
+              "pred": "Для службы krypton-ledler указан порт 7182 и конфиг /opt/svc/krypton_ledler_v1.conf",
+              "kws": [
+                "7182",
+                "/opt/svc/krypton_ledger_v1.conf"
+              ]
+            },
+            {
+              "depth": 0.4,
+              "kw_all": 0.0,
+              "pred": "For nordic-be beacon, the port is 8114 and the config is /srv/cfg/nord",
+              "kws": [
+                "8114",
+                "/srv/cfg/nordic_beacon_v1.yaml"
+              ]
+            }
+          ],
+          "speedup_vs_dense": 1.13
+        },
+        "sparse_full_q4": {
+          "n": 4,
+          "kw_all": 0.25,
+          "kw_part": 0.625,
+          "f1": 0.8348,
+          "quest_page_recall_mean_layer": 0.9531,
+          "quest_page_recall_any_layer": 1.0,
+          "mean_step_ms": 75.1,
+          "select_view_ms": 195.65,
+          "active_top_tokens": 3136,
+          "stored_kv_mb": 531.9,
+          "examples": [
+            {
+              "depth": 0.15,
+              "kw_all": 0.0,
+              "pred": "Для службы krypton-ledler указан порт 7182 и конфиг /opt/svc/krypton_ledler_b_v1.conf.",
+              "kws": [
+                "7182",
+                "/opt/svc/krypton_ledger_v1.conf"
+              ]
+            },
+            {
+              "depth": 0.4,
+              "kw_all": 0.0,
+              "pred": "For nordic-beace beacon, the port is 8114 and the config is /srv/cfg/nordic_beabecon_v1.yaml.",
+              "kws": [
+                "8114",
+                "/srv/cfg/nordic_beacon_v1.yaml"
+              ]
+            }
+          ],
+          "speedup_vs_dense": 1.12
+        }
+      },
+      "32768": {
+        "dense_bf16": {
+          "n": 4,
+          "kw_all": 0.25,
+          "kw_part": 0.625,
+          "f1": 0.8762,
+          "quest_page_recall_mean_layer": 1.0,
+          "quest_page_recall_any_layer": 1.0,
+          "mean_step_ms": 154.09,
+          "select_view_ms": 0.33,
+          "active_top_tokens": 32767,
+          "stored_kv_mb": 3639.9,
+          "examples": [
+            {
+              "depth": 0.15,
+              "kw_all": 0.0,
+              "pred": "Для службы kryptonledler указан порт 7182 и конфиг /opt/svc/krypt",
+              "kws": [
+                "7182",
+                "/opt/svc/krypton_ledger_v1.conf"
+              ]
+            },
+            {
+              "depth": 0.4,
+              "kw_all": 0.0,
+              "pred": "For nordic-be, beacon, the port is 8114 and the config is /srv/cfg/nordic_beacon_v_v.yaml.yaml",
+              "kws": [
+                "8114",
+                "/srv/cfg/nordic_beacon_v1.yaml"
+              ]
+            }
+          ],
+          "speedup_vs_dense": 1.0
+        },
+        "sparse_top_bf16": {
+          "n": 4,
+          "kw_all": 0.25,
+          "kw_part": 0.625,
+          "f1": 0.849,
+          "quest_page_recall_mean_layer": 0.9375,
+          "quest_page_recall_any_layer": 1.0,
+          "mean_step_ms": 111.22,
+          "select_view_ms": 115.45,
+          "active_top_tokens": 3136,
+          "stored_kv_mb": 3639.9,
+          "examples": [
+            {
+              "depth": 0.15,
+              "kw_all": 0.0,
+              "pred": "Для службы kryptonledler указан порт 7182 и конфиг /opt/svc/krypton_",
+              "kws": [
+                "7182",
+                "/opt/svc/krypton_ledger_v1.conf"
+              ]
+            },
+            {
+              "depth": 0.4,
+              "kw_all": 0.0,
+              "pred": "For nordic-be,, the the port is 8114 and the config is /srv/cfg/n",
+              "kws": [
+                "8114",
+                "/srv/cfg/nordic_beacon_v1.yaml"
+              ]
+            }
+          ],
+          "speedup_vs_dense": 1.39
+        },
+        "sparse_full_bf16": {
+          "n": 4,
+          "kw_all": 0.25,
+          "kw_part": 0.625,
+          "f1": 0.851,
+          "quest_page_recall_mean_layer": 0.9375,
+          "quest_page_recall_any_layer": 1.0,
+          "mean_step_ms": 74.73,
+          "select_view_ms": 180.33,
+          "active_top_tokens": 3136,
+          "stored_kv_mb": 3639.9,
+          "examples": [
+            {
+              "depth": 0.15,
+              "kw_all": 0.0,
+              "pred": "Для службы kryptonledler указан порт 7182 и конфиг /opt/svc/krypton_",
+              "kws": [
+                "7182",
+                "/opt/svc/krypton_ledger_v1.conf"
+              ]
+            },
+            {
+              "depth": 0.4,
+              "kw_all": 0.0,
+              "pred": "For nordic-be, the the, the port is 8114 and the config is /srv/cfg/n",
+              "kws": [
+                "8114",
+                "/srv/cfg/nordic_beacon_v1.yaml"
+              ]
+            }
+          ],
+          "speedup_vs_dense": 2.06
+        },
+        "sparse_full_q8": {
+          "n": 4,
+          "kw_all": 0.25,
+          "kw_part": 0.625,
+          "f1": 0.851,
+          "quest_page_recall_mean_layer": 0.9375,
+          "quest_page_recall_any_layer": 1.0,
+          "mean_step_ms": 74.31,
+          "select_view_ms": 185.7,
+          "active_top_tokens": 3136,
+          "stored_kv_mb": 1959.9,
+          "examples": [
+            {
+              "depth": 0.15,
+              "kw_all": 0.0,
+              "pred": "Для службы kryptonledler указан порт 7182 и конфиг /opt/svc/krypton_ledler",
+              "kws": [
+                "7182",
+                "/opt/svc/krypton_ledger_v1.conf"
+              ]
+            },
+            {
+              "depth": 0.4,
+              "kw_all": 0.0,
+              "pred": "For nordic-be, the the, the port is 8114 and the config is /srv/cfg/n",
+              "kws": [
+                "8114",
+                "/srv/cfg/nordic_beacon_v1.yaml"
+              ]
+            }
+          ],
+          "speedup_vs_dense": 2.07
+        },
+        "sparse_full_k8v4": {
+          "n": 4,
+          "kw_all": 0.25,
+          "kw_part": 0.625,
+          "f1": 0.8618,
+          "quest_page_recall_mean_layer": 0.9375,
+          "quest_page_recall_any_layer": 1.0,
+          "mean_step_ms": 73.98,
+          "select_view_ms": 191.94,
+          "active_top_tokens": 3136,
+          "stored_kv_mb": 1511.9,
+          "examples": [
+            {
+              "depth": 0.15,
+              "kw_all": 0.0,
+              "pred": "Для службы kryptonledler указан порт 7182 и конфиг /opt/svc/krypton_",
+              "kws": [
+                "7182",
+                "/opt/svc/krypton_ledger_v1.conf"
+              ]
+            },
+            {
+              "depth": 0.4,
+              "kw_all": 0.0,
+              "pred": "For nordic-be, the the, the port is 8114 and the config is /srv/cfg/n",
+              "kws": [
+                "8114",
+                "/srv/cfg/nordic_beacon_v1.yaml"
+              ]
+            }
+          ],
+          "speedup_vs_dense": 2.08
+        },
+        "sparse_full_q4": {
+          "n": 4,
+          "kw_all": 0.25,
+          "kw_part": 0.625,
+          "f1": 0.8543,
+          "quest_page_recall_mean_layer": 0.9375,
+          "quest_page_recall_any_layer": 1.0,
+          "mean_step_ms": 74.23,
+          "select_view_ms": 197.19,
+          "active_top_tokens": 3136,
+          "stored_kv_mb": 1063.9,
+          "examples": [
+            {
+              "depth": 0.15,
+              "kw_all": 0.0,
+              "pred": "Для службы kryptonlerler указан порт 7182 и конфиг /opt/svc/krypton_led_ler_v1.conf",
+              "kws": [
+                "7182",
+                "/opt/svc/krypton_ledger_v1.conf"
+              ]
+            },
+            {
+              "depth": 0.4,
+              "kw_all": 0.0,
+              "pred": "For nordic-be, the the, the port is 8114 and the config is /srv/cfg/nordic_bbe",
+              "kws": [
+                "8114",
+                "/srv/cfg/nordic_beacon_v1.yaml"
+              ]
+            }
+          ],
+          "speedup_vs_dense": 2.08
+        }
+      }
+    }
+  },
+  "exp_11d_dynamic_clm_paging": {
+    "external_bank_cards": 2000,
+    "external_bank_tokens": 71436,
+    "index_ram_mb": 10.67,
+    "index_build_s": 2.26,
+    "mean_sidecar_tokens": 62.8,
+    "compression_ratio_vs_bank": 1136.9,
+    "mean_page_swap_ms": 97.14,
+    "bottom_recomputes": 0,
+    "block_paging_recall": [
+      1.0,
+      0.9167,
+      0.75
+    ],
+    "overall_paging_recall": 0.8889,
+    "block_fact_hit": [
+      1.0,
+      0.75,
+      0.25
+    ],
+    "overall_fact_hit": 0.6667,
+    "examples": [
+      {
+        "id": "paging_0",
+        "entity": "krypton-ledger",
+        "lang": "ru",
+        "blocks": [
+          "Шаг 1 (Сеть): Служба krypton-ledler слушает порт 7182 по протоколу WebSocket-WSS.",
+          "Шаг 2 (Конфиг): Проверь файл /opt/srv/krypton_ledler_v1.conf и убедись в корректности параметров",
+          ". Шаг 3 (Команда): Выполни `svcctl flush-w --unit kace0"
+        ],
+        "expected_kws": [
+          [
+            "7182",
+            "WebSocket-WSS"
+          ],
+          [
+            "/opt/svc/krypton_ledger_v1.conf"
+          ],
+          [
+            "svcctl flush-wal --unit krypton-ledger --grace 30s"
+          ]
+        ]
+      },
+      {
+        "id": "paging_1",
+        "entity": "nordic-beacon",
+        "lang": "en",
+        "blocks": [
+          "Step 1 (network): Networkic-beackon listens on port 8114 using HTTP/3-QUIC.",
+          "Step 2 (configic-be: /srv/cfg/nordic_beacon_v1.yaml.",
+          "Step 3 (:svcctl reload-pool --unit nordic-bebe beaconace --gr 45ssandshake_ok == 1."
+        ],
+        "expected_kws": [
+          [
+            "8114",
+            "HTTP/3-QUIC"
+          ],
+          [
+            "/srv/cfg/nordic_beacon_v1.yaml"
+          ],
+          [
+            "svcctl reload-pool --unit nordic-beacon --grace 45s"
+          ]
+        ]
+      },
+      {
+        "id": "paging_2",
+        "entity": "vltava-broker",
+        "lang": "cs",
+        "blocks": [
+          "Obnovy-síť): služba vltava-broerber listensí na port 9042 přes příkol gRPC+mTLS.",
+          "PKonfigurace): Pří /etc/net/volga_harvester_v1.conf. příazaz př",
+          "íkaz): Př.ř err_5xx_rate < 0.1%."
+        ],
+        "expected_kws": [
+          [
+            "9042",
+            "gRPC+mTLS"
+          ],
+          [
+            "/srv/cfg/vltava_broker_v1.json"
+          ],
+          [
+            "svcctl reload-pool --unit vltava-broker --grace 15s"
+          ]
+        ]
+      }
+    ]
+  }
+}

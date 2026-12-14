@@ -46,6 +46,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--split-layer", type=int, default=12)
     p.add_argument("--lr", type=float, default=2e-4)
     p.add_argument("--timeout", type=int, default=5400)
+    p.add_argument("--download-extra", type=str, nargs="*", default=[], help="Extra remote files to download (remote_path:local_filename)")
     return p.parse_args()
 
 
@@ -127,6 +128,12 @@ if rc != 0:
 
         local_json = OUT_DIR / f"{stem}_results.json"
         _run(_colab_cmd(args.auth, "download", "-s", session_name, remote_json, str(local_json)), check=False)
+        for spec in args.download_extra:
+            if ":" in spec:
+                rem_p, loc_n = spec.split(":", 1)
+            else:
+                rem_p, loc_n = spec, Path(spec).name
+            _run(_colab_cmd(args.auth, "download", "-s", session_name, rem_p, str(OUT_DIR / loc_n)), check=False)
         print(f"=== Plan E PoC 1 session '{session_name}' finished ===", flush=True)
     finally:
         if created:

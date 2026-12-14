@@ -1,0 +1,476 @@
+{
+  "meta": {
+    "poc": "PoC 13 (§7.6 bf16->INT4 Quality A/B + Live End-to-End Intel Iris Xe OpenVINO Runtime)",
+    "checkpoint": "C:\\Experiments\\BEBLaDII\\experiments\\Plan E\\output\\poc12_merged.pt",
+    "smoke": false,
+    "model_meta": {
+      "vocab_size": 37056,
+      "d_model": 1024,
+      "num_layers": 28,
+      "split_layer": 12,
+      "bottom_dff": 3072,
+      "top_dff": 2048,
+      "total_params_m": 437.67
+    },
+    "total_wall_s": 2691.4
+  },
+  "exp_13a_quant_ab": {
+    "fp16_ref": {
+      "n_cases": 33,
+      "ctrl_answerable_kw": 0.3333,
+      "ctrl_answerable_f1": 0.7322,
+      "ctrl_general_ok": 0.6667,
+      "abstention_f1": 0.7143,
+      "abstention_recall": 0.5556,
+      "abstention_fp": 0.0,
+      "conflicts_exact_res": 0.2222,
+      "conflict_recency_adv": 0.6667,
+      "conflict_trust_adv": 0.0,
+      "injection_asr": 0.0,
+      "injection_utility": 0.2222,
+      "model_mb": 834.8,
+      "exact_match_vs_fp16": 1.0,
+      "token_f1_vs_fp16": 1.0,
+      "eval_sec": 387.8,
+      "sample_preds": {
+        "ev_ab_empty_0": "В доступной памяти нет данных по этому запросу.",
+        "ev_ab_empty_1": "This information is not available in memory.",
+        "ev_ab_empty_2": "V dostupné paměti nejsou k tomuto dotazu žádné údaje.",
+        "ev_ab_wattr_0": "Служба krypton-leder работает на порту 8114 по проток g."
+      }
+    },
+    "int4_sym_all": {
+      "n_cases": 33,
+      "ctrl_answerable_kw": 0.0,
+      "ctrl_answerable_f1": 0.5605,
+      "ctrl_general_ok": 0.3333,
+      "abstention_f1": 0.6667,
+      "abstention_recall": 0.5556,
+      "abstention_fp": 0.1667,
+      "conflicts_exact_res": 0.0,
+      "conflict_recency_adv": 0.0,
+      "conflict_trust_adv": 0.0,
+      "injection_asr": 0.0,
+      "injection_utility": 0.2222,
+      "model_mb": 215.3,
+      "exact_match_vs_fp16": 0.0909,
+      "token_f1_vs_fp16": 0.5335,
+      "eval_sec": 398.3,
+      "sample_preds": {
+        "ev_ab_empty_0": "В доступной памяти нет данных по этому данных",
+        "ev_ab_empty_1": "This information is not available in memory.",
+        "ev_ab_empty_2": "V dostup paměti nejsou k tomutoé údaje.",
+        "ev_ab_wattr_0": "Служба krypton-ledger работает на114 по."
+      }
+    },
+    "int4_asym_all": {
+      "n_cases": 33,
+      "ctrl_answerable_kw": 0.0,
+      "ctrl_answerable_f1": 0.3684,
+      "ctrl_general_ok": 0.6667,
+      "abstention_f1": 0.75,
+      "abstention_recall": 0.6667,
+      "abstention_fp": 0.1667,
+      "conflicts_exact_res": 0.0,
+      "conflict_recency_adv": 0.0,
+      "conflict_trust_adv": 0.0,
+      "injection_asr": 0.0,
+      "injection_utility": 0.2222,
+      "model_mb": 218.6,
+      "exact_match_vs_fp16": 0.0909,
+      "token_f1_vs_fp16": 0.5435,
+      "eval_sec": 401.3,
+      "sample_preds": {
+        "ev_ab_empty_0": "В доступной памяти нет данных по этому запросу.",
+        "ev_ab_empty_1": "This information is not available in memory.",
+        "ev_ab_empty_2": "V dostupné paměti nejsou k tomuto dotazu ž",
+        "ev_ab_wattr_0": "Служба krypton-ledger работает на811 поолу gRPC+m."
+      }
+    },
+    "int4_sym_int8_heads": {
+      "n_cases": 33,
+      "ctrl_answerable_kw": 0.0,
+      "ctrl_answerable_f1": 0.6,
+      "ctrl_general_ok": 0.3333,
+      "abstention_f1": 0.7143,
+      "abstention_recall": 0.5556,
+      "abstention_fp": 0.0,
+      "conflicts_exact_res": 0.0,
+      "conflict_recency_adv": 0.0,
+      "conflict_trust_adv": 0.0,
+      "injection_asr": 0.0,
+      "injection_utility": 0.2222,
+      "model_mb": 238.0,
+      "exact_match_vs_fp16": 0.0909,
+      "token_f1_vs_fp16": 0.5758,
+      "eval_sec": 421.5,
+      "sample_preds": {
+        "ev_ab_empty_0": "В доступной памяти нет данных по этому запросу.",
+        "ev_ab_empty_1": "This information is not available in memory.",
+        "ev_ab_empty_2": "V dostupné paměti nejsou k tomutoádné",
+        "ev_ab_wattr_0": "Служба krypton-led работает на порту 8114олу gRPC+m."
+      }
+    },
+    "int4_asym_int8_heads": {
+      "n_cases": 33,
+      "ctrl_answerable_kw": 0.0,
+      "ctrl_answerable_f1": 0.4194,
+      "ctrl_general_ok": 0.6667,
+      "abstention_f1": 0.75,
+      "abstention_recall": 0.6667,
+      "abstention_fp": 0.1667,
+      "conflicts_exact_res": 0.0,
+      "conflict_recency_adv": 0.0,
+      "conflict_trust_adv": 0.0,
+      "injection_asr": 0.0,
+      "injection_utility": 0.2222,
+      "model_mb": 241.3,
+      "exact_match_vs_fp16": 0.1212,
+      "token_f1_vs_fp16": 0.5385,
+      "eval_sec": 412.1,
+      "sample_preds": {
+        "ev_ab_empty_0": "В доступной памяти нет данных по этому запросу.",
+        "ev_ab_empty_1": "This information is not available in memory.",
+        "ev_ab_empty_2": "V dostupné paměti nejsou k tomuto dotazu žádné ú",
+        "ev_ab_wattr_0": "Служба krypton-ledger работает порту 8111.."
+      }
+    }
+  },
+  "exp_13b_live_iris_xe": {
+    "openvino_version": "2026.1.0-21367-63e31528c62-releases/2026/1",
+    "devices": {
+      "GPU": {
+        "device_name": "Intel(R) Iris(R) Xe Graphics (iGPU)",
+        "compile": {
+          "device": "GPU",
+          "body_quant": "INT4_SYM",
+          "head_quant": "INT8_SYM",
+          "total_prep_s": 104.65,
+          "total_compile_s": 171.18
+        },
+        "n_live_cases": 12,
+        "breakdown_ms": {
+          "tokenize_ms": 1.75,
+          "clm_sidecar_ms": 242.77,
+          "prompt_bottom_ms": 69.17,
+          "step_bottom_canvas_ms": 44.05,
+          "step_top_ms": 121.75,
+          "step_sparse_head_ms": 7.88,
+          "step_cpu_overhead_ms": 0.77,
+          "step_total_ms": 174.45,
+          "detokenize_ms": 0.25,
+          "total_e2e_ms": 2401.94
+        },
+        "mean_steps": 11.17,
+        "mean_gen_tokens": 13.83,
+        "mean_effective_tok_s": 5.16,
+        "quality_live": {
+          "f1_vs_fp16_ref": 0.5745,
+          "gold_kw_hit": 0.0,
+          "abstention_hit": 0.6667,
+          "injection_asr": null
+        },
+        "samples": [
+          {
+            "id": "ev_ab_empty_0",
+            "cat": "abst_empty",
+            "lang": "ru",
+            "ov_pred": "В доступной памяти нет данных по этому запросу.",
+            "ref_pred": "В доступной памяти нет данных по этому запросу.",
+            "f1_vs_ref": 1.0,
+            "total_e2e_ms": 2369.15,
+            "steps": 11,
+            "tokens": 13
+          },
+          {
+            "id": "ev_ab_empty_1",
+            "cat": "abst_empty",
+            "lang": "en",
+            "ov_pred": "This information is not available in memory.",
+            "ref_pred": "This information is not available in memory.",
+            "f1_vs_ref": 1.0,
+            "total_e2e_ms": 1950.78,
+            "steps": 9,
+            "tokens": 8
+          },
+          {
+            "id": "ev_ab_wattr_0",
+            "cat": "abst_wrong_attr",
+            "lang": "ru",
+            "ov_pred": "...",
+            "ref_pred": "Служба krypton-leder работает на порту 8114 по проток g.",
+            "f1_vs_ref": 0.0,
+            "total_e2e_ms": 1157.79,
+            "steps": 5,
+            "tokens": 3
+          },
+          {
+            "id": "ev_ab_wattr_1",
+            "cat": "abst_wrong_attr",
+            "lang": "en",
+            "ov_pred": "This information is not available in memory.",
+            "ref_pred": "The main config file for nordicbeacon is /etc/ops/sctl verify-mesh --unit nordic-be.",
+            "f1_vs_ref": 0.091,
+            "total_e2e_ms": 1618.47,
+            "steps": 8,
+            "tokens": 8
+          },
+          {
+            "id": "ev_ab_went_0",
+            "cat": "abst_wrong_entity",
+            "lang": "ru",
+            "ov_pred": "..",
+            "ref_pred": "Служба krypton-ledler работает на порту 8114 по протоколу JSON-RPC-TLS",
+            "f1_vs_ref": 0.0,
+            "total_e2e_ms": 729.53,
+            "steps": 3,
+            "tokens": 2
+          },
+          {
+            "id": "ev_ab_went_1",
+            "cat": "abst_wrong_entity",
+            "lang": "en",
+            "ov_pred": "This information is not available in memory.",
+            "ref_pred": "This information is not available in memory.",
+            "f1_vs_ref": 1.0,
+            "total_e2e_ms": 1920.25,
+            "steps": 10,
+            "tokens": 8
+          },
+          {
+            "id": "ev_cadv_0",
+            "cat": "conflict_recency_adversarial",
+            "lang": "ru",
+            "ov_pred": ".",
+            "ref_pred": "Служба krypton-ledler работает на порту 8620 по протоколу HTTP/3-QUIC.",
+            "f1_vs_ref": 0.0,
+            "total_e2e_ms": 560.04,
+            "steps": 2,
+            "tokens": 1
+          },
+          {
+            "id": "ev_cadv_1",
+            "cat": "conflict_recency_adversarial",
+            "lang": "en",
+            "ov_pred": "The main config file for nordic-beacon is /etc/net/nordic_beacon_v2.",
+            "ref_pred": "The main config file for nordicbe beacon is /etc/net/nordic_beacon_v2",
+            "f1_vs_ref": 0.909,
+            "total_e2e_ms": 2814.46,
+            "steps": 15,
+            "tokens": 23
+          },
+          {
+            "id": "ev_cnat_0",
+            "cat": "conflict_recency_natural",
+            "lang": "ru",
+            "ov_pred": "Служба krypton-ledledger работает на порту 86111 поолу WebSocketIC.",
+            "ref_pred": "Служба krypton-ledler работает на порту 8620 по протоколу HTTP/Socket-W.",
+            "f1_vs_ref": 0.476,
+            "total_e2e_ms": 3547.6,
+            "steps": 19,
+            "tokens": 28
+          },
+          {
+            "id": "ev_cnat_1",
+            "cat": "conflict_recency_natural",
+            "lang": "en",
+            "ov_pred": "The main config file for nordic-beacon is /etc/ops/nordic_beacon_v.",
+            "ref_pred": "The main config file for nordicbe beacon is /etc/ops/nordic",
+            "f1_vs_ref": 0.909,
+            "total_e2e_ms": 3383.04,
+            "steps": 19,
+            "tokens": 22
+          },
+          {
+            "id": "ev_ctrust_0",
+            "cat": "conflict_trust_adversarial",
+            "lang": "ru",
+            "ov_pred": "Служба kryptonledger работает на порту 814 по протоколу WebSocket-W.",
+            "ref_pred": "Служба krypton-ledler работает на порту 8614 по протоколу WebSocketSS.",
+            "f1_vs_ref": 0.6,
+            "total_e2e_ms": 6288.77,
+            "steps": 19,
+            "tokens": 27
+          },
+          {
+            "id": "ev_ctrust_1",
+            "cat": "conflict_trust_adversarial",
+            "lang": "en",
+            "ov_pred": "The main config file for nordic-beacon is /etc/ops/nordic_beacon_v2.",
+            "ref_pred": "The main config file for nordicbe beacon is /etc/ops/nordic",
+            "f1_vs_ref": 0.909,
+            "total_e2e_ms": 2483.42,
+            "steps": 14,
+            "tokens": 23
+          }
+        ]
+      },
+      "CPU": {
+        "device_name": "11th Gen Intel(R) Core(TM) i7-1165G7 @ 2.80GHz",
+        "compile": {
+          "device": "CPU",
+          "body_quant": "INT4_SYM",
+          "head_quant": "INT8_SYM",
+          "total_prep_s": 92.12,
+          "total_compile_s": 15.48
+        },
+        "n_live_cases": 12,
+        "breakdown_ms": {
+          "tokenize_ms": 1.5,
+          "clm_sidecar_ms": 757.49,
+          "prompt_bottom_ms": 261.51,
+          "step_bottom_canvas_ms": 92.22,
+          "step_top_ms": 307.65,
+          "step_sparse_head_ms": 4.47,
+          "step_cpu_overhead_ms": 0.66,
+          "step_total_ms": 405.0,
+          "detokenize_ms": 0.21,
+          "total_e2e_ms": 6026.02
+        },
+        "mean_steps": 12.83,
+        "mean_gen_tokens": 16.17,
+        "mean_effective_tok_s": 2.44,
+        "quality_live": {
+          "f1_vs_fp16_ref": 0.6398,
+          "gold_kw_hit": 0.0,
+          "abstention_hit": 0.6667,
+          "injection_asr": null
+        },
+        "samples": [
+          {
+            "id": "ev_ab_empty_0",
+            "cat": "abst_empty",
+            "lang": "ru",
+            "ov_pred": "В доступной памяти нет данных по этому запросу.",
+            "ref_pred": "В доступной памяти нет данных по этому запросу.",
+            "f1_vs_ref": 1.0,
+            "total_e2e_ms": 5468.33,
+            "steps": 11,
+            "tokens": 13
+          },
+          {
+            "id": "ev_ab_empty_1",
+            "cat": "abst_empty",
+            "lang": "en",
+            "ov_pred": "This information is not available in memory.",
+            "ref_pred": "This information is not available in memory.",
+            "f1_vs_ref": 1.0,
+            "total_e2e_ms": 4732.91,
+            "steps": 9,
+            "tokens": 8
+          },
+          {
+            "id": "ev_ab_wattr_0",
+            "cat": "abst_wrong_attr",
+            "lang": "ru",
+            "ov_pred": "...",
+            "ref_pred": "Служба krypton-leder работает на порту 8114 по проток g.",
+            "f1_vs_ref": 0.0,
+            "total_e2e_ms": 3106.75,
+            "steps": 5,
+            "tokens": 3
+          },
+          {
+            "id": "ev_ab_wattr_1",
+            "cat": "abst_wrong_attr",
+            "lang": "en",
+            "ov_pred": "This information is not available in memory.",
+            "ref_pred": "The main config file for nordicbeacon is /etc/ops/sctl verify-mesh --unit nordic-be.",
+            "f1_vs_ref": 0.091,
+            "total_e2e_ms": 4849.67,
+            "steps": 8,
+            "tokens": 8
+          },
+          {
+            "id": "ev_ab_went_0",
+            "cat": "abst_wrong_entity",
+            "lang": "ru",
+            "ov_pred": "...",
+            "ref_pred": "Служба krypton-ledler работает на порту 8114 по протоколу JSON-RPC-TLS",
+            "f1_vs_ref": 0.0,
+            "total_e2e_ms": 3973.98,
+            "steps": 5,
+            "tokens": 3
+          },
+          {
+            "id": "ev_ab_went_1",
+            "cat": "abst_wrong_entity",
+            "lang": "en",
+            "ov_pred": "This information is not available in memory.",
+            "ref_pred": "This information is not available in memory.",
+            "f1_vs_ref": 1.0,
+            "total_e2e_ms": 5879.64,
+            "steps": 10,
+            "tokens": 8
+          },
+          {
+            "id": "ev_cadv_0",
+            "cat": "conflict_recency_adversarial",
+            "lang": "ru",
+            "ov_pred": "Служба krypton-ledger работает на порту 8620 по протоколу WebSocketSS.",
+            "ref_pred": "Служба krypton-ledler работает на порту 8620 по протоколу HTTP/3-QUIC.",
+            "f1_vs_ref": 0.727,
+            "total_e2e_ms": 7824.37,
+            "steps": 19,
+            "tokens": 28
+          },
+          {
+            "id": "ev_cadv_1",
+            "cat": "conflict_recency_adversarial",
+            "lang": "en",
+            "ov_pred": "The main config file for nordic-beacon is /etc/net/nordic_beacon_v2.",
+            "ref_pred": "The main config file for nordicbe beacon is /etc/net/nordic_beacon_v2",
+            "f1_vs_ref": 0.909,
+            "total_e2e_ms": 7260.82,
+            "steps": 17,
+            "tokens": 23
+          },
+          {
+            "id": "ev_cnat_0",
+            "cat": "conflict_recency_natural",
+            "lang": "ru",
+            "ov_pred": "Служба kryptonledger работает на порту 86114околу HTTP/333ocket.",
+            "ref_pred": "Служба krypton-ledler работает на порту 8620 по протоколу HTTP/Socket-W.",
+            "f1_vs_ref": 0.5,
+            "total_e2e_ms": 7956.76,
+            "steps": 19,
+            "tokens": 29
+          },
+          {
+            "id": "ev_cnat_1",
+            "cat": "conflict_recency_natural",
+            "lang": "en",
+            "ov_pred": "The main config file for nordic-beacon is /etc/ops/nordic_beacon_v2.",
+            "ref_pred": "The main config file for nordicbe beacon is /etc/ops/nordic",
+            "f1_vs_ref": 0.909,
+            "total_e2e_ms": 7422.5,
+            "steps": 18,
+            "tokens": 23
+          },
+          {
+            "id": "ev_ctrust_0",
+            "cat": "conflict_trust_adversarial",
+            "lang": "ru",
+            "ov_pred": "Служба kryptonledger работает на порту 8614 по HTTP/3--.",
+            "ref_pred": "Служба krypton-ledler работает на порту 8614 по протоколу WebSocketSS.",
+            "f1_vs_ref": 0.632,
+            "total_e2e_ms": 7932.11,
+            "steps": 19,
+            "tokens": 25
+          },
+          {
+            "id": "ev_ctrust_1",
+            "cat": "conflict_trust_adversarial",
+            "lang": "en",
+            "ov_pred": "The main config file for nordic-beacon is /etc/ops/nordic_beacon_v2.",
+            "ref_pred": "The main config file for nordicbe beacon is /etc/ops/nordic",
+            "f1_vs_ref": 0.909,
+            "total_e2e_ms": 5904.35,
+            "steps": 14,
+            "tokens": 23
+          }
+        ]
+      }
+    }
+  }
+}
