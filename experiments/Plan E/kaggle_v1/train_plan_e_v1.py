@@ -98,8 +98,8 @@ def setup_kaggle_secrets(is_kaggle: bool) -> None:
                 if val and val.strip():
                     os.environ["WANDB_API_KEY"] = val.strip()
                     print("[Kaggle Secrets] WANDB_API_KEY загружен.", flush=True)
-            except Exception:
-                pass
+            except Exception as exc:
+                print(f"[Kaggle Secrets Warning] WANDB_API_KEY не найден: {exc}", flush=True)
         if not os.environ.get("GOOGLE_APPLICATION_CREDENTIALS", "").strip():
             try:
                 sa_json = client.get_secret("GCP_SA_JSON")
@@ -114,8 +114,8 @@ def setup_kaggle_secrets(is_kaggle: bool) -> None:
                             text=True,
                         )
                     print("[Kaggle Secrets] GCP Service Account активирован.", flush=True)
-            except Exception:
-                pass
+            except Exception as exc:
+                print(f"[Kaggle Secrets Warning] GCP_SA_JSON не найден: {exc}", flush=True)
     except Exception:
         pass
 
@@ -297,9 +297,17 @@ class PlanEEnvConfig:
         override_wandb: str = "auto",
         force_cpu: bool = False,
     ) -> "PlanEEnvConfig":
-        # ВАЖНО: is_colab проверяется строго ДО is_kaggle (в Colab тоже существует /kaggle)
-        is_colab = ("COLAB_RELEASE_TAG" in os.environ) or ("COLAB_GPU" in os.environ) or os.path.exists("/content")
-        is_kaggle = (not is_colab) and (("KAGGLE_KERNEL_RUN_TYPE" in os.environ) or os.path.exists("/kaggle/working"))
+        # Сначала проверяем явные env-переменные среды (на новых образах Kaggle тоже существует /content!)
+        if ("KAGGLE_KERNEL_RUN_TYPE" in os.environ) or ("KAGGLE_URL_BASE" in os.environ):
+            is_kaggle, is_colab = True, False
+        elif ("COLAB_RELEASE_TAG" in os.environ) or ("COLAB_GPU" in os.environ):
+            is_kaggle, is_colab = False, True
+        elif os.path.exists("/kaggle/working"):
+            is_kaggle, is_colab = True, False
+        elif os.path.exists("/content"):
+            is_kaggle, is_colab = False, True
+        else:
+            is_kaggle, is_colab = False, False
         setup_colab_secrets(is_colab)
         setup_kaggle_secrets(is_kaggle)
 
@@ -1551,7 +1559,7 @@ def train_plan_e_v1(cfg: Dict[str, Any]) -> None:
     )
     print(f"[Data] train={len(train_ex)} | val={len(val_ex)} | stats={data_stats}", flush=True)
 
-    # 5. Инициализация W&B
+    # 5. Инициализация W&B + GCS Preflight-проба (проверка записи в бакет ДО шага 1!)
     if use_wandb:
         import wandb
         wandb.init(
@@ -1561,6 +1569,32 @@ def train_plan_e_v1(cfg: Dict[str, Any]) -> None:
             resume="allow",
         )
         print(f"[W&B] Online: project={cfg['wandb_project']} name={cfg['wandb_name']}", flush=True)
+
+    if sync_gcs_flag and env.gcs_checkpoints_dir:
+        Path(env.checkpoint_dir).mkdir(parents=True, exist_ok=True)
+        pf_path = str(Path(env.checkpoint_dir) / "preflight_ok.json")
+        Path(pf_path).write_text(
+            json.dumps(
+                {
+                    "status": "preflight_ok",
+                    "timestamp": time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime()),
+                    "is_kaggle": env.is_kaggle,
+                    "is_colab": env.is_colab,
+                    "device": str(env.device),
+                    "amp_dtype": str(env.amp_dtype),
+                    "total_M": round(tot_m, 2),
+                    "trainable_M": round(tr_m, 2),
+                    "start_step": start_step,
+                    "data_stats": data_stats,
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        ok_pf = sync_to_gcs(pf_path, env.gcs_checkpoints_dir)
+        if not ok_pf:
+            print("[GCS PREFLIGHT FAILED] Запись в GCS не удалась! Проверьте секрет GCP_SA_JSON и права на бакет.", flush=True)
 
     # 6. Цикл обучения с Gradient Accumulation и бюджетным автостопом
     rng = random.Random(int(cfg["seed"]) + start_step)
