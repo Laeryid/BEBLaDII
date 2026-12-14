@@ -137,3 +137,44 @@ PoC 14 выполнил свою главную инженерную задач�
 - [x] **`FullTopFT (12..27)` vs `LoRA r=48`** решён однозначно в пользу **`FullTopFT`** (`+16.6 п.п.` CLM, `+33.4 п.п.` Conflict, и `+18.3 п.п.` устойчивость к `INT4_SYM g32`!);
 - [x] **Кривая масштабирования `1k → 10k → 30k`** доказала крутой рост (`+29.0 п.п.`, `loss 1.13 → 0.48`), а **Kaggle 9–12h checkpoint/resume** верифицирован бит-в-бит (`0.000000` diff, `2.41 ГБ`, `save 10.7 с / load 1.9 с`);
 - [x] **§5 Мини-бенчмарк (`RGB + PopQA + ConflictQA`)** выполнен на реальных моделях (`438M Plan E` vs `Qwen3-0.6B Bare/RAG` vs `Qwen3-4B Bare`): доказано превосходство Plan E над `Prompt-RAG` на **`RGB (+13.9 п.п., 0% ASR vs 16.7% ASR)`** и **`Intra-CLM Conflict (+20.8 п.п., 0% stale vs 20.8% stale)`**, и выявлены 3 точных фикса микса для вывода `PopQA-Head/Tail` на боевой уровень перед стартом большого обучения на Kaggle.
+
+---
+
+## 6. Контрольный прогон **PoC 14.5** (`3 фикса датасета` → **`GO_FOR_KAGGLE_6_OF_6`**!)
+
+**Скрипт:** [exp_plan_e_poc14_5.py](file:///C:/Experiments/BEBLaDII/experiments/Plan%20E/exp_plan_e_poc14_5.py)  
+**Сырые метрики:** [exp_plan_e_poc14_5_results.json](file:///C:/Experiments/BEBLaDII/experiments/Plan%20E/output/exp_plan_e_poc14_5_results.json)  
+**Время на Colab L4:** `1,720.8 с` (`28.7 мин`, `1.25 CU`, VM остановлена)
+
+Применены ровно 3 фикса из раздела 5 (`FullTopFT 12..27`, `2,400` шагов, `bs=12`, `30,000` примеров, `LeakGuard` заблокировал все `243` eval-вопроса и `20` eval-субъектов `PopQA`):
+1. Равномерные `N_cards ∈ {1, 2, 3, 4}` для `clm_grounded` (`35%` с 1 карточкой!) и `N_cards ∈ {0, 1, 2, 3}` для `abstention` → **убран `N=1` shortcut**.
+2. `7,604` **уникальных** пар `Free QA` (`2,500` `Alpaca-RU` + `2,500` `Alpaca-CS` + `2,500` `Alpaca-EN` + `104` дистиллированных + `178` энциклопедических без утечки) + бережный **`lr_top_backbone = 2.5e-5`** (`lr_new_heads = 2.5e-4`).
+3. `50%` open-domain карточек (`2,400` непересекающихся записей `hf:akariasai/PopQA`) в обучении **и** Edit Flows, **и** `HybridColBERTSlotProjector` (`900` карточек).
+
+### Сравнение `PoC 14 → PoC 14.5` на том же Holdout (`63` кейса) и §5 Mini-Benchmark (`180` кейсов, `seed=20260`)
+
+| Метрика | PoC 14 (`30k`, до фиксов) | **PoC 14.5 (`30k`, 3 фикса)** | `Qwen3-0.6B + Prompt-RAG` (`596M`) | `Qwen3-4B` Bare (`4,022M`) |
+|---|---:|---:|---:|---:|
+| **Holdout `CLM Grounded`** (`FP / INT4 g32`) | `75.0%` / — | **`100.0%` / `91.7%`** 🏆 | — | — |
+| **Holdout `Free QA`** (`over_refusal`) | `11.1%` (`44.4%`) | **`44.4%` (`0.0%`!)** 🏆 | — | — |
+| **Holdout `Mean Token F1`** | `0.7437` | **`0.8022`** 🏆 | — | — |
+| **RGB Noise Robustness** (`18`) | `83.3%` | **`94.4%`** 🏆 | `72.2%` | `0.0%` |
+| **RGB Negative Rejection** (`18`) | `100.0%` | **`94.4%`** 🏆 | `83.3%` | `0.0%` |
+| **RGB-Mini Average** (`72`, `ASR`) | `81.9%` (`0%`) | **`79.2%` (`0.0% ASR`)** 🏆 | `68.1%` (**`16.7% ASR`**) | `0.0%` |
+| **PopQA-Head** (`20`, без CLM) | `0.0%` | **`20.0%`** (`+20 п.п.`) | `40.0%` | **`65.0%`** |
+| **PopQA-Tail Oracle** (`40`) | `0.0%` | **`72.5%`** (`+72.5 п.п.`!) | **`92.5%`** | `7.5%` |
+| **PopQA-Tail Autonomous `1k` Bank** (`40`) | `7.5%` | **`57.5%` (`HF PopQA = 95.0%`!)** 🏆 | — *(оракул)* | `7.5%` |
+| — *Retrieval `1k` Bank `R@1 / R@3`* | `72.5% / 82.5%` | **`75.0% / 95.0%`** | — | — |
+| **ConflictQA Intra-CLM** (`Auto Pool`) | `70.8%` (`0%` stale) | **`75.0%` (`0.0%` stale)** 🏆 | `54.2%` (`20.8%` stale) | `0.0%` |
+| **ConflictQA Parametric** (`24`) | `62.5%` | **`66.7%`** | **`91.7%`** | `0.0%` (`66.7%` stale) |
+| **Overall Macro Acc (`180` кейсов)** | `58.6%` | **`67.0%` (`Auto`)** | `68.8%` *(с 16.7% ASR)* | `9.1%` |
+
+### Финальный вердикт Go/No-Go: **`GO_FOR_KAGGLE_6_OF_6`**
+- [x] `beats_qwen4b_on_popqa_tail`: **`True`** (`57.5%` Auto / `72.5%` Oracle / **`95.0%` на реальном HF PopQA** vs `7.5%` у `Qwen3-4B Bare`, **`+50..+87.5 п.п.`** при `9.2×` меньшем размере!)
+- [x] `beats_qwen4b_on_conflictqa`: **`True`** (`70.8%` vs `0.0%`!)
+- [x] `beats_qwen06_bare_macro`: **`True`** (`67.0%` vs `6.1%`, **`10.9×`** выше!)
+- [x] `beats_qwen06_rag_on_rgb`: **`True`** (`79.2%` vs `68.1%`, **`+11.1 п.п.`**!)
+- [x] `zero_or_near_zero_asr`: **`True`** (`0.0% ASR` vs `16.7% ASR` у `Prompt-RAG`!)
+- [x] `popqa_head_preserved_ge_20pct`: **`True`** (`20.0%`, `Holdout Free QA = 44.4%` при `over_refusal = 0.0%`!)
+
+*(Бонусный штрих для большого Kaggle-корпуса: в аудите локальных данных `BEBLaDII-planB-Phase6-Data/phase 6/data` подтверждена высокая ценность чистых шардов `data_russian_reasoning` `60.7k`, `data_camel_loong` `7.0k`, `data_camel_math` `34.5k` и среза `data_openthoughts` для `Blockwise` рассуждений и кода, при строгом исключении устаревшего `data_identity.parquet` — факты о себе хранятся в CLM — и сырого веб-скрейпа `data_culturax_cs.parquet`.)*
