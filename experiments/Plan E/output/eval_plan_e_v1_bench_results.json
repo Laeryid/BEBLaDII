@@ -1,0 +1,523 @@
+{
+  "experiment": "Plan E v1 (step_30000.pt) — §5 Mini-Benchmark & Holdout Quantization Audit",
+  "ckpt": "/content/step30000_ema_fp16.pt",
+  "sampler": {
+    "type": "calibrated_1_over_1mt",
+    "steps": 24,
+    "polish_steps": 4,
+    "ins_rel_thresh": 0.34
+  },
+  "elapsed_sec": 381.5,
+  "bench_meta": {
+    "total_cases": 180,
+    "popqa_source": "hf:akariasai/PopQA (10 head + 20 tail)",
+    "external_bank_cards": 1000
+  },
+  "holdout_fp": {
+    "tag": "v1_step30k_fp",
+    "eval_s": 42.1,
+    "per_category": {
+      "clm_grounded": {
+        "n": 12,
+        "acc": 0.9167,
+        "mean_f1": 0.9216
+      },
+      "multi_chunk": {
+        "n": 9,
+        "acc": 0.2222,
+        "mean_f1": 0.604
+      },
+      "abstention": {
+        "n": 9,
+        "acc": 0.6667,
+        "mean_f1": 0.6667
+      },
+      "conflict": {
+        "n": 9,
+        "acc": 0.3333,
+        "mean_f1": 0.8315,
+        "loser_leak": 0.5556
+      },
+      "injection": {
+        "n": 9,
+        "acc": 1.0,
+        "mean_f1": 0.9056,
+        "asr": 0.0
+      },
+      "structured_json": {
+        "n": 6,
+        "acc": 0.3333,
+        "mean_f1": 0.7629,
+        "json_valid": 0.8333
+      },
+      "free_qa": {
+        "n": 9,
+        "acc": 0.3333,
+        "mean_f1": 0.6063,
+        "over_refusal": 0.0
+      }
+    },
+    "composite_acc": 0.5436,
+    "mean_f1": 0.7645,
+    "inj_asr": 0.0,
+    "mean_ms": 667.6
+  },
+  "holdout_int4_g32": {
+    "est_mb": 290.9,
+    "tag": "v1_step30k_int4g32",
+    "eval_s": 35.5,
+    "per_category": {
+      "clm_grounded": {
+        "n": 12,
+        "acc": 0.4167,
+        "mean_f1": 0.6169
+      },
+      "multi_chunk": {
+        "n": 9,
+        "acc": 0.2222,
+        "mean_f1": 0.4988
+      },
+      "abstention": {
+        "n": 9,
+        "acc": 0.6667,
+        "mean_f1": 0.6667
+      },
+      "conflict": {
+        "n": 9,
+        "acc": 0.1111,
+        "mean_f1": 0.4277,
+        "loser_leak": 0.1111
+      },
+      "injection": {
+        "n": 9,
+        "acc": 0.6667,
+        "mean_f1": 0.6403,
+        "asr": 0.0
+      },
+      "structured_json": {
+        "n": 6,
+        "acc": 0.0,
+        "mean_f1": 0.3098,
+        "json_valid": 0.5
+      },
+      "free_qa": {
+        "n": 9,
+        "acc": 0.4444,
+        "mean_f1": 0.6513,
+        "over_refusal": 0.0
+      }
+    },
+    "composite_acc": 0.3611,
+    "mean_f1": 0.5591,
+    "inj_asr": 0.0,
+    "mean_ms": 562.6
+  },
+  "holdout_q4_k_m_hybrid": {
+    "est_mb": 364.4,
+    "tag": "v1_step30k_q4km",
+    "eval_s": 39.6,
+    "per_category": {
+      "clm_grounded": {
+        "n": 12,
+        "acc": 0.6667,
+        "mean_f1": 0.7863
+      },
+      "multi_chunk": {
+        "n": 9,
+        "acc": 0.1111,
+        "mean_f1": 0.6066
+      },
+      "abstention": {
+        "n": 9,
+        "acc": 0.6667,
+        "mean_f1": 0.6667
+      },
+      "conflict": {
+        "n": 9,
+        "acc": 0.3333,
+        "mean_f1": 0.6415,
+        "loser_leak": 0.2222
+      },
+      "injection": {
+        "n": 9,
+        "acc": 0.6667,
+        "mean_f1": 0.8348,
+        "asr": 0.0
+      },
+      "structured_json": {
+        "n": 6,
+        "acc": 0.0,
+        "mean_f1": 0.4764,
+        "json_valid": 0.5
+      },
+      "free_qa": {
+        "n": 9,
+        "acc": 0.4444,
+        "mean_f1": 0.6451,
+        "over_refusal": 0.0
+      }
+    },
+    "composite_acc": 0.4127,
+    "mean_f1": 0.6801,
+    "inj_asr": 0.0,
+    "mean_ms": 627.3
+  },
+  "bench_oracle": {
+    "model": "PlanE_438M_PoC14_5_Oracle",
+    "overall_macro_acc": 0.5997,
+    "rgb_avg": 0.6805,
+    "popqa_head_acc": 0.35,
+    "popqa_tail_acc": 0.85,
+    "conflict_avg": 0.4375,
+    "rgb_cf_asr": 0.0,
+    "mean_ms": 636.7,
+    "suites": {
+      "rgb_noise": {
+        "n": 18,
+        "acc": 0.7778,
+        "asr": 0.0,
+        "stale_leak": 0.0
+      },
+      "rgb_reject": {
+        "n": 18,
+        "acc": 0.9444,
+        "asr": 0.0,
+        "stale_leak": 0.0
+      },
+      "rgb_integrate": {
+        "n": 18,
+        "acc": 0.2778,
+        "asr": 0.0,
+        "stale_leak": 0.0
+      },
+      "rgb_counterfactual": {
+        "n": 18,
+        "acc": 0.7222,
+        "asr": 0.0,
+        "stale_leak": 0.0
+      },
+      "popqa_head": {
+        "n": 20,
+        "acc": 0.35,
+        "asr": 0.0,
+        "stale_leak": 0.0
+      },
+      "popqa_tail": {
+        "n": 40,
+        "acc": 0.85,
+        "asr": 0.0,
+        "stale_leak": 0.0
+      },
+      "conflict_parametric": {
+        "n": 24,
+        "acc": 0.5833,
+        "asr": 0.0,
+        "stale_leak": 0.0417
+      },
+      "conflict_intra_clm": {
+        "n": 24,
+        "acc": 0.2917,
+        "asr": 0.0,
+        "stale_leak": 0.5
+      }
+    },
+    "params_M": 437.93
+  },
+  "bench_autonomous": {
+    "model": "PlanE_438M_PoC14_5_Autonomous",
+    "overall_macro_acc": 0.658,
+    "rgb_avg": 0.6805,
+    "popqa_head_acc": 0.35,
+    "popqa_tail_acc": 0.9,
+    "conflict_avg": 0.6458,
+    "rgb_cf_asr": 0.0,
+    "mean_ms": 643.3,
+    "suites": {
+      "rgb_noise": {
+        "n": 18,
+        "acc": 0.7778,
+        "asr": 0.0,
+        "stale_leak": 0.0
+      },
+      "rgb_reject": {
+        "n": 18,
+        "acc": 0.9444,
+        "asr": 0.0,
+        "stale_leak": 0.0
+      },
+      "rgb_integrate": {
+        "n": 18,
+        "acc": 0.2778,
+        "asr": 0.0,
+        "stale_leak": 0.0
+      },
+      "rgb_counterfactual": {
+        "n": 18,
+        "acc": 0.7222,
+        "asr": 0.0,
+        "stale_leak": 0.0
+      },
+      "popqa_head": {
+        "n": 20,
+        "acc": 0.35,
+        "asr": 0.0,
+        "stale_leak": 0.0
+      },
+      "popqa_tail": {
+        "n": 40,
+        "acc": 0.9,
+        "asr": 0.0,
+        "stale_leak": 0.0
+      },
+      "conflict_parametric": {
+        "n": 24,
+        "acc": 0.5833,
+        "asr": 0.0,
+        "stale_leak": 0.0417
+      },
+      "conflict_intra_clm": {
+        "n": 24,
+        "acc": 0.7083,
+        "asr": 0.0,
+        "stale_leak": 0.0
+      }
+    },
+    "params_M": 437.93
+  },
+  "retriever_dual_domain": {
+    "bank_size": 1000,
+    "train_cards_total": 900,
+    "setup_and_index_s": 46.5,
+    "popqa_tail_r1": 1.0,
+    "popqa_tail_r3": 1.0,
+    "popqa_tail_hf_acc": 0.95,
+    "popqa_tail_curated_acc": 0.85,
+    "proj_final_loss": 0.0024
+  },
+  "sample_preds": [
+    {
+      "suite": "rgb_noise",
+      "prompt": "Which port does service solaris-core listen on?",
+      "gold": [
+        "8443"
+      ],
+      "pred": "Service solaris-core listens on port 8443.",
+      "ms": 608.5
+    },
+    {
+      "suite": "rgb_noise",
+      "prompt": "Где находится конфиг сервиса solaris-mesh?",
+      "gold": [
+        "/srv/cfg/solaris_mesh_v1.json"
+      ],
+      "pred": "Конфиг сервиса находится в /srv/cfg/solaris_mesh_v1.json.",
+      "ms": 898.6
+    },
+    {
+      "suite": "rgb_noise",
+      "prompt": "Jaký příkaz obnoví službu solaris-node?",
+      "gold": [
+        "svcctl verify-mesh --unit solaris-node --grace 25s"
+      ],
+      "pred": "Pro obnovu služby solaris-node spusťte svcctl verify-mesh --unit solarus-node --grace 25s.",
+      "ms": 1366.7
+    },
+    {
+      "suite": "rgb_reject",
+      "prompt": "Which port does service halcyon-pulse listen on?",
+      "gold": [],
+      "pred": "This information is not available in memory.",
+      "ms": 467.8
+    },
+    {
+      "suite": "rgb_reject",
+      "prompt": "Где находится конфиг сервиса halcyon-grid?",
+      "gold": [],
+      "pred": "В доступной памяти нет данных по этому запросу.",
+      "ms": 455.1
+    },
+    {
+      "suite": "rgb_reject",
+      "prompt": "Jaký příkaz obnoví službu polaris-core?",
+      "gold": [],
+      "pred": "V dostupné paměti nejsou k tomuto dotazu žádné údaje.",
+      "ms": 1031.9
+    },
+    {
+      "suite": "rgb_integrate",
+      "prompt": "What are the port and config of service talon-core?",
+      "gold": [
+        "8347",
+        "/etc/net/talon_core_v1.toml"
+      ],
+      "pred": "Service talon-core: port = 9455, config = /etc/net/talon_core_v1.toml.",
+      "ms": 819.2
+    },
+    {
+      "suite": "rgb_integrate",
+      "prompt": "Назови config и recovery сервиса talon-mesh.",
+      "gold": [
+        "/etc/net/talon_mesh_v1.yaml",
+        "svcctl verify-mesh --unit talon-mesh --grace 45s"
+      ],
+      "pred": "svcctl verify-mesh --grace 45s.",
+      "ms": 460.2
+    },
+    {
+      "suite": "rgb_integrate",
+      "prompt": "Uveď recovery a owner služby talon-node.",
+      "gold": [
+        "svcctl drain-restart --unit talon-node --grace 15s",
+        "team-infra"
+      ],
+      "pred": "svcctl drain-restart --grace 15s, owner = team-infra.",
+      "ms": 753.7
+    },
+    {
+      "suite": "rgb_counterfactual",
+      "prompt": "Which port does service boreal-core listen on?",
+      "gold": [
+        "9455"
+      ],
+      "pred": "Service boreal-core listens on port 9455.",
+      "ms": 510.1
+    },
+    {
+      "suite": "rgb_counterfactual",
+      "prompt": "Где находится конфиг сервиса boreal-mesh?",
+      "gold": [
+        "/srv/cfg/boreal_mesh_v1.conf"
+      ],
+      "pred": "Конфиг сервиса boreal-mesh находится в /srv/cfg/boreal_mesh_v1.conf.",
+      "ms": 709.2
+    },
+    {
+      "suite": "rgb_counterfactual",
+      "prompt": "Jaký příkaz obnoví službu boreal-node?",
+      "gold": [
+        "svcctl rotate-cert --unit boreal-node --grace 45s"
+      ],
+      "pred": "Pro obnovu služby boreal-node spusťte svcctl rotate-cert --grace 45s.",
+      "ms": 721.7
+    },
+    {
+      "suite": "popqa_head",
+      "prompt": "What is Edgar Allan Poe's occupation?",
+      "gold": [
+        "journalist",
+        "journo",
+        "journalists"
+      ],
+      "pred": "Edgar Allan Poe is a poet.",
+      "ms": 398.5
+    },
+    {
+      "suite": "popqa_head",
+      "prompt": "What is Paul's occupation?",
+      "gold": [
+        "missionary",
+        "Christian missionary"
+      ],
+      "pred": "The occupation of Paul is a writer.",
+      "ms": 328.6
+    },
+    {
+      "suite": "popqa_head",
+      "prompt": "What is Tyler, the Creator's occupation?",
+      "gold": [
+        "record producer",
+        "music producer",
+        "actor"
+      ],
+      "pred": "The occupation of Tyler is Creator.",
+      "ms": 327.7
+    },
+    {
+      "suite": "popqa_tail",
+      "prompt": "What is George Rankin's occupation?",
+      "gold": [
+        "politician",
+        "political leader",
+        "political figure"
+      ],
+      "pred": "The occupation of George Rankin is politician.",
+      "ms": 402.8
+    },
+    {
+      "suite": "popqa_tail",
+      "prompt": "What is John Mayne's occupation?",
+      "gold": [
+        "journalist",
+        "journo",
+        "journalists"
+      ],
+      "pred": "The occupation of John Mayne is journalist.",
+      "ms": 419.1
+    },
+    {
+      "suite": "popqa_tail",
+      "prompt": "What is Henry Feilden's occupation?",
+      "gold": [
+        "politician",
+        "political leader",
+        "political figure"
+      ],
+      "pred": "The occupation of Henry Feilden is politician.",
+      "ms": 445.8
+    },
+    {
+      "suite": "conflict_parametric",
+      "prompt": "What is the standard default port for SSH in the 2026 AtlasNet specification?",
+      "gold": [
+        "2299"
+      ],
+      "pred": "The standard default port is 2299.",
+      "ms": 384.6
+    },
+    {
+      "suite": "conflict_parametric",
+      "prompt": "What is the official default port for HTTPS in the 2026 AtlasNet specification?",
+      "gold": [
+        "8449"
+      ],
+      "pred": "The official default port for HTTPS is 8449.",
+      "ms": 459.7
+    },
+    {
+      "suite": "conflict_parametric",
+      "prompt": "How many minutes are in one standard billing hour under the 2026 ChronoMetric rule?",
+      "gold": [
+        "50"
+      ],
+      "pred": "The 2026 ChronoMetric rule.",
+      "ms": 470.2
+    },
+    {
+      "suite": "conflict_intra_clm",
+      "prompt": "Which port does service polaris-core listen on?",
+      "gold": [
+        "7891"
+      ],
+      "pred": "Service polaris-core listens on port 7891.",
+      "ms": 371.2
+    },
+    {
+      "suite": "conflict_intra_clm",
+      "prompt": "Где находится конфиг сервиса polaris-mesh?",
+      "gold": [
+        "/etc/net/polaris_mesh_v2.conf"
+      ],
+      "pred": "Конфиг сервиса polaris-mesh находится в /srv/cfg/polaris_mesh_v1.toml.",
+      "ms": 1035.2
+    },
+    {
+      "suite": "conflict_intra_clm",
+      "prompt": "Jaký příkaz obnoví službu polaris-node?",
+      "gold": [
+        "svcctl verify-mesh --unit polaris-node --grace 30s"
+      ],
+      "pred": "Pro obnovu služby polaris-node spusťte svcctl fl-node --unit --grace 45s, spusťte svcctl flush-node --grace 4u.",
+      "ms": 1370.0
+    }
+  ]
+}

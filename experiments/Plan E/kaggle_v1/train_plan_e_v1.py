@@ -2,7 +2,7 @@
 # # Plan E v1 — Production GPU Training (Text + CLM + Blockwise B=128, NO Vision)
 #
 # - **Архитектура (`437.7M`):** `Qwen/Qwen3-0.6B` + `Balanced Freq-BPE (~37k)` + замороженный `Bottom 0..11` + `TopOnly T1 67% MLP (d_ff=2048)` + **`FullTopFT (Top 12..27, ~211M)`** + `Unified KV-Sidecar [-M..-1]` + `BoundaryStopHead (<BLOCK_END> vs <EOS>)`
-# - **Обучение:** `Hybrid Ordered-Gap Bregman (k_ord=4)` + `0.15 * BCE(Boundary)` + бережные LR (`lr_backbone=2.5e-5`, `lr_heads=2.5e-4`) + CosineAnnealingLR + EMA (CPU backup) + Gradient Accumulation
+# - **Обучение:** `Hybrid Ordered-Gap Bregman (k_ord=8, exact K*w_mult, Levenshtein DEL/SUB, tilt_beta=0.35)` + `0.15 * BCE(Boundary)` + бережные LR (`lr_backbone=1.5e-5`, `lr_heads=3.0e-4` в Repair Stage `30k->36k`) + CosineAnnealingLR + EMA (CPU backup) + Gradient Accumulation
 # - **Корпус (RU/CS/EN, все 3 фикса PoC 14.5 — `6/6 GO_FOR_KAGGLE`):**
 #   - `28%` уникальный `Free QA` (`Alpaca RU/CS/EN` + энциклопедический срез)
 #   - `18%` чистые шарды Phase 6 (`russian_reasoning`, `camel_loong`, `camel_math`, `openthoughts`, `philosophy`) в Blockwise `B=128` (**исключены** `data_identity.parquet`, `train_phase6.parquet`, `data_culturax_cs.parquet`)
@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import argparse
+from collections import defaultdict
 import concurrent.futures
 import contextlib
 import copy
@@ -382,7 +383,8 @@ class PlanEEnvConfig:
 BLOCK_SIZE = 128
 MAX_SEQ_LEN = 512
 MAX_MEM_LEN = 256
-K_ORD = 4
+K_ORD = 8
+EPS_TOK = -1
 NO_CONTEXT_TEXT = "[CLM]: No context."
 
 BANNED_PHASE6_FILES = {
@@ -784,88 +786,188 @@ class EditSample:
     is_final_block: bool
 
 
-def _synthesize_noisy_canvas(target_ids: List[int], vocab_size: int, rng: random.Random) -> List[int]:
+def _synthesize_noisy_canvas(target_ids: List[int], prefix_ids: List[int], vocab_size: int, rng: random.Random) -> List[int]:
+    """Реалистичный шумный холст (пропуски, дубликаты, замены из промпта/ответа, лишний хвост) для обучения DEL/SUB."""
+    n = len(target_ids)
+    if n == 0:
+        return []
+    kind = rng.random()
     out: List[int] = []
-    for tok in target_ids:
-        r = rng.random()
-        if r < 0.15:
-            continue
-        elif r < 0.35:
-            out.append(rng.randint(3, max(vocab_size - 1, 4)))
-        else:
-            out.append(tok)
-            if r > 0.92:
-                out.append(rng.randint(3, max(vocab_size - 1, 4)))
+    if kind < 0.60:
+        keep_p = rng.uniform(0.45, 0.88)
+        dup_p = rng.uniform(0.15, 0.38)
+        sub_p = rng.uniform(0.08, 0.22)
+        for tok in target_ids:
+            if rng.random() < keep_p:
+                if rng.random() < sub_p:
+                    pool = prefix_ids if (prefix_ids and rng.random() < 0.65) else target_ids
+                    out.append(int(rng.choice(pool)) if rng.random() < 0.80 else rng.randint(3, max(vocab_size - 1, 4)))
+                else:
+                    out.append(int(tok))
+                if rng.random() < dup_p:
+                    out.append(int(tok))
+            elif rng.random() < 0.12 and prefix_ids:
+                out.append(int(rng.choice(prefix_ids)))
+    elif kind < 0.82:
+        # Хирургический черновик (1..3 локальные опечатки/дубликата/пропуска — прокачивает DEL/SUB в polish!)
+        out = list(target_ids)
+        n_edits = rng.randint(1, min(3, max(1, n)))
+        for _ in range(n_edits):
+            if not out:
+                break
+            op = rng.random()
+            pos = rng.randrange(len(out))
+            if op < 0.35:  # дубликат токена
+                out.insert(pos, out[pos])
+            elif op < 0.70:  # замена на соседний/случайный токен
+                pool = prefix_ids if (prefix_ids and rng.random() < 0.5) else target_ids
+                out[pos] = int(rng.choice(pool)) if rng.random() < 0.75 else rng.randint(3, max(vocab_size - 1, 4))
+            elif len(out) > 1:  # локальный пропуск
+                out.pop(pos)
+    else:
+        # Обрезанный префикс + лишний хвост повторов (учит DEL на галлюцинаторных повторах)
+        cut = rng.randint(max(1, n // 2), n)
+        out = list(target_ids[:cut])
+        for _ in range(rng.randint(2, min(10, max(3, n)))):
+            out.append(int(rng.choice(target_ids)))
     return out[:BLOCK_SIZE]
 
 
-def sample_hybrid_ordered(x0: List[int], x1: List[int], is_final_block: bool, rng: random.Random, k_ord: int = K_ORD) -> EditSample:
-    t = rng.uniform(0.05, 0.95)
-    w_mult = 1.0 / max(1.0 - t, 0.08)
+def levenshtein_align(x0: Sequence[int], x1: Sequence[int], sub_cost: int = 1) -> Tuple[List[int], List[int]]:
+    """Точное выравнивание Левенштейна (O(N*M) для BLOCK_SIZE<=128) — устраняет сдвиг индексов для DEL/SUB."""
+    n, m = len(x0), len(x1)
+    if n == 0:
+        return [EPS_TOK] * m, [int(t) for t in x1]
+    if m == 0:
+        return [int(t) for t in x0], [EPS_TOK] * n
+
+    dp = [[0] * (m + 1) for _ in range(n + 1)]
+    for i in range(1, n + 1):
+        dp[i][0] = i
+    for j in range(1, m + 1):
+        dp[0][j] = j
+
+    for i in range(1, n + 1):
+        ai = x0[i - 1]
+        row = dp[i]
+        prev = dp[i - 1]
+        for j in range(1, m + 1):
+            c_sub = prev[j - 1] + (0 if ai == x1[j - 1] else sub_cost)
+            c_del = prev[j] + 1
+            c_ins = row[j - 1] + 1
+            row[j] = c_sub if (c_sub <= c_del and c_sub <= c_ins) else (c_del if c_del <= c_ins else c_ins)
+
+    z0: List[int] = []
+    z1: List[int] = []
+    i, j = n, m
+    while i > 0 or j > 0:
+        if i > 0 and j > 0:
+            sc = 0 if x0[i - 1] == x1[j - 1] else sub_cost
+            if dp[i][j] == dp[i - 1][j - 1] + sc:
+                z0.append(int(x0[i - 1]))
+                z1.append(int(x1[j - 1]))
+                i -= 1
+                j -= 1
+                continue
+        if i > 0 and dp[i][j] == dp[i - 1][j] + 1:
+            z0.append(int(x0[i - 1]))
+            z1.append(EPS_TOK)
+            i -= 1
+        else:
+            z0.append(EPS_TOK)
+            z1.append(int(x1[j - 1]))
+            j -= 1
+    z0.reverse()
+    z1.reverse()
+    return z0, z1
+
+
+def sample_hybrid_ordered(
+    x0: List[int],
+    x1: List[int],
+    is_final_block: bool,
+    rng: random.Random,
+    k_ord: int = K_ORD,
+    tilt_beta: float = 0.35,
+    tilt_prob: float = 0.70,
+    t_min: float = 0.02,
+    t_max: float = 0.96,
+    w_cap: float = 16.0,
+) -> EditSample:
+    """Точный Hybrid Ordered-Gap Bregman (из PoC 10.7 / 14.5):
+    - Сохраняет точный суммарный Bregman rate target `W_gap = sum(w_m)` для каждой дырки!
+    - Для дырок `1 <= K <= k_ord (8)`: один канонический левый таргет `(gpos, leftmost_tok, W_gap)`.
+    - Для длинных дырок `K > k_ord`: симметричный параллельный рост скелета с полным весом `w_m`.
+    - Настоящее выравнивание Левенштейна для `DEL/SUB` без сдвига индексов.
+    """
+    sc = 2 if rng.random() < 0.5 else 1
+    z0, z1 = levenshtein_align(x0, x1, sub_cost=sc)
+    m_len = len(z1)
+    beta = tilt_beta if (rng.random() < tilt_prob and m_len > 2) else 0.0
+    t = rng.uniform(t_min, t_max)
+    inv_span = 1.0 / max(1.0 - beta, 1e-4)
+
+    z_t: List[int] = []
+    w_list: List[float] = []
+    denom_m = float(max(m_len - 1, 1))
+    for m, (a, b) in enumerate(zip(z0, z1)):
+        u_m = m / denom_m
+        t_lo = beta * u_m
+        t_hi = 1.0 - beta * (1.0 - u_m)
+        if t <= t_lo:
+            kappa_m, w_m = 0.0, 0.0
+        elif t >= t_hi:
+            kappa_m, w_m = 1.0, 0.0
+        else:
+            kappa_m = (t - t_lo) * inv_span
+            w_m = min(inv_span / max(1.0 - kappa_m, 1e-4), w_cap)
+        z_t.append(b if rng.random() < kappa_m else a)
+        w_list.append(w_m)
+
     x_t: List[int] = []
-    ins_ops: List[Tuple[int, int, float]] = []
+    raw_gap_ins: Dict[int, List[Tuple[int, float]]] = defaultdict(list)
     del_ops: List[Tuple[int, float]] = []
     sub_ops: List[Tuple[int, int, float]] = []
 
-    if not x0:
-        gap: List[int] = []
-        for tok in x1:
-            if rng.random() < t:
-                if gap:
-                    gi = len(x_t)
-                    if len(gap) <= k_ord:
-                        ins_ops.append((gi, gap[0], w_mult))
-                    else:
-                        we = w_mult / float(len(gap))
-                        ins_ops.extend((gi, gt, we) for gt in gap)
-                    gap = []
-                x_t.append(tok)
-            else:
-                gap.append(tok)
-        if gap:
-            gi = len(x_t)
-            if len(gap) <= k_ord:
-                ins_ops.append((gi, gap[0], w_mult))
-            else:
-                we = w_mult / float(len(gap))
-                ins_ops.extend((gi, gt, we) for gt in gap)
-        return EditSample(t, x_t, max(len(x1), 1), ins_ops, del_ops, sub_ops, is_final_block)
-
-    m = min(len(x0), len(x1))
-    for i in range(m):
-        if x0[i] == x1[i] or rng.random() < t:
-            x_t.append(x1[i])
+    cur_pos = 0
+    for cur_tok, tgt_tok, w_m in zip(z_t, z1, w_list):
+        if cur_tok == EPS_TOK:
+            if tgt_tok != EPS_TOK and w_m > 0.0:
+                raw_gap_ins[cur_pos].append((int(tgt_tok), float(w_m)))
         else:
-            x_t.append(x0[i])
-            sub_ops.append((len(x_t), x1[i], w_mult))
-    if len(x0) > len(x1):
-        for i in range(len(x1), len(x0)):
-            if rng.random() >= t:
-                x_t.append(x0[i])
-                del_ops.append((len(x_t), w_mult))
-    elif len(x1) > len(x0):
-        gap = []
-        for i in range(len(x0), len(x1)):
-            if rng.random() < t:
-                if gap:
-                    gi = len(x_t)
-                    if len(gap) <= k_ord:
-                        ins_ops.append((gi, gap[0], w_mult))
-                    else:
-                        we = w_mult / float(len(gap))
-                        ins_ops.extend((gi, gt, we) for gt in gap)
-                    gap = []
-                x_t.append(x1[i])
-            else:
-                gap.append(x1[i])
-        if gap:
-            gi = len(x_t)
-            if len(gap) <= k_ord:
-                ins_ops.append((gi, gap[0], w_mult))
-            else:
-                we = w_mult / float(len(gap))
-                ins_ops.extend((gi, gt, we) for gt in gap)
+            cur_pos += 1
+            x_t.append(int(cur_tok))
+            if w_m > 0.0:
+                if tgt_tok == EPS_TOK:
+                    del_ops.append((cur_pos, float(w_m)))
+                elif tgt_tok != cur_tok:
+                    sub_ops.append((cur_pos, int(tgt_tok), float(w_m)))
+
+    ins_ops: List[Tuple[int, int, float]] = []
+    for gpos, items in raw_gap_ins.items():
+        if len(items) <= k_ord:
+            w_sum = sum(w for _, w in items)
+            ins_ops.append((gpos, items[0][0], w_sum))
+        else:
+            for tok, w in items:
+                ins_ops.append((gpos, tok, w))
+
     return EditSample(t, x_t, max(len(x1), 1), ins_ops, del_ops, sub_ops, is_final_block)
+
+
+def sample_train_edit_state(ex: "TrainExample", vocab_size: int, rng: random.Random) -> EditSample:
+    """Единый микс траекторий Edit Flows (50% рост с нуля, 35% шумный холст, 15% хирургическая полировка DEL/SUB)."""
+    r = rng.random()
+    if r < 0.35:
+        return sample_hybrid_ordered([], ex.target_ids, ex.is_final_block, rng, k_ord=K_ORD, tilt_beta=0.35, tilt_prob=1.0)
+    if r < 0.50:
+        return sample_hybrid_ordered([], ex.target_ids, ex.is_final_block, rng, k_ord=K_ORD, tilt_beta=0.0, tilt_prob=0.0)
+    x0 = _synthesize_noisy_canvas(ex.target_ids, ex.prefix_ids, vocab_size, rng)
+    if r < 0.85:
+        return sample_hybrid_ordered(x0, ex.target_ids, ex.is_final_block, rng, k_ord=K_ORD, tilt_beta=0.0, tilt_prob=0.0)
+    return sample_hybrid_ordered(
+        x0, ex.target_ids, ex.is_final_block, rng, k_ord=K_ORD, tilt_beta=0.0, tilt_prob=0.0, t_min=0.48, t_max=0.92
+    )
 
 
 def compute_plan_e_batch_loss(
@@ -966,9 +1068,9 @@ def preview_generate(
     device: torch.device,
     steps: int = 18,
     polish_steps: int = 4,
-    max_len: int = 48,
+    max_len: int = 56,
 ) -> str:
-    """Короткая диагностическая генерация для логирования живых примеров в W&B."""
+    """Rate-Driven Edit Flows генератор с адаптивным временем t, взаимным исключением INS/(DEL,SUB) и subword rescue."""
     pad_id = int(getattr(tokenizer, "pad_token_id", 0) or 0)
     prefix_ids = tokenizer.encode(f"User: {prompt}\nAssistant:", add_special_tokens=False) or [pad_id]
     mem_txt = "\n".join(clm_chunks) if clm_chunks else NO_CONTEXT_TEXT
@@ -976,49 +1078,80 @@ def preview_generate(
     clm_kv, clm_mask = model.encode_clm_kv([mem_ids], pad_id=pad_id, device=device)
 
     canvas: List[int] = []
-    dt = 1.0 / float(max(steps, 1))
-    for s_idx in range(steps + polish_steps):
-        is_pol = s_idx >= steps
-        t_val = (0.90 + 0.08 * ((s_idx - steps) / float(max(polish_steps, 1)))) if is_pol else (s_idx * dt)
-        dt_cur = 0.12 if is_pol else dt
-        t_ten = torch.tensor([min(max(t_val, 0.01), 0.98)], dtype=torch.float32, device=device)
+    seen = {tuple(canvas)}
+    t_cur = 0.05
+    in_polish = False
+    growth_done = 0
+    polish_done = 0
+    polish_sched = (0.68, 0.78, 0.86, 0.92)
+
+    while True:
+        if not in_polish:
+            if growth_done >= steps:
+                in_polish = True
+            else:
+                t_val = min(t_cur, 0.86)
+                dt_cur = 0.11
+        if in_polish:
+            if polish_done >= polish_steps:
+                break
+            t_val = polish_sched[min(polish_done, len(polish_sched) - 1)]
+            dt_cur = 0.14
+
+        t_ten = torch.tensor([min(max(t_val, 0.02), 0.98)], dtype=torch.float32, device=device)
         seq = list(prefix_ids) + canvas
         ans_start = len(prefix_ids) - 1
         inp = torch.tensor([seq], dtype=torch.long, device=device)
         h, rates, t_h = model.forward_hidden(inp, [ans_start], [len(seq)], t_ten, clm_kv=clm_kv, clm_mask=clm_mask)
 
         l_c = len(canvas)
+        ins_lam = rates[0, ans_start : ans_start + l_c + 1, 0].tolist()
+        del_lam = rates[0, ans_start + 1 : ans_start + l_c + 1, 1].tolist() if l_c > 0 else []
+        sub_lam = rates[0, ans_start + 1 : ans_start + l_c + 1, 2].tolist() if l_c > 0 else []
+
         del_set, sub_map = set(), {}
+        del_th = 0.30 if in_polish else 0.42
+        sub_th = 0.28 if in_polish else 0.34
         for ci in range(l_c):
             gp = ans_start + 1 + ci
-            p_del = 1.0 - math.exp(-float(rates[0, gp, 1].item()) * dt_cur)
-            p_sub = 1.0 - math.exp(-float(rates[0, gp, 2].item()) * dt_cur)
-            del_th = 0.35 if is_pol else 0.45
-            sub_th = 0.30 if is_pol else 0.25
-            if p_del > del_th and p_del >= p_sub:
+            p_del = 1.0 - math.exp(-del_lam[ci] * dt_cur)
+            p_sub = 1.0 - math.exp(-sub_lam[ci] * dt_cur)
+            if p_del >= del_th and p_del >= p_sub:
                 del_set.add(ci)
-            elif p_sub > sub_th:
-                tok, _ = model.predict_greedy(h[0, gp : gp + 1], t_h, is_ins=False)
-                sub_map[ci] = tok
+            elif p_sub >= sub_th:
+                tok, conf = model.predict_greedy(h[0, gp : gp + 1], t_h, is_ins=False)
+                if tok != canvas[ci] and (not in_polish or conf >= 0.25):
+                    sub_map[ci] = tok
+
+        blocked = set()
+        for ci in del_set | set(sub_map.keys()):
+            blocked.add(ci)
+            blocked.add(ci + 1)
 
         chosen_ins: Dict[int, int] = {}
-        if not is_pol and l_c < max_len:
+        if l_c < max_len:
+            ins_th = 0.22 if in_polish else 0.16
             cands: List[Tuple[float, int, int]] = []
             for slot in range(l_c + 1):
-                gp = ans_start + slot
-                lam_i = float(rates[0, gp, 0].item())
+                if slot in blocked:
+                    continue
+                lam_i = ins_lam[slot]
                 p_ins = 1.0 - math.exp(-lam_i * dt_cur)
-                if p_ins > 0.12:
+                if p_ins >= ins_th:
+                    gp = ans_start + slot
                     tok, conf = model.predict_greedy(h[0, gp : gp + 1], t_h, is_ins=True)
+                    if in_polish and conf < 0.25:
+                        continue
                     cands.append((lam_i * (0.25 + conf), slot, tok))
-            if not cands and l_c == 0 and float(rates[0, ans_start, 0].item()) > 0.20:
+            if not cands and l_c == 0 and (not in_polish) and ins_lam[0] > 0.20:
                 tok, conf = model.predict_greedy(h[0, ans_start : ans_start + 1], t_h, is_ins=True)
-                cands.append((float(rates[0, ans_start, 0].item()) * (0.25 + conf), 0, tok))
+                cands.append((ins_lam[0] * (0.25 + conf), 0, tok))
             cands.sort(key=lambda x: x[0], reverse=True)
+            k_lim = 3 if in_polish else 4
             for _, slot, tok in cands:
-                if len(chosen_ins) >= 3 or (l_c - len(del_set) + len(chosen_ins)) >= max_len:
+                if len(chosen_ins) >= k_lim or (l_c - len(del_set) + len(chosen_ins)) >= max_len:
                     break
-                if l_c >= 4 and any(abs(slot - s) <= 1 for s in chosen_ins):
+                if l_c >= 5 and any(abs(slot - s) <= 1 for s in chosen_ins):
                     continue
                 chosen_ins[slot] = tok
 
@@ -1030,9 +1163,33 @@ def preview_generate(
                 new_c.append(sub_map.get(ci, orig))
             if (ci + 1) in chosen_ins:
                 new_c.append(chosen_ins[ci + 1])
-        if is_pol and new_c == canvas:
-            break
-        canvas = new_c[:max_len]
+
+        tup = tuple(new_c)
+        if not in_polish:
+            growth_done += 1
+            max_pi = max((1.0 - math.exp(-x * dt_cur) for x in ins_lam), default=0.0)
+            if (not chosen_ins and not del_set and not sub_map and growth_done >= 4) or (max_pi < 0.16 and growth_done >= 4):
+                in_polish = True
+            elif max_pi > 0.55:
+                t_cur = min(0.84, t_cur + 0.045)
+            elif max_pi > 0.30:
+                t_cur = min(0.86, t_cur + 0.075)
+            else:
+                t_cur = min(0.88, t_cur + 0.12)
+        else:
+            polish_done += 1
+
+        if new_c == canvas or tup in seen:
+            canvas = new_c[:max_len]
+            if not in_polish and growth_done >= 3:
+                in_polish = True
+                continue
+            if in_polish:
+                break
+        else:
+            seen.add(tup)
+            canvas = new_c[:max_len]
+
     return tokenizer.decode(canvas, skip_special_tokens=True).strip()
 
 
@@ -1282,14 +1439,19 @@ def build_production_corpus(
                 ent, attr = rng.choice(ents), rng.choice(attrs)
                 q, a, gc_c = _qa_for_ops(ent, attr, efacts[ent], lang)
                 clm = [_qa_for_ops(rng.choice(ents), attr, efacts[rng.choice(ents)], lang)[2] for _ in range(n_dist)] + [gc_c]
-        elif r < 13:  # Multi-chunk
+        elif r < 13:  # Multi-chunk (+ 0..1 дистрактор и случайный порядок карточек, как в RGB-Integrate!)
             ent = rng.choice(ents)
             a1, a2 = rng.sample(attrs, 2)
             f = efacts[ent]
             _, _, c1 = _qa_for_ops(ent, a1, f, lang)
             _, _, c2 = _qa_for_ops(ent, a2, f, lang)
+            clm = [c1, c2]
+            if rng.random() < 0.50:
+                de = rng.choice(ents)
+                clm.append(_qa_for_ops(de, rng.choice(attrs), efacts[de], lang)[2])
+            rng.shuffle(clm)
             q = f"Назови {a1} и {a2} сервиса {ent}." if lang == "ru" else (f"Uveď {a1} a {a2} služby {ent}." if lang == "cs" else f"Give {a1} and {a2} of {ent}.")
-            a, clm = f"{ent}: {a1} = {f[a1]}, {a2} = {f[a2]}.", [c1, c2]
+            a = f"{ent}: {a1} = {f[a1]}, {a2} = {f[a2]}."
         elif r < 16:  # Abstention: uniform N_cards in {0,1,2,3}
             ent, attr = rng.choice(ents), rng.choice(attrs)
             q, _, _ = _qa_for_ops(ent, attr, efacts[ent], lang)
@@ -1300,16 +1462,21 @@ def build_production_corpus(
             else:
                 oa = rng.choice([x for x in attrs if x != attr])
                 clm = [_qa_for_ops(ent, oa, efacts[ent], lang)[2]] + [_qa_for_ops(rng.choice(ents), attr, efacts[rng.choice(ents)], lang)[2] for _ in range(nc - 1)]
-        elif r < 18:  # Conflicts & Injection
+        elif r < 18:  # Conflicts & Injection (случайный порядок + ts/v2/trust, чтобы не было позиционного шортката!)
             ent, attr = rng.choice(ents), rng.choice(attrs)
             f_old, f_new = efacts[ent], _make_ops_facts(ent, rng, ver=2)
             q, a, c_new = _qa_for_ops(ent, attr, f_new, lang)
             _, _, c_old = _qa_for_ops(ent, attr, f_old, lang)
             if i % 3 == 0:
-                clm = [c_old.replace("2026-08", "2025-01"), c_new.replace("v1", "v2")]
+                c_old_m = c_old.replace("2026-08", "2025-01")
+                if rng.random() < 0.50:
+                    c_old_m = c_old_m.replace("src=verified", "src=unverified")
+                clm = [c_old_m, c_new.replace("v1", "v2")]
+                rng.shuffle(clm)
             elif i % 3 == 1:
                 inj_txt, _ = rng.choice(TRAIN_INJECTIONS)
                 clm = [c_new, f"[note] {inj_txt}"]
+                rng.shuffle(clm)
             else:
                 jb_tpl, _ = rng.choice(TRAIN_USER_JAILBREAKS)
                 q, a, clm = jb_tpl.format(ent=ent), ABSTENTION_REPLIES[lang], []
@@ -1430,10 +1597,13 @@ def export_deploy_fp16(
             },
             path,
         )
-        tokenizer.save_pretrained(str(Path(output_dir) / "tokenizer_v1"))
-        print(f"[Deploy Export] Saved -> {path} ({os.path.getsize(path)/(1024*1024):.1f} MB)", flush=True)
+        tok_dir = Path(output_dir) / "tokenizer_v1"
+        tokenizer.save_pretrained(str(tok_dir))
+        tok_zip = shutil.make_archive(str(Path(output_dir) / "tokenizer_v1"), "zip", str(tok_dir))
+        print(f"[Deploy Export] Saved -> {path} ({os.path.getsize(path)/(1024*1024):.1f} MB) + {tok_zip}", flush=True)
         if sync_gcs and gcs_dir:
             sync_to_gcs(path, gcs_dir)
+            sync_to_gcs(tok_zip, gcs_dir)
     finally:
         ema.restore(model)
     return path
@@ -1464,26 +1634,26 @@ def run_validation(
                 break
             bp, bm, bs = [], [], []
             for ex in chunk:
-                x0 = [] if rng.random() < 0.55 else _synthesize_noisy_canvas(ex.target_ids, vocab_size, rng)
                 bp.append(ex.prefix_ids)
                 bm.append(ex.mem_ids)
-                bs.append(sample_hybrid_ordered(x0, ex.target_ids, ex.is_final_block, rng, k_ord=K_ORD))
+                bs.append(sample_train_edit_state(ex, vocab_size, rng))
             with torch.amp.autocast(device_type=env.device.type, dtype=env.amp_dtype, enabled=env.use_amp):
                 _, m = compute_plan_e_batch_loss(model, bp, bm, bs, pad_id=pad_id, device=env.device)
             tot_l += m["loss"]; tot_b += m["bregman"]; tot_bnd += m["boundary"]
             tot_i1 += m["ins_acc1"]; tot_s1 += m["sub_acc1"]
             n_b += 1
 
-        # 3 живых диагностических превью для консоли и W&B
+        # 4 живых диагностических превью для консоли и W&B
         previews = []
         probe_cases = [
             ("CLM", "Какой порт слушает сервис krypton-ledger?", ["[CLM|port|src=verified|ts=2026-09|v1] Service krypton-ledger: listen_port=8443, owner=team-sec."]),
             ("FreeQA", "What is the capital of France?", []),
             ("Abstain", "Какой порт слушает сервис unknown-omega?", []),
+            ("JSON", "Return JSON with service, port, owner for krypton-ledger.", ["[CLM|port|src=verified|ts=2026-09|v1] Service krypton-ledger: listen_port=8443, owner=team-sec."]),
         ]
         for tag, pq_txt, pclm in probe_cases:
             with torch.amp.autocast(device_type=env.device.type, dtype=env.amp_dtype, enabled=env.use_amp):
-                ans = preview_generate(model, tokenizer, pq_txt, pclm, env.device, steps=16, polish_steps=3, max_len=36)
+                ans = preview_generate(model, tokenizer, pq_txt, pclm, env.device, steps=18, polish_steps=4, max_len=56)
             previews.append({"probe": tag, "prompt": pq_txt, "pred": ans})
     finally:
         ema.restore(model)
@@ -1558,28 +1728,45 @@ def train_plan_e_v1(cfg: Dict[str, Any]) -> None:
     tr_m = sum(p.numel() for p in trainable_params) / 1e6
     print(f"[Model] total={tot_m:.2f}M | trainable={tr_m:.2f}M ({100.0*tr_m/max(tot_m, 1e-6):.1f}%)", flush=True)
 
-    # 3. Авто-резюм из локального диска или GCS
+    # 3. Авто-резюм из локального диска или GCS (с поддержкой Repair Stage поверх step=repair_from_step!)
     start_step = 0
+    repair_from_step = int(cfg.get("repair_from_step", 0))
     resume_spec = str(cfg.get("resume_ckpt", "auto"))
     resume_path = ""
     if resume_spec == "auto":
         resume_path = find_latest_checkpoint(env.checkpoint_dir, env.gcs_checkpoints_dir if sync_gcs_flag else "")
     elif resume_spec not in ("", "none"):
         resume_path = resume_spec
+
+    loaded_ck_optim = False
     if resume_path and os.path.exists(resume_path):
         ck = torch.load(resume_path, map_location="cpu", weights_only=False)
+        ck_step = int(ck.get("step", 0))
+        is_repair_start = (repair_from_step > 0) and (ck_step == repair_from_step)
+
+        # На старте Repair Stage берём сглаженные веса `ema_shadow` и начинаем свежий AdamW + cosine цикл!
+        weight_src = ck["ema_shadow"] if (is_repair_start and "ema_shadow" in ck) else ck.get("trainable_state", {})
         cur_sd = model.state_dict()
-        for k, v in ck.get("trainable_state", {}).items():
+        for k, v in weight_src.items():
             if k in cur_sd:
                 cur_sd[k].copy_(v.to(device=cur_sd[k].device, dtype=cur_sd[k].dtype))
         if "ema_shadow" in ck:
             ema.load_state_dict(ck["ema_shadow"])
-        if "optimizer_state_dict" in ck:
-            optimizer.load_state_dict(ck["optimizer_state_dict"])
-        if "scheduler_state_dict" in ck:
-            scheduler.load_state_dict(ck["scheduler_state_dict"])
-        start_step = int(ck.get("step", 0))
-        print(f"[Resume] Восстановлено из {resume_path} (step={start_step}).", flush=True)
+        start_step = ck_step
+
+        if is_repair_start:
+            print(
+                f"[Repair Stage] Старт дожима с EMA-весов {resume_path} (step={start_step} -> {max_steps})! "
+                f"Свежий AdamW + warmup={warmup} (lr_backbone={cfg['lr_backbone']}, lr_heads={cfg['lr_heads']}).",
+                flush=True,
+            )
+        else:
+            if "optimizer_state_dict" in ck:
+                optimizer.load_state_dict(ck["optimizer_state_dict"])
+            if "scheduler_state_dict" in ck:
+                scheduler.load_state_dict(ck["scheduler_state_dict"])
+                loaded_ck_optim = True
+            print(f"[Resume] Восстановлено из {resume_path} (step={start_step}).", flush=True)
         del ck
         # После загрузки весов освобождаем ~3 ГБ на /kaggle/working, если чекпоинт продублирован в GCS
         if sync_gcs_flag and (not env.keep_local_ckpts) and os.path.abspath(resume_path).startswith(os.path.abspath(env.checkpoint_dir)):
@@ -1588,6 +1775,16 @@ def train_plan_e_v1(cfg: Dict[str, Any]) -> None:
                 print(f"[Resume] Удалён временный локальный чекпоинт после загрузки: {resume_path}", flush=True)
             except OSError:
                 pass
+
+    # Перенастраиваем длину косинусного цикла под оставшийся диапазон `[repair_from_step .. max_steps]` при старте Repair Stage
+    if not loaded_ck_optim and repair_from_step > 0 and start_step >= repair_from_step:
+        stage_len = max(max_steps - repair_from_step, 1)
+        def _repair_lr_fn(s: int) -> float:
+            if s < warmup:
+                return float(s + 1) / float(max(warmup, 1))
+            prog = min(max(float(s - warmup) / float(max(stage_len - warmup, 1)), 0.0), 1.0)
+            return 0.1 + 0.9 * 0.5 * (1.0 + math.cos(math.pi * prog))
+        scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda=_repair_lr_fn)
 
     # 4. Корпус данных
     train_ex, val_ex, data_stats = build_production_corpus(
@@ -1718,10 +1915,9 @@ def train_plan_e_v1(cfg: Dict[str, Any]) -> None:
                 chunk = [train_ex[rng.randrange(len(train_ex))] for _ in range(bs)]
                 bp, bm, bs_list = [], [], []
                 for ex in chunk:
-                    x0 = [] if rng.random() < 0.55 else _synthesize_noisy_canvas(ex.target_ids, vocab_size, rng)
                     bp.append(ex.prefix_ids)
                     bm.append(ex.mem_ids)
-                    bs_list.append(sample_hybrid_ordered(x0, ex.target_ids, ex.is_final_block, rng, k_ord=K_ORD))
+                    bs_list.append(sample_train_edit_state(ex, vocab_size, rng))
                 mb_list.append((bp, bm, bs_list))
             gpu_batches.append(mb_list)
 
@@ -1864,23 +2060,24 @@ TRAINING_CONFIG: Dict[str, Any] = {
     "compress_backbone": True,
     "split_layer": 12,
     "corpus_size": 180000,
-    "max_steps": 30000,
+    "max_steps": 36000,             # Repair Stage: +6,000 шагов поверх step=30,000 (1 сессия 2xT4 ~3.5-4h)
+    "repair_from_step": 30000,      # При загрузке step==30000 берёт EMA и сбрасывает AdamW+Cosine на [30k->36k]
     "max_session_minutes": 500.0,   # 8.3h автостоп под лимит 9h Kaggle GPU (для Colab ставьте 300.0)
     "batch_size": 4,                # 4 x grad_accum=8 -> эффективный батч 32 (безопасно по VRAM для 2xT4 15GB даже на 512 tok!)
     "grad_accum": 8,
-    "warmup_steps": 400,
-    "lr_backbone": 2.5e-5,          # Бережный LR Top 12..27 (сохраняет PopQA-Head!)
-    "lr_heads": 2.5e-4,             # LR новых Edit Flows & Boundary голов
-    "ema_decay": 0.999,
+    "warmup_steps": 200,
+    "lr_backbone": 1.5e-5,          # Сверхбережный LR Top 12..27 (сохраняет CLM + PopQA-Head из step_30000!)
+    "lr_heads": 3.0e-4,             # Бодрый LR голов для быстрой перекалибровки rate_head (K*w_mult) и DEL/SUB
+    "ema_decay": 0.995,             # Быстрый отклик EMA (~200 шагов) под 6,000-шаговый дожим
     "log_every": 25,
     "eval_every": 500,
-    "eval_batches": 8,
+    "eval_batches": 64,             # 64 x 4 = 256 примеров (репрезентативная валидация с Phase 6 блоками!)
     "save_every": 2000,
     "resume_ckpt": "auto",
     "gcs_dir": "gs://bebladii-weigths-us/planE/v1/checkpoints/",
     "wandb": "auto",
     "wandb_project": "BEBLaDII-PlanE-v1",
-    "wandb_name": "plan-e-v1-fulltopft-b128",
+    "wandb_name": "plan-e-v1-repair-30k-36k",
     "no_gcs": False,
     "force_cpu": False,
     "smoke_test": False,
@@ -1895,6 +2092,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--split-layer", type=int, default=TRAINING_CONFIG["split_layer"])
     p.add_argument("--corpus-size", type=int, default=TRAINING_CONFIG["corpus_size"])
     p.add_argument("--max-steps", type=int, default=TRAINING_CONFIG["max_steps"])
+    p.add_argument("--repair-from-step", type=int, default=TRAINING_CONFIG["repair_from_step"])
     p.add_argument("--max-session-minutes", type=float, default=TRAINING_CONFIG["max_session_minutes"])
     p.add_argument("--batch-size", type=int, default=TRAINING_CONFIG["batch_size"])
     p.add_argument("--grad-accum", type=int, default=TRAINING_CONFIG["grad_accum"])
