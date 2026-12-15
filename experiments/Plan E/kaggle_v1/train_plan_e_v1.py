@@ -330,7 +330,8 @@ class PlanEEnvConfig:
                 "/kaggle/input",
                 root,
             ]
-            keep_local = True
+            # На Kaggle лимит /kaggle/working = 20 GB -> после успешного GCS sync удаляем локальный .pt!
+            keep_local = False
         else:
             output_dir = str(PROJECT_ROOT / "experiments" / "Plan E" / "kaggle_v1" / "output")
             checkpoint_dir = str(PROJECT_ROOT / "experiments" / "Plan E" / "kaggle_v1" / "checkpoints")
@@ -992,9 +993,11 @@ def preview_generate(
             gp = ans_start + 1 + ci
             p_del = 1.0 - math.exp(-float(rates[0, gp, 1].item()) * dt_cur)
             p_sub = 1.0 - math.exp(-float(rates[0, gp, 2].item()) * dt_cur)
-            if p_del > 0.45 and p_del >= p_sub:
+            del_th = 0.35 if is_pol else 0.45
+            sub_th = 0.30 if is_pol else 0.25
+            if p_del > del_th and p_del >= p_sub:
                 del_set.add(ci)
-            elif p_sub > 0.42:
+            elif p_sub > sub_th:
                 tok, _ = model.predict_greedy(h[0, gp : gp + 1], t_h, is_ins=False)
                 sub_map[ci] = tok
 
@@ -1003,15 +1006,19 @@ def preview_generate(
             cands: List[Tuple[float, int, int]] = []
             for slot in range(l_c + 1):
                 gp = ans_start + slot
-                p_ins = 1.0 - math.exp(-float(rates[0, gp, 0].item()) * dt_cur)
-                if p_ins > 0.35:
+                lam_i = float(rates[0, gp, 0].item())
+                p_ins = 1.0 - math.exp(-lam_i * dt_cur)
+                if p_ins > 0.12:
                     tok, conf = model.predict_greedy(h[0, gp : gp + 1], t_h, is_ins=True)
-                    cands.append((p_ins * conf, slot, tok))
+                    cands.append((lam_i * (0.25 + conf), slot, tok))
+            if not cands and l_c == 0 and float(rates[0, ans_start, 0].item()) > 0.20:
+                tok, conf = model.predict_greedy(h[0, ans_start : ans_start + 1], t_h, is_ins=True)
+                cands.append((float(rates[0, ans_start, 0].item()) * (0.25 + conf), 0, tok))
             cands.sort(key=lambda x: x[0], reverse=True)
             for _, slot, tok in cands:
                 if len(chosen_ins) >= 3 or (l_c - len(del_set) + len(chosen_ins)) >= max_len:
                     break
-                if any(abs(slot - s) <= 1 for s in chosen_ins):
+                if l_c >= 4 and any(abs(slot - s) <= 1 for s in chosen_ins):
                     continue
                 chosen_ins[slot] = tok
 
@@ -1379,6 +1386,14 @@ def save_plan_e_checkpoint(
                 print(f"[Checkpoint] Удалён локальный кэш после GCS sync: {path}", flush=True)
             except OSError:
                 pass
+    # Защита от переполнения диска: чистим старые локальные чекпоинты и *.tmp, оставляя не более 1 последнего
+    for old_p in sorted(Path(checkpoint_dir).glob("plan_e_v1_*.pt*")):
+        if str(old_p) != path and (old_p.name.endswith(".tmp") or not keep_local or old_p.name.startswith("plan_e_v1_step_")):
+            if str(old_p) != path:
+                try:
+                    old_p.unlink()
+                except OSError:
+                    pass
     return path
 
 
@@ -1565,6 +1580,14 @@ def train_plan_e_v1(cfg: Dict[str, Any]) -> None:
             scheduler.load_state_dict(ck["scheduler_state_dict"])
         start_step = int(ck.get("step", 0))
         print(f"[Resume] Восстановлено из {resume_path} (step={start_step}).", flush=True)
+        del ck
+        # После загрузки весов освобождаем ~3 ГБ на /kaggle/working, если чекпоинт продублирован в GCS
+        if sync_gcs_flag and (not env.keep_local_ckpts) and os.path.abspath(resume_path).startswith(os.path.abspath(env.checkpoint_dir)):
+            try:
+                os.remove(resume_path)
+                print(f"[Resume] Удалён временный локальный чекпоинт после загрузки: {resume_path}", flush=True)
+            except OSError:
+                pass
 
     # 4. Корпус данных
     train_ex, val_ex, data_stats = build_production_corpus(
