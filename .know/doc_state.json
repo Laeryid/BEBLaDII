@@ -156,8 +156,8 @@
         "mtime": 1794671100.8723986
     },
     ".know\\knowledge\\KI_architecture.md": {
-        "hash": "aa7c0d0902919b9bbffe027844076e3b6e5a1af43d1eb890de0dfc64051dbc7d",
-        "mtime": 1795046293.1553273
+        "hash": "4950811255c014e9376a7b100e2964406dcba2b8bf5ffa76d5cef4a20393ee3f",
+        "mtime": 1797452535.1385794
     },
     ".know\\knowledge\\KI_clm_geometric_pooling.md": {
         "hash": "2a99c82b0f26e8a4693ac32e504ee30dc93aa799e34f76c01a048afcf7778c75",
@@ -172,8 +172,8 @@
         "mtime": 1794671092.7107418
     },
     ".know\\knowledge\\KI_experiments.md": {
-        "hash": "b7ae02298a999d38f0ac66a37105328422ed1d85201d403ef7206dd4378ea620",
-        "mtime": 1796922725.7904394
+        "hash": "3fd7aee71b0d49d1d0e43d7fa8586dec6630023d9566d380566540778ae8ff6d",
+        "mtime": 1797452535.144465
     },
     ".know\\knowledge\\KI_huggingface_ecosystem.md": {
         "hash": "0b1d9e94c278343338ac77e1cededa6f2a7e20a5b48af860c4152df9266d34ca",
@@ -188,8 +188,8 @@
         "mtime": 1794671092.7260642
     },
     ".know\\knowledge\\KI_knowledge_infrastructure.md": {
-        "hash": "fde03ff9c5e3c0a66d3849c7de6e26e02602fa50e47cbaf75fa965b4c619414b",
-        "mtime": 1797080926.7633257
+        "hash": "5eb492949ceeb288490a8c319f08e3cfd4ad3db37ba08afd36fd5f04fb38725e",
+        "mtime": 1797452535.1525607
     },
     ".know\\knowledge\\KI_knowledge_management.md": {
         "hash": "13fda0c55903bc5cba7f2f1ec67b4b1fef6e485b1e659a95e14046d7da71258a",
@@ -260,12 +260,12 @@
         "mtime": 1794671092.8360758
     },
     ".know\\knowledge\\_OVERVIEW.ki.md": {
-        "hash": "340257a28c070fa7fca89611a4ade13a78d8e933bf887262115403c6f246e24b",
-        "mtime": 1794734892.705766
+        "hash": "816a1bba93a52b673e9648f635b17ad76dc837ecc1ac1c68e3b6ef08d1afbab1",
+        "mtime": 1797452535.155089
     },
     ".know\\doc_config.json": {
-        "hash": "8523edafc74f88d274de4c15540b974d475764c6c4af766de9afccd9a9ab9b54",
-        "mtime": 1797084559.4713166
+        "hash": "f250b59033a07c718bbbc18e4f704acf104bcd866d7f0406a95f92c7465e0da1",
+        "mtime": 1797452532.9048405
     },
     "storage\\components\\build_quantized_weights.py": {
         "hash": "dfc8772ca09428927088db1f9d56f2d80f4914d996342c3aa3949c0421d2a99a",
@@ -411,7 +411,7 @@
         "hash": "6a0276d19a9c48bfb0af0d4702a48c06b211efdf337119e2c4b4eb4e4d9f1119",
         "mtime": 1778474470.5651443
     },
-    "experiments\\plan C.md": {
+    "experiments\\Plan C\\plan C.md": {
         "hash": "7288ab8f2d13c7e37416ab0605320ff47c40ff06a57a42f28b0106df96fa21a1",
         "mtime": 1794684937.912137
     },
@@ -423,143 +423,143 @@
         "hash": "5a9944c3b11f9ca0d1d667a3b76fa1eff88de346bd706b19b17b63445d90d1f1",
         "mtime": 1777823295.024744
     },
-    "experiments\\phase 1\\experiment_plan.md": {
+    "experiments\\Plan C\\phase 1\\experiment_plan.md": {
         "hash": "be6c2355337a2bfca073678244291fe34095902f4016881409fec5996f45e358",
         "mtime": 1794734606.3258765
     },
-    "experiments\\phase 1\\export_to_notebook.py": {
+    "experiments\\Plan C\\phase 1\\export_to_notebook.py": {
         "hash": "108a57a80458943327d868676b8abbd9ec33cbeea77dab9383c01c9cf98a649e",
         "mtime": 1794429801.3462336
     },
-    "experiments\\phase 1\\init_embeddings_svd.py": {
+    "experiments\\Plan C\\phase 1\\init_embeddings_svd.py": {
         "hash": "ef3d777ca4af3385d052c72dc8c795fb265207109241e23aff71a2a1b736d1a5",
         "mtime": 1794350688.8226838
     },
-    "experiments\\phase 1\\inspect_manifold_and_logic.py": {
+    "experiments\\Plan C\\phase 1\\inspect_manifold_and_logic.py": {
         "hash": "41311d5b766a0bcfedc7aabf173cd56999182586f92decf1a4c7ed89d89a7d50",
         "mtime": 1794732097.6209936
     },
-    "experiments\\phase 1\\inspect_phase1_latent.py": {
+    "experiments\\Plan C\\phase 1\\inspect_phase1_latent.py": {
         "hash": "2d9a9aa8a0f7670516a80bf5b50fb96c938e4c529b6ca194b757da7e6e4166d1",
         "mtime": 1794734523.85752
     },
-    "experiments\\phase 1\\train_phase1.py": {
+    "experiments\\Plan C\\phase 1\\train_phase1.py": {
         "hash": "f4a71ca0a94663ce19bad45d0dda9cf56516587ca43de4e0bf2305bda8448b72",
         "mtime": 1794670101.9959188
     },
-    "experiments\\phase 1\\checkpoints\\planC_Phase 1_checkpoints_phase1_step_19500.pt": {
+    "experiments\\Plan C\\phase 1\\checkpoints\\planC_Phase 1_checkpoints_phase1_step_19500.pt": {
         "hash": "21fb04a498e1929c7b6a03a31f7070cc0e0323e334bec79f4fac2988a9efb809",
         "mtime": 1794731408.2294974
     },
-    "experiments\\phase 1\\Kaggle\\train_phase1_notebook.ipynb": {
+    "experiments\\Plan C\\phase 1\\Kaggle\\train_phase1_notebook.ipynb": {
         "hash": "789fe1b15598b1a4c41453fd926277d0e5b7b7a6e417f4b297a229ede4964b9e",
         "mtime": 1794736773.9938629
     },
-    "experiments\\phase 1\\output\\vocab_pca_map.png": {
+    "experiments\\Plan C\\phase 1\\output\\vocab_pca_map.png": {
         "hash": "329d7a17a2b5449646301f50aafa6696798d13239b4ffdacd4667da3bcd6a547",
         "mtime": 1794735440.647409
     },
-    "experiments\\phase 2\\experiment_plan.md": {
+    "experiments\\Plan C\\phase 2\\experiment_plan.md": {
         "hash": "5e521ccfca1e0fa62f8afb3a9686e241cc9b65ade83e187ca182341a0014deb5",
         "mtime": 1794944514.9224682
     },
-    "experiments\\phase 2\\export_to_notebook.py": {
+    "experiments\\Plan C\\phase 2\\export_to_notebook.py": {
         "hash": "799f65bb6bc9936f17728f46e9cf485c1a8099411194fa4962c1990a62664c3c",
         "mtime": 1795218181.3019454
     },
-    "experiments\\phase 2\\inspect_phase2_decoder.py": {
+    "experiments\\Plan C\\phase 2\\inspect_phase2_decoder.py": {
         "hash": "158797c2520244db0763dc9f9d8b54adac24caea44a4bcf1fa7a98e98bf1f7fd",
         "mtime": 1795219921.8702934
     },
-    "experiments\\phase 2\\inspect_phase2_generation.py": {
+    "experiments\\Plan C\\phase 2\\inspect_phase2_generation.py": {
         "hash": "be1c1eae25a2626c57473f73aecb4cce1c31ee74d72984bac193ab9cb7ba7148",
         "mtime": 1794903623.0686033
     },
-    "experiments\\phase 2\\test_phase2_decoder.py": {
+    "experiments\\Plan C\\phase 2\\test_phase2_decoder.py": {
         "hash": "f03fe4dfa8389725db2d798dbb5e068d25e965f6c7eb1a31894805bb4b83d0bb",
         "mtime": 1794950966.4902403
     },
-    "experiments\\phase 2\\train_phase2.py": {
+    "experiments\\Plan C\\phase 2\\train_phase2.py": {
         "hash": "b3e06f936a560a171098ab7d47946ea6e87e14ac66ad3484419452979d1a4217",
         "mtime": 1795077208.9874215
     },
-    "experiments\\phase 2\\checkpoints\\.gitkeep": {
+    "experiments\\Plan C\\phase 2\\checkpoints\\.gitkeep": {
         "hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "mtime": 1794944647.2164059
     },
-    "experiments\\phase 2\\checkpoints\\phase2_decoder_step_25000.pt": {
+    "experiments\\Plan C\\phase 2\\checkpoints\\phase2_decoder_step_25000.pt": {
         "hash": "ba86b24fe08babe748837c1e9964f039d2bfe1c9ccb0b78377dd679e81278721",
         "mtime": 1795190655.1879325
     },
-    "experiments\\phase 2\\Kaggle\\train_phase2_notebook.ipynb": {
+    "experiments\\Plan C\\phase 2\\Kaggle\\train_phase2_notebook.ipynb": {
         "hash": "03605dd56b6822d39c9ec86934a4bdb1062097af589becaf07e8b8af78ed74fa",
         "mtime": 1795218227.766853
     },
-    "experiments\\phase 2\\output\\.gitkeep": {
+    "experiments\\Plan C\\phase 2\\output\\.gitkeep": {
         "hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "mtime": 1794944642.012476
     },
-    "experiments\\phase 3\\experiment_plan.md": {
+    "experiments\\Plan C\\phase 3\\experiment_plan.md": {
         "hash": "88b7aca477b642fefa9784564c488d7b020f4e281d0d5eb16187bfd876e097a6",
         "mtime": 1794906411.0398972
     },
-    "experiments\\phase 3\\export_to_notebook.py": {
+    "experiments\\Plan C\\phase 3\\export_to_notebook.py": {
         "hash": "bfca4d91d4a91d287b10339fe67495acd7242fcdbd49f7e9ee68bf021484d60a",
         "mtime": 1795629817.3974
     },
-    "experiments\\phase 3\\inspect_phase3_generation.py": {
+    "experiments\\Plan C\\phase 3\\inspect_phase3_generation.py": {
         "hash": "3719a086aa07a704676ba9a73199fd96c3ba4c70c2239f83a42af01296adff74",
         "mtime": 1795295856.0021973
     },
-    "experiments\\phase 3\\prepare_phase3_data.py": {
+    "experiments\\Plan C\\phase 3\\prepare_phase3_data.py": {
         "hash": "2eec16667d3ec24f6ba1e47c85d1546c581b3ad048405eab4fe9b53e167cf280",
         "mtime": 1794748688.3700001
     },
-    "experiments\\phase 3\\test_phase3_architecture.py": {
+    "experiments\\Plan C\\phase 3\\test_phase3_architecture.py": {
         "hash": "b83ef2c23f5dc1b67c9b73b11c638f0d3ad3ad920ee217752ccc67edfaeac082",
         "mtime": 1795295884.530007
     },
-    "experiments\\phase 3\\test_phase3_open_questions.py": {
+    "experiments\\Plan C\\phase 3\\test_phase3_open_questions.py": {
         "hash": "2df80d398f7d53bc2ff3ca4d3cc5344ca2228fbffe9288476f8221e2d3de4b03",
         "mtime": 1794743131.402553
     },
-    "experiments\\phase 3\\train_phase3.py": {
+    "experiments\\Plan C\\phase 3\\train_phase3.py": {
         "hash": "8c35ab27b1ad0eec2dc6eb78988cd0e54af6a95a7f7680621c85d5f808eb4ca7",
         "mtime": 1796840435.6442616
     },
-    "experiments\\phase 3\\train_phase3_tpu.py": {
+    "experiments\\Plan C\\phase 3\\train_phase3_tpu.py": {
         "hash": "7fc8ad1232dfc1305ca76bee02fc49142334dfb2e3bcb023dfb0376ebc2a1dd6",
         "mtime": 1795628338.9345787
     },
-    "experiments\\phase 3\\checkpoints\\.gitkeep": {
+    "experiments\\Plan C\\phase 3\\checkpoints\\.gitkeep": {
         "hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "mtime": 1794744643.2544372
     },
-    "experiments\\phase 3\\checkpoints\\planC_Phase3_Diffusion_checkpoints_phase3_step_4500.pt": {
+    "experiments\\Plan C\\phase 3\\checkpoints\\planC_Phase3_Diffusion_checkpoints_phase3_step_4500.pt": {
         "hash": "cf2bf305b5022afe931c0e1ccce35f2bc0dc02323161b79c59e6ed8d56aed23c",
         "mtime": 1795289277.323062
     },
-    "experiments\\phase 3\\checkpoints\\planC_Phase3_Diffusion_checkpoints_phase3_step_9500.pt": {
+    "experiments\\Plan C\\phase 3\\checkpoints\\planC_Phase3_Diffusion_checkpoints_phase3_step_9500.pt": {
         "hash": "0cbc495be615f6121e7306b17ebfd75e75d21a6dcb5f30f237c52d3f8a4e7be1",
         "mtime": 1795336810.3801343
     },
-    "experiments\\phase 3\\Kaggle\\.gitkeep": {
+    "experiments\\Plan C\\phase 3\\Kaggle\\.gitkeep": {
         "hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "mtime": 1794744641.2480457
     },
-    "experiments\\phase 3\\Kaggle\\train_phase2_notebook.ipynb": {
+    "experiments\\Plan C\\phase 3\\Kaggle\\train_phase2_notebook.ipynb": {
         "hash": "e38cc89300c88451e71c2812adf9293736cb5e21189992b455f1dc1a6ae12170",
         "mtime": 1794906768.6517498
     },
-    "experiments\\phase 3\\Kaggle\\train_phase3_notebook.ipynb": {
+    "experiments\\Plan C\\phase 3\\Kaggle\\train_phase3_notebook.ipynb": {
         "hash": "7aaf70e5a5d7ef11b7662e3a4738c1ff464b71b7556cc91b149e2d0bf8be6875",
         "mtime": 1795641810.6315205
     },
-    "experiments\\phase 3\\Kaggle\\train_phase3_tpu_notebook.ipynb": {
+    "experiments\\Plan C\\phase 3\\Kaggle\\train_phase3_tpu_notebook.ipynb": {
         "hash": "874d9f84ae77426fce3c44a4c023261d06ad17c78ddd0886883c4b52ef7f4468",
         "mtime": 1795629819.25113
     },
-    "experiments\\phase 3\\output\\.gitkeep": {
+    "experiments\\Plan C\\phase 3\\output\\.gitkeep": {
         "hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "mtime": 1794744644.5351534
     },

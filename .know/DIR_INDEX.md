@@ -4,14 +4,14 @@
 > Only folders are shown (depth up to 3). Files are not included.
 > Automatically updated when running `/sync-knowledge`.
 
-**Total files in project:** ~1216 (excluding excluded directories)
-**Updated:** 2026-12-12
+**Total files in project:** ~1327 (excluding excluded directories)
+**Updated:** 2026-12-16
 
 ```
 BEBLaDII/
 |-- .know/  *(empty)*
 |-- data/  *(empty)*
-|-- experiments/  *652 files*
+|-- experiments/  *761 files*
 |   |-- Plan A/  *15 files*
 |   |   |-- phase 1/  *4 files*
 |   |   |-- phase 2/  *3 files*
@@ -23,35 +23,29 @@ BEBLaDII/
 |   |   |-- phase 4/  *109 files*
 |   |   |-- phase 5/  *26 files*
 |   |   `-- phase 6/  *147 files*
-|   |-- Plan D/  *8 files*
-|   |   `-- output/  *4 files*
-|   |-- phase 1/  *8 files*
-|   |   |-- Kaggle/  *1 files*
+|   |-- Plan C/  *44 files*
+|   |   |-- phase 1/  *8 files*
+|   |   |-- phase 1 alt/  *11 files*
+|   |   |-- phase 2/  *9 files*
+|   |   `-- phase 3/  *14 files*
+|   |-- Plan D/  *28 files*
+|   |   `-- output/  *17 files*
+|   |-- Plan E/  *89 files*
 |   |   |-- checkpoints/  *(empty)*
-|   |   `-- output/  *1 files*
-|   |-- phase 1 alt/  *11 files*
-|   |   |-- Colab/  *3 files*
-|   |   |-- Kaggle/  *1 files*
-|   |   |-- checkpoints/  *(empty)*
-|   |   `-- output/  *3 files*
-|   |-- phase 2/  *9 files*
-|   |   |-- Kaggle/  *1 files*
-|   |   |-- checkpoints/  *1 files*
-|   |   `-- output/  *1 files*
-|   |-- phase 3/  *14 files*
-|   |   |-- Kaggle/  *4 files*
-|   |   |-- checkpoints/  *1 files*
-|   |   `-- output/  *1 files*
+|   |   |-- kaggle_v1/  *5 files*
+|   |   |-- kaggle_v2/  *4 files*
+|   |   `-- output/  *30 files*
 |   `-- phase 3 alt/  *44 files*
 |       |-- Colab/  *4 files*
 |       |-- Kaggle/  *3 files*
 |       |-- checkpoints/  *8 files*
 |       `-- output/  *10 files*
 |-- hugging face/  *2 files*
-|-- ideas/  *102 files*
+|-- ideas/  *103 files*
 |   `-- LaDiR_ Latent Diffusion Enhances LLMs for Text Reasoning_files/  *18 files*
 |-- kaggle_upload_1_2/  *1 files*
-|-- posts/  *30 files*
+|-- output/  *(empty)*
+|-- posts/  *31 files*
 |-- reports/  *11 files*
 |   |-- plan_A/  *6 files*
 |   `-- plan_B/  *5 files*

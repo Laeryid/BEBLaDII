@@ -369,9 +369,11 @@ class PlanEEnvConfig:
             output_dir = "/kaggle/working/output_plan_e_v2"
             checkpoint_dir = "/kaggle/working/checkpoints_plan_e_v2"
             roots = [
-                "/kaggle/input",
+                "/kaggle/input/bebladii-plane-data",
+                "/kaggle/input/datasets/bogdanbuliakov/bebladii-plane-data",
                 "/kaggle/input/bebladii-planb-phase6-data",
                 "/kaggle/input/datasets/bogdanbuliakov/bebladii-planb-phase6-data",
+                "/kaggle/input",
                 root,
             ]
             keep_local = False
@@ -379,6 +381,7 @@ class PlanEEnvConfig:
             output_dir = str(PROJECT_ROOT / "experiments" / "Plan E" / "kaggle_v2" / "output")
             checkpoint_dir = str(PROJECT_ROOT / "experiments" / "Plan E" / "kaggle_v2" / "checkpoints")
             roots = [
+                str(PROJECT_ROOT / "BEBLaDII-planE-Data"),
                 str(PROJECT_ROOT / "experiments" / "Plan E" / "kaggle_v2" / "dataset"),
                 str(PROJECT_ROOT / "experiments" / "Plan E" / "checkpoints"),
                 str(PROJECT_ROOT / "BEBLaDII-planB-Phase6-Data" / "phase 6" / "data"),

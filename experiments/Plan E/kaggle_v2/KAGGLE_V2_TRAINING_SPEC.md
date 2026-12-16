@@ -2,7 +2,7 @@
 
 **Блокнот (Kaggle / Colab GPU):** [train_plan_e_v2_notebook.ipynb](file:///C:/Experiments/BEBLaDII/experiments/Plan%20E/kaggle_v2/Kaggle/train_plan_e_v2_notebook.ipynb)  
 **Исходный скрипт (`# %%`):** [train_plan_e_v2.py](file:///C:/Experiments/BEBLaDII/experiments/Plan%20E/kaggle_v2/train_plan_e_v2.py)  
-**Новый датасет для загрузки в Kaggle:** [plan_e_instruction_kb_v2.parquet](file:///C:/Experiments/BEBLaDII/experiments/Plan%20E/kaggle_v2/dataset/plan_e_instruction_kb_v2.parquet) (`48,000` строк, `4.45 МБ`, генератор: [build_instruction_kb_dataset.py](file:///C:/Experiments/BEBLaDII/experiments/Plan%20E/kaggle_v2/build_instruction_kb_dataset.py))
+**Новый датасет на Kaggle (`bogdanbuliakov/bebladii-plane-data`):** [plan_e_instruction_kb_v2.parquet](file:///C:/Experiments/BEBLaDII/BEBLaDII-planE-Data/plan_e_instruction_kb_v2.parquet) (`48,000` строк, `4.45 МБ`, генератор: [build_instruction_kb_dataset.py](file:///C:/Experiments/BEBLaDII/experiments/Plan%20E/kaggle_v2/build_instruction_kb_dataset.py))
 
 ---
 
@@ -43,10 +43,10 @@
 
 ## 4. Чеклист запуска на Kaggle GPU (`2×T4` или `P100`)
 
-1. Загрузить файл [plan_e_instruction_kb_v2.parquet](file:///C:/Experiments/BEBLaDII/experiments/Plan%20E/kaggle_v2/dataset/plan_e_instruction_kb_v2.parquet) (`4.45 МБ`) как новый **Kaggle Dataset** (например, `plan-e-instruction-kb-v2`).
+1. Датасет [plan_e_instruction_kb_v2.parquet](file:///C:/Experiments/BEBLaDII/BEBLaDII-planE-Data/plan_e_instruction_kb_v2.parquet) опубликован как **`bogdanbuliakov/bebladii-plane-data`**.
 2. Загрузить [train_plan_e_v2_notebook.ipynb](file:///C:/Experiments/BEBLaDII/experiments/Plan%20E/kaggle_v2/Kaggle/train_plan_e_v2_notebook.ipynb) в Kaggle Notebook, выбрать **GPU `T4 ×2`** (или `P100`), включить **Internet ON**.
 3. В **Add Input** подключить:
-   - новый датасет `plan-e-instruction-kb-v2` *(обязательно — проверьте в логе `instruction_kb_v2_blocks > 50000`!)*;
+   - датасет **`BEBLaDII-planE-Data`** (`bogdanbuliakov/bebladii-plane-data`) *(обязательно — проверьте в логе `instruction_kb_v2_blocks > 50000`!)*;
    - *(опционально)* датасет `BEBLaDII-planB-Phase6-Data` для 12% шардов `Phase 6`.
 4. В **Add-ons → Secrets** подключить: `WANDB_API_KEY` и `GCP_SA_JSON`.
 5. Нажать **Run All**. Ноутбук сам:

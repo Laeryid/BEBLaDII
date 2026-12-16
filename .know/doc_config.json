@@ -108,7 +108,7 @@
         "ideas/Training phases.md",
         "ideas/BEBLaDII idea.md",
         "experiments/Plan A/phase 1/train_phase1_kaggle.py",
-        "experiments/plan C.md"
+        "experiments/Plan C/plan C.md"
       ],
       "summary": "Central description of architecture (System 1/2) and training phases."
     },
@@ -158,9 +158,9 @@
       "depends_on": [
         "experiments/Plan A/phase 1/train_phase1_kaggle.py",
         "experiments/Plan A/phase 1/train_phase1_kaggle.ipynb",
-        "experiments/phase 1/",
-        "experiments/phase 2/",
-        "experiments/phase 3/"
+        "experiments/Plan C/phase 1/",
+        "experiments/Plan C/phase 2/",
+        "experiments/Plan C/phase 3/"
       ],
       "summary": "Experiments with DUS Mapping, hyperparameters, and language data."
     },
@@ -1436,7 +1436,7 @@
         "Core Package"
       ],
       "depends_on": [
-        "experiments/plan C.md"
+        "experiments/Plan C/plan C.md"
       ],
       "summary": "Обзор проекта BEBLaDII (эволюция Plan A -> B -> C), структура репозитория и навигация.",
       "status": "active"
@@ -1773,21 +1773,68 @@
       "status": "accepted"
     },
     "decisions/163_plan_c_phase3_audit_and_plan_d_mar_flowhead_transition.md": {
-      "description": "ADR 163: Plan C Phase 3 Alt v2 Audit (step 76500), Masked Diffusion & FlowHead PoC -> Transition to Plan D (accepted)",
+      "description": "ADR 163: Plan C Phase 3 Alt v2 Audit (step 76500), Masked Diffusion & FlowHead PoC -> Transition to Plan D (Superseded by ADR 165)",
       "covers": [
         "Architecture Decisions"
       ],
       "depends_on": [],
       "summary": "ADR 163: Plan C Phase 3 Alt v2 Audit (step 76500), Masked Diffusion & FlowHead PoC -> Transition to Plan D",
-      "status": "accepted"
+      "status": "superseded",
+      "superseded_by": "165"
     },
     "decisions/164_plan_d_poc_results_and_flowhead_supervision.md": {
-      "description": "ADR 164: Plan D Laboratory PoC Results: System 1 Validated, Pure-MSE FlowHead Fails to Train Core Language Modeling (accepted)",
+      "description": "ADR 164: Plan D Laboratory PoC Results: System 1 Validated, Pure-MSE FlowHead Fails to Train Core Language Modeling (Superseded by ADR 165)",
       "covers": [
         "Architecture Decisions"
       ],
       "depends_on": [],
       "summary": "ADR 164: Plan D Laboratory PoC Results: System 1 Validated, Pure-MSE FlowHead Fails to Train Core Language Modeling",
+      "status": "superseded",
+      "superseded_by": "165"
+    },
+    "decisions/165_plan_d_closure_and_transition_to_plan_e.md": {
+      "description": "ADR 165: Plan D Closure (PoC 2–3 Summary) and Strategic Transition to Plan E (accepted)",
+      "covers": [
+        "Architecture Decisions"
+      ],
+      "depends_on": [],
+      "summary": "ADR 165: Plan D Closure (PoC 2–3 Summary) and Strategic Transition to Plan E",
+      "status": "accepted"
+    },
+    "decisions/166_plan_e_architecture_and_poc_validation_go_for_kaggle.md": {
+      "description": "ADR 166: Plan E Architecture (437.7M Split-Backbone Edit Flows + Unified KV-Sidecar CLM) and PoC 1–15 Go-For-Kaggle Validation (accepted)",
+      "covers": [
+        "Architecture Decisions"
+      ],
+      "depends_on": [],
+      "summary": "ADR 166: Plan E Architecture (437.7M Split-Backbone Edit Flows + Unified KV-Sidecar CLM) and PoC 1–15 Go-For-Kaggle Validation",
+      "status": "accepted"
+    },
+    "decisions/167_plan_e_v1_run1_step30000_training_and_benchmark_audit.md": {
+      "description": "ADR 167: Plan E v1 Run 1 (Steps 0–30,000): Production Kaggle Training, §5 Benchmark & INT4 Quantization Audit (accepted)",
+      "covers": [
+        "Architecture Decisions"
+      ],
+      "depends_on": [],
+      "summary": "ADR 167: Plan E v1 Run 1 (Steps 0–30,000): Production Kaggle Training, §5 Benchmark & INT4 Quantization Audit",
+      "status": "accepted"
+    },
+    "decisions/168_plan_e_v1_run2_repair_stage_step36000_and_assistant_kb_audit.md": {
+      "description": "ADR 168: Plan E v1 Run 2 (Repair Stage Steps 30k–36k): Quantization Breakthrough & Assistant Instruction-KB Failure Analysis (accepted)",
+      "covers": [
+        "Architecture Decisions"
+      ],
+      "depends_on": [],
+      "summary": "ADR 168: Plan E v1 Run 2 (Repair Stage Steps 30k–36k): Quantization Breakthrough & Assistant Instruction-KB Failure Analysis",
+      "status": "accepted"
+    },
+    "decisions/169_plan_e_v2_stage2_instruction_kb_self_rollout_b48_const_lr.md": {
+      "description": "ADR 169: Plan E v2 Run 3 Preparation (Steps 36k–44k): Instruction-KB Dataset, Self-Rollout DAgger, Blockwise B=48 & Constant LR (accepted)",
+      "covers": [
+        "Architecture Decisions"
+      ],
+      "depends_on": [],
+      "summary": "ADR 169: Plan E v2 Run 3 Preparation (Steps 36k–44k): Instruction-KB Dataset, Self-Rollout DAgger, Blockwise B=48 & Constant LR",
       "status": "accepted"
     }
   },

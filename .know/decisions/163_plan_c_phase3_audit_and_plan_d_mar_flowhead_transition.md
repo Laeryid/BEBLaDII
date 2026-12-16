@@ -1,8 +1,12 @@
 <!-- created: 2026-12-12 -->
-<!-- status: accepted -->
+<!-- status: superseded -->
+<!-- superseded_by: 165 -->
 # ADR 163: Plan C Phase 3 Alt v2 Audit (step 76500), Masked Diffusion & FlowHead PoC -> Transition to Plan D
 
-**Status**: accepted  
+> [!WARNING]
+> **This ADR is superseded by [ADR 165: Plan D Closure (PoC 2–3 Summary) and Strategic Transition to Plan E](./165_plan_d_closure_and_transition_to_plan_e.md).**
+
+**Status**: Superseded by [ADR 165](./165_plan_d_closure_and_transition_to_plan_e.md)
 **Date**: 2026-12-12  
 **Git Commit**: `5d63656` (branch: `main`)  
 **Author**: Bogdan Buliakov  

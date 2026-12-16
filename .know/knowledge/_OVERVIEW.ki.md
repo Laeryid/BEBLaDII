@@ -1,4 +1,4 @@
-<!-- last_verified: 2026-11-15 -->
+<!-- last_verified: 2026-12-16 -->
 # KI: Project Overview — BEBLaDII
 
 ## Overview

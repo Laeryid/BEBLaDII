@@ -1,4 +1,4 @@
-<!-- last_verified: 2026-11-19 -->
+<!-- last_verified: 2026-12-16 -->
 # KI: Architecture (System 1 / 2)
 
 ## Основная концепция
