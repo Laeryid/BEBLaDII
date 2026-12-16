@@ -1,0 +1,21 @@
+{
+  "total_rows": 48000,
+  "parquet_mb": 4.45,
+  "by_category": {
+    "sop_multistep": 12000,
+    "version_conflict": 5280,
+    "paraphrase_colloquial": 4800,
+    "hard_abstention": 9120,
+    "policy_multi_doc": 9600,
+    "dynamic_json_tool": 3840,
+    "prompt_injection_kb": 3360
+  },
+  "by_lang": {
+    "cs": 10264,
+    "ru": 18977,
+    "en": 18759
+  },
+  "json_valid_ratio": 1.0,
+  "eval_leaks": 0,
+  "seed": 202602
+}
