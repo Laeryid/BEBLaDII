@@ -1836,6 +1836,24 @@
       "depends_on": [],
       "summary": "ADR 169: Plan E v2 Run 3 Preparation (Steps 36k–44k): Instruction-KB Dataset, Self-Rollout DAgger, Blockwise B=48 & Constant LR",
       "status": "accepted"
+    },
+    "decisions/170_plan_e_v2_run3_step42000_audit_and_root_cause_analysis.md": {
+      "description": "ADR 170: Plan E v2 Run 3 Audit (Steps 36k–42k): 36-Case Assistant-KB Evaluation, Constant LR Noise Floor & Tokenizer Fragmentation (accepted)",
+      "covers": [
+        "Architecture Decisions"
+      ],
+      "depends_on": [],
+      "summary": "ADR 170: Plan E v2 Run 3 Audit (Steps 36k–42k): 36-Case Assistant-KB Evaluation, Constant LR Noise Floor & Tokenizer Fragmentation",
+      "status": "accepted"
+    },
+    "decisions/171_plan_e_v2_5_word_internal_ar_morph_noise_wsd_cooldown.md": {
+      "description": "ADR 171: Plan E v2.5 Run 4 Preparation (Steps 42k–48k): Word-Internal AR, Morphological SUB/DEL, WSD Cooldown & Dataset v2.5 (accepted)",
+      "covers": [
+        "Architecture Decisions"
+      ],
+      "depends_on": [],
+      "summary": "ADR 171: Plan E v2.5 Run 4 Preparation (Steps 42k–48k): Word-Internal AR, Morphological SUB/DEL, WSD Cooldown & Dataset v2.5",
+      "status": "accepted"
     }
   },
   "knowledge_system": {

@@ -4,14 +4,14 @@
 > Only folders are shown (depth up to 3). Files are not included.
 > Automatically updated when running `/sync-knowledge`.
 
-**Total files in project:** ~1327 (excluding excluded directories)
-**Updated:** 2026-12-16
+**Total files in project:** ~1334 (excluding excluded directories)
+**Updated:** 2026-12-17
 
 ```
 BEBLaDII/
 |-- .know/  *(empty)*
 |-- data/  *(empty)*
-|-- experiments/  *761 files*
+|-- experiments/  *768 files*
 |   |-- Plan A/  *15 files*
 |   |   |-- phase 1/  *4 files*
 |   |   |-- phase 2/  *3 files*
@@ -30,11 +30,12 @@ BEBLaDII/
 |   |   `-- phase 3/  *14 files*
 |   |-- Plan D/  *28 files*
 |   |   `-- output/  *17 files*
-|   |-- Plan E/  *89 files*
-|   |   |-- checkpoints/  *(empty)*
+|   |-- Plan E/  *96 files*
+|   |   |-- checkpoints/  *1 files*
 |   |   |-- kaggle_v1/  *5 files*
 |   |   |-- kaggle_v2/  *4 files*
-|   |   `-- output/  *30 files*
+|   |   |-- kaggle_v2_5/  *4 files*
+|   |   `-- output/  *31 files*
 |   `-- phase 3 alt/  *44 files*
 |       |-- Colab/  *4 files*
 |       |-- Kaggle/  *3 files*
