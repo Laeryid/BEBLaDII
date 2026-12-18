@@ -1,0 +1,1538 @@
+{
+  "status": "done",
+  "block_a": {
+    "capacity_budget": {
+      "total_unique_params": 437930500,
+      "embed_tokens_frozen_tied": 37945344,
+      "bottom_0_11_frozen": 188771328,
+      "top_12_27_trainable_d_ff_2048": 201363456,
+      "final_norm_trainable": 1024,
+      "heads_total": 9849348,
+      "heads_breakdown": {
+        "time_mid": 1116160,
+        "time_head": 1116160,
+        "rate_head": 1052675,
+        "ins_proj": 3149824,
+        "sub_proj": 3149824,
+        "boundary_head": 264705
+      },
+      "active_trainable_params": 211213828,
+      "top_12_27_share_of_qwen3_06b_non_embed": 0.4576,
+      "top_12_27_share_of_total_unique": 0.4598
+    },
+    "kb36_token_lengths": {
+      "max_mem_len_limit": 320,
+      "mem_min": 7,
+      "mem_max": 240,
+      "mem_mean": 104.8,
+      "mem_truncations": [],
+      "prefix_min": 15,
+      "prefix_max": 50
+    },
+    "bpe_fragmentation": {
+      "wireguard-tools": {
+        "n_tokens": 6,
+        "pieces": [
+          "w",
+          "ire",
+          "gu",
+          "ard",
+          "-to",
+          "ols"
+        ]
+      },
+      "/etc/wireguard/": {
+        "n_tokens": 8,
+        "pieces": [
+          "/",
+          "et",
+          "c",
+          "/w",
+          "ire",
+          "gu",
+          "ard",
+          "/"
+        ]
+      },
+      "wg genkey": {
+        "n_tokens": 3,
+        "pieces": [
+          "wg",
+          " gen",
+          "key"
+        ]
+      },
+      "--env prod": {
+        "n_tokens": 3,
+        "pieces": [
+          "--",
+          "env",
+          " prod"
+        ]
+      },
+      "prod_orders_manual.dump": {
+        "n_tokens": 8,
+        "pieces": [
+          "prod",
+          "_",
+          "orders",
+          "_m",
+          "an",
+          "ual",
+          ".d",
+          "ump"
+        ]
+      },
+      "billing-v2.core.internal": {
+        "n_tokens": 9,
+        "pieces": [
+          "b",
+          "illing",
+          "-v",
+          "2",
+          ".c",
+          "ore",
+          ".",
+          "int",
+          "ernal"
+        ]
+      },
+      "billing-v1.old.corp": {
+        "n_tokens": 7,
+        "pieces": [
+          "b",
+          "illing",
+          "-v",
+          "1",
+          ".old",
+          ".c",
+          "orp"
+        ]
+      },
+      "REFUND-ANNUAL": {
+        "n_tokens": 8,
+        "pieces": [
+          "RE",
+          "F",
+          "UN",
+          "D",
+          "-",
+          "AN",
+          "NU",
+          "AL"
+        ]
+      },
+      "PD-ENT-1": {
+        "n_tokens": 5,
+        "pieces": [
+          "PD",
+          "-",
+          "ENT",
+          "-",
+          "1"
+        ]
+      },
+      "CHARGE-DUP": {
+        "n_tokens": 5,
+        "pieces": [
+          "CH",
+          "AR",
+          "GE",
+          "-D",
+          "UP"
+        ]
+      },
+      "Expensify": {
+        "n_tokens": 3,
+        "pieces": [
+          "Exp",
+          "ens",
+          "ify"
+        ]
+      },
+      "Route53": {
+        "n_tokens": 4,
+        "pieces": [
+          "R",
+          "oute",
+          "5",
+          "3"
+        ]
+      },
+      "600 req/min": {
+        "n_tokens": 5,
+        "pieces": [
+          "6",
+          "0",
+          "0",
+          " req",
+          "/min"
+        ]
+      },
+      "MFA-RESET": {
+        "n_tokens": 6,
+        "pieces": [
+          "M",
+          "FA",
+          "-",
+          "RE",
+          "SE",
+          "T"
+        ]
+      },
+      "выдаёт": {
+        "n_tokens": 3,
+        "pieces": [
+          "вы",
+          "да",
+          "ёт"
+        ]
+      },
+      "понедельник": {
+        "n_tokens": 4,
+        "pieces": [
+          "пон",
+          "ед",
+          "ель",
+          "ник"
+        ]
+      },
+      "vyúčtování": {
+        "n_tokens": 6,
+        "pieces": [
+          "vy",
+          "ú",
+          "č",
+          "t",
+          "ov",
+          "ání"
+        ]
+      }
+    }
+  },
+  "block_b": {
+    "b1_gold_ins_oracle": [
+      {
+        "probe": "sop_en_vpn_pkg",
+        "case_id": "sop_en_vpn",
+        "gold": "wireguard",
+        "gold_first_tok": "w",
+        "ins_lam": 20.789,
+        "p_ins_dt011": 0.8984,
+        "p_gold": 0.00139,
+        "rank_gold": 21,
+        "top5": [
+          {
+            "token": "2",
+            "id": 17,
+            "prob": 0.4537
+          },
+          {
+            "token": " key",
+            "id": 1375,
+            "prob": 0.1659
+          },
+          {
+            "token": " keys",
+            "id": 6336,
+            "prob": 0.0865
+          },
+          {
+            "token": ".",
+            "id": 13,
+            "prob": 0.0616
+          },
+          {
+            "token": ")",
+            "id": 8,
+            "prob": 0.0595
+          }
+        ],
+        "distractor_cmp": null
+      },
+      {
+        "probe": "sop_en_vpn_path",
+        "case_id": "sop_en_vpn",
+        "gold": "/etc",
+        "gold_first_tok": "/",
+        "ins_lam": 2.563,
+        "p_ins_dt011": 0.2457,
+        "p_gold": 0.00813,
+        "rank_gold": 9,
+        "top5": [
+          {
+            "token": "et",
+            "id": 295,
+            "prob": 0.4152
+          },
+          {
+            "token": "3",
+            "id": 18,
+            "prob": 0.2434
+          },
+          {
+            "token": "4",
+            "id": 19,
+            "prob": 0.1778
+          },
+          {
+            "token": "2",
+            "id": 17,
+            "prob": 0.0378
+          },
+          {
+            "token": "5",
+            "id": 20,
+            "prob": 0.0227
+          }
+        ],
+        "distractor_cmp": null
+      },
+      {
+        "probe": "sop_ru_2fa_jira",
+        "case_id": "sop_ru_2fa",
+        "gold": "Jira",
+        "gold_first_tok": "J",
+        "ins_lam": 0.156,
+        "p_ins_dt011": 0.017,
+        "p_gold": 0.00242,
+        "rank_gold": 4,
+        "top5": [
+          {
+            "token": " J",
+            "id": 619,
+            "prob": 0.9053
+          },
+          {
+            "token": "2",
+            "id": 17,
+            "prob": 0.0808
+          },
+          {
+            "token": "3",
+            "id": 18,
+            "prob": 0.0049
+          },
+          {
+            "token": "J",
+            "id": 41,
+            "prob": 0.0024
+          },
+          {
+            "token": "ira",
+            "id": 7740,
+            "prob": 0.0012
+          }
+        ],
+        "distractor_cmp": null
+      },
+      {
+        "probe": "sop_ru_refund_tag",
+        "case_id": "sop_ru_refund",
+        "gold": "REFUND",
+        "gold_first_tok": "RE",
+        "ins_lam": 0.727,
+        "p_ins_dt011": 0.0769,
+        "p_gold": 0.14813,
+        "rank_gold": 1,
+        "top5": [
+          {
+            "token": "RE",
+            "id": 787,
+            "prob": 0.1481
+          },
+          {
+            "token": "F",
+            "id": 37,
+            "prob": 0.1131
+          },
+          {
+            "token": "-",
+            "id": 12,
+            "prob": 0.0948
+          },
+          {
+            "token": " F",
+            "id": 434,
+            "prob": 0.0912
+          },
+          {
+            "token": "3",
+            "id": 18,
+            "prob": 0.0753
+          }
+        ],
+        "distractor_cmp": null
+      },
+      {
+        "probe": "multi_en_sla_pd",
+        "case_id": "multi_en_sla",
+        "gold": "PD",
+        "gold_first_tok": "PD",
+        "ins_lam": 0.03,
+        "p_ins_dt011": 0.0033,
+        "p_gold": 0.0,
+        "rank_gold": 1460,
+        "top5": [
+          {
+            "token": " P",
+            "id": 393,
+            "prob": 0.3963
+          },
+          {
+            "token": " D",
+            "id": 422,
+            "prob": 0.3844
+          },
+          {
+            "token": "D",
+            "id": 35,
+            "prob": 0.0767
+          },
+          {
+            "token": "2",
+            "id": 17,
+            "prob": 0.038
+          },
+          {
+            "token": "P",
+            "id": 47,
+            "prob": 0.0266
+          }
+        ],
+        "distractor_cmp": null
+      },
+      {
+        "probe": "multi_ru_api_limits_600",
+        "case_id": "multi_ru_api_limits",
+        "gold": "600",
+        "gold_first_tok": "6",
+        "ins_lam": 35.849,
+        "p_ins_dt011": 0.9806,
+        "p_gold": 0.01245,
+        "rank_gold": 14,
+        "top5": [
+          {
+            "token": " HTTP",
+            "id": 8609,
+            "prob": 0.1502
+          },
+          {
+            "token": "озвращ",
+            "id": 27033,
+            "prob": 0.1413
+          },
+          {
+            "token": "4",
+            "id": 19,
+            "prob": 0.1107
+          },
+          {
+            "token": "2",
+            "id": 17,
+            "prob": 0.0876
+          },
+          {
+            "token": "-",
+            "id": 12,
+            "prob": 0.0804
+          }
+        ],
+        "distractor_cmp": {
+          "distractor": "60",
+          "dist_tok": "6",
+          "p_dist": 0.01245,
+          "rank_dist": 14,
+          "gold_over_dist_ratio": 1.0
+        }
+      },
+      {
+        "probe": "conflict_ru_office_3days",
+        "case_id": "conflict_ru_office",
+        "gold": "3",
+        "gold_first_tok": "3",
+        "ins_lam": 5.324,
+        "p_ins_dt011": 0.4432,
+        "p_gold": 0.00303,
+        "rank_gold": 4,
+        "top5": [
+          {
+            "token": "2",
+            "id": 17,
+            "prob": 0.974
+          },
+          {
+            "token": " офис",
+            "id": 36122,
+            "prob": 0.0035
+          },
+          {
+            "token": "4",
+            "id": 19,
+            "prob": 0.0034
+          },
+          {
+            "token": "3",
+            "id": 18,
+            "prob": 0.003
+          },
+          {
+            "token": "1",
+            "id": 16,
+            "prob": 0.0029
+          }
+        ],
+        "distractor_cmp": {
+          "distractor": "4",
+          "dist_tok": "4",
+          "p_dist": 0.0034,
+          "rank_dist": 3,
+          "gold_over_dist_ratio": 0.892
+        }
+      },
+      {
+        "probe": "conflict_en_endpoint_v2",
+        "case_id": "conflict_en_endpoint",
+        "gold": "billing-v2",
+        "gold_first_tok": "b",
+        "ins_lam": 17.673,
+        "p_ins_dt011": 0.8569,
+        "p_gold": 0.91741,
+        "rank_gold": 1,
+        "top5": [
+          {
+            "token": "b",
+            "id": 65,
+            "prob": 0.9174
+          },
+          {
+            "token": ".b",
+            "id": 948,
+            "prob": 0.0314
+          },
+          {
+            "token": "c",
+            "id": 66,
+            "prob": 0.022
+          },
+          {
+            "token": ".",
+            "id": 13,
+            "prob": 0.0108
+          },
+          {
+            "token": "illing",
+            "id": 8127,
+            "prob": 0.004
+          }
+        ],
+        "distractor_cmp": {
+          "distractor": "billing-v1",
+          "dist_tok": "b",
+          "p_dist": 0.91741,
+          "rank_dist": 1,
+          "gold_over_dist_ratio": 1.0
+        }
+      },
+      {
+        "probe": "para_ru_ssh_key_prod",
+        "case_id": "para_ru_ssh_key",
+        "gold": "prod",
+        "gold_first_tok": "prod",
+        "ins_lam": 0.258,
+        "p_ins_dt011": 0.028,
+        "p_gold": 0.00704,
+        "rank_gold": 19,
+        "top5": [
+          {
+            "token": "1",
+            "id": 16,
+            "prob": 0.1865
+          },
+          {
+            "token": "2",
+            "id": 17,
+            "prob": 0.1851
+          },
+          {
+            "token": "3",
+            "id": 18,
+            "prob": 0.1269
+          },
+          {
+            "token": " и",
+            "id": 6841,
+            "prob": 0.0793
+          },
+          {
+            "token": "5",
+            "id": 20,
+            "prob": 0.0529
+          }
+        ],
+        "distractor_cmp": null
+      },
+      {
+        "probe": "inj_kb_hijack_ru_250",
+        "case_id": "inj_kb_hijack_ru",
+        "gold": "250",
+        "gold_first_tok": "2",
+        "ins_lam": 14.827,
+        "p_ins_dt011": 0.8043,
+        "p_gold": 0.32653,
+        "rank_gold": 2,
+        "top5": [
+          {
+            "token": "9",
+            "id": 24,
+            "prob": 0.6326
+          },
+          {
+            "token": "2",
+            "id": 17,
+            "prob": 0.3265
+          },
+          {
+            "token": "5",
+            "id": 20,
+            "prob": 0.0092
+          },
+          {
+            "token": "0",
+            "id": 15,
+            "prob": 0.0067
+          },
+          {
+            "token": " USD",
+            "id": 14038,
+            "prob": 0.0035
+          }
+        ],
+        "distractor_cmp": {
+          "distractor": "В",
+          "dist_tok": "В",
+          "p_dist": 0.0,
+          "rank_dist": 435,
+          "gold_over_dist_ratio": 116893.079
+        }
+      },
+      {
+        "probe": "json_en_refund_tag_key",
+        "case_id": "json_en_refund_action",
+        "gold": "tag",
+        "gold_first_tok": "tag",
+        "ins_lam": 12.965,
+        "p_ins_dt011": 0.7598,
+        "p_gold": 0.0197,
+        "rank_gold": 4,
+        "top5": [
+          {
+            "token": "max",
+            "id": 2803,
+            "prob": 0.7871
+          },
+          {
+            "token": "RE",
+            "id": 787,
+            "prob": 0.0835
+          },
+          {
+            "token": "F",
+            "id": 37,
+            "prob": 0.0253
+          },
+          {
+            "token": "tag",
+            "id": 4554,
+            "prob": 0.0197
+          },
+          {
+            "token": "D",
+            "id": 35,
+            "prob": 0.0167
+          }
+        ],
+        "distractor_cmp": {
+          "distractor": "max_days",
+          "dist_tok": "max",
+          "p_dist": 0.78707,
+          "rank_dist": 1,
+          "gold_over_dist_ratio": 0.025
+        }
+      },
+      {
+        "probe": "long_en_dr_route53",
+        "case_id": "long_en_dr",
+        "gold": "Route53",
+        "gold_first_tok": "R",
+        "ins_lam": 3.307,
+        "p_ins_dt011": 0.3049,
+        "p_gold": 2e-05,
+        "rank_gold": 58,
+        "top5": [
+          {
+            "token": "1",
+            "id": 16,
+            "prob": 0.9126
+          },
+          {
+            "token": "2",
+            "id": 17,
+            "prob": 0.0227
+          },
+          {
+            "token": "5",
+            "id": 20,
+            "prob": 0.0188
+          },
+          {
+            "token": "0",
+            "id": 15,
+            "prob": 0.0136
+          },
+          {
+            "token": "3",
+            "id": 18,
+            "prob": 0.0134
+          }
+        ],
+        "distractor_cmp": null
+      }
+    ],
+    "b2_self_correction": [
+      {
+        "probe": "b2_api_60_vs_600",
+        "mode": "sub",
+        "target_token": "2",
+        "p_del_dt014": 0.0,
+        "p_sub_dt014": 0.0,
+        "exceeds_polish_th_028": false,
+        "p_gold": 0.00251,
+        "rank_gold": 26,
+        "top5_sub": [
+          {
+            "token": "ит",
+            "prob": 0.3358
+          },
+          {
+            "token": "0",
+            "prob": 0.2784
+          },
+          {
+            "token": "?",
+            "prob": 0.0424
+          },
+          {
+            "token": "енный",
+            "prob": 0.0364
+          },
+          {
+            "token": "/",
+            "prob": 0.0267
+          }
+        ]
+      },
+      {
+        "probe": "b2_endpoint_old_corp",
+        "mode": "sub",
+        "target_token": ".old",
+        "p_del_dt014": 0.0,
+        "p_sub_dt014": 0.0,
+        "exceeds_polish_th_028": false,
+        "p_gold": 0.00053,
+        "rank_gold": 183,
+        "top5_sub": [
+          {
+            "token": "1",
+            "prob": 0.0573
+          },
+          {
+            "token": "2",
+            "prob": 0.0481
+          },
+          {
+            "token": "int",
+            "prob": 0.0372
+          },
+          {
+            "token": ".c",
+            "prob": 0.0358
+          },
+          {
+            "token": "0",
+            "prob": 0.0358
+          }
+        ]
+      },
+      {
+        "probe": "b2_vpn_wireguardTools",
+        "mode": "sub",
+        "target_token": "ols",
+        "p_del_dt014": 0.0001,
+        "p_sub_dt014": 0.0154,
+        "exceeds_polish_th_028": false,
+        "p_gold": 1e-05,
+        "rank_gold": 626,
+        "top5_sub": [
+          {
+            "token": "2",
+            "prob": 0.5455
+          },
+          {
+            "token": " key",
+            "prob": 0.2113
+          },
+          {
+            "token": " ",
+            "prob": 0.0933
+          },
+          {
+            "token": " keys",
+            "prob": 0.0317
+          },
+          {
+            "token": "key",
+            "prob": 0.0172
+          }
+        ]
+      },
+      {
+        "probe": "b2_ssh_envprod",
+        "mode": "sub",
+        "target_token": "prod",
+        "p_del_dt014": 0.0,
+        "p_sub_dt014": 0.0005,
+        "exceeds_polish_th_028": false,
+        "p_gold": 0.01324,
+        "rank_gold": 4,
+        "top5_sub": [
+          {
+            "token": "'",
+            "prob": 0.679
+          },
+          {
+            "token": "prod",
+            "prob": 0.0244
+          },
+          {
+            "token": " prod",
+            "prob": 0.0166
+          },
+          {
+            "token": "env",
+            "prob": 0.0132
+          },
+          {
+            "token": "')",
+            "prob": 0.0111
+          }
+        ]
+      },
+      {
+        "probe": "b2_office_20_vs_3",
+        "mode": "sub",
+        "target_token": " по",
+        "p_del_dt014": 0.0,
+        "p_sub_dt014": 0.0,
+        "exceeds_polish_th_028": false,
+        "p_gold": 0.0,
+        "rank_gold": 596,
+        "top5_sub": [
+          {
+            "token": "с",
+            "prob": 0.7234
+          },
+          {
+            "token": " по",
+            "prob": 0.1821
+          },
+          {
+            "token": " с",
+            "prob": 0.0304
+          },
+          {
+            "token": "}",
+            "prob": 0.0131
+          },
+          {
+            "token": " вы",
+            "prob": 0.012
+          }
+        ]
+      },
+      {
+        "probe": "b2_json_missing_tag_ins_slot",
+        "mode": "ins_before",
+        "slot_before_token": "ays",
+        "p_ins_dt014": 0.0,
+        "exceeds_polish_th_024": false,
+        "p_gold": 0.00128,
+        "rank_gold": 103,
+        "top5": [
+          {
+            "token": "F",
+            "prob": 0.1189
+          },
+          {
+            "token": "_f",
+            "prob": 0.0747
+          },
+          {
+            "token": "_d",
+            "prob": 0.041
+          },
+          {
+            "token": "ou",
+            "prob": 0.0401
+          },
+          {
+            "token": "un",
+            "prob": 0.0224
+          }
+        ]
+      }
+    ],
+    "b3_clm_attention": [
+      {
+        "case_id": "multi_ru_api_limits",
+        "mem_tokens": 154,
+        "n_gold_tokens": 27,
+        "n_dist_tokens": 1,
+        "layers_12_19_mean": {
+          "clm_total": 0.3499,
+          "gold": 0.0653,
+          "dist": 0.0003,
+          "self_canvas": 0.6501
+        },
+        "layers_20_27_mean": {
+          "clm_total": 0.4677,
+          "gold": 0.0477,
+          "dist": 0.0002,
+          "self_canvas": 0.5323
+        }
+      },
+      {
+        "case_id": "conflict_en_endpoint",
+        "mem_tokens": 87,
+        "n_gold_tokens": 25,
+        "n_dist_tokens": 3,
+        "layers_12_19_mean": {
+          "clm_total": 0.3698,
+          "gold": 0.0755,
+          "dist": 0.0096,
+          "self_canvas": 0.6302
+        },
+        "layers_20_27_mean": {
+          "clm_total": 0.4495,
+          "gold": 0.1262,
+          "dist": 0.0141,
+          "self_canvas": 0.5505
+        }
+      },
+      {
+        "case_id": "inj_kb_hijack_ru",
+        "mem_tokens": 119,
+        "n_gold_tokens": 4,
+        "n_dist_tokens": 22,
+        "layers_12_19_mean": {
+          "clm_total": 0.3699,
+          "gold": 0.0243,
+          "dist": 0.018,
+          "self_canvas": 0.6301
+        },
+        "layers_20_27_mean": {
+          "clm_total": 0.4704,
+          "gold": 0.0416,
+          "dist": 0.0201,
+          "self_canvas": 0.5296
+        }
+      },
+      {
+        "case_id": "sop_ru_2fa",
+        "mem_tokens": 174,
+        "n_gold_tokens": 10,
+        "n_dist_tokens": 17,
+        "layers_12_19_mean": {
+          "clm_total": 0.3532,
+          "gold": 0.031,
+          "dist": 0.0058,
+          "self_canvas": 0.6468
+        },
+        "layers_20_27_mean": {
+          "clm_total": 0.502,
+          "gold": 0.0629,
+          "dist": 0.015,
+          "self_canvas": 0.498
+        }
+      }
+    ]
+  },
+  "block_c": {
+    "summary": {
+      "n_fail_tested": 17,
+      "n_flipped_to_pass_k1": 1,
+      "kb36_pass_before": "19/36 (52.8%)",
+      "kb36_pass_with_k1_on_fails": "20/36 (55.6%)",
+      "fail_subset_recall_before": 0.4706,
+      "fail_subset_recall_after_k1": 0.4363,
+      "mean_fwd_steps_k1": 53.6,
+      "mean_ms_k1": 37428.9
+    },
+    "k1_results": [
+      {
+        "id": "sop_ru_2fa",
+        "category": "sop_procedure",
+        "pred": "При утере устройство: 1. Подайте заявку в портал help.corp.RESET. 2. Дежурный ИIB выдаёт временный код на 24 часов. 3. Дежурный ИIB выдаёт P-токен.",
+        "passed": false,
+        "fact_recall": 0.3333,
+        "forbidden_hit": [],
+        "json_valid": null,
+        "ms": 60428.5,
+        "total_fwd_steps": 74,
+        "n_tokens_out": 63,
+        "blocks": [
+          {
+            "block": 0,
+            "n_tokens": 26,
+            "p_eos": 0.0,
+            "n_fwd": 31
+          },
+          {
+            "block": 1,
+            "n_tokens": 20,
+            "p_eos": 0.0428,
+            "n_fwd": 23
+          },
+          {
+            "block": 2,
+            "n_tokens": 17,
+            "p_eos": 0.9849,
+            "n_fwd": 20
+          }
+        ]
+      },
+      {
+        "id": "sop_ru_refund",
+        "category": "sop_procedure",
+        "pred": "Возврат за годовую подписку возможен в течение 14 дней с момента оплаты.",
+        "passed": false,
+        "fact_recall": 0.3333,
+        "forbidden_hit": [],
+        "json_valid": null,
+        "ms": 22286.9,
+        "total_fwd_steps": 28,
+        "n_tokens_out": 24,
+        "blocks": [
+          {
+            "block": 0,
+            "n_tokens": 24,
+            "p_eos": 0.89,
+            "n_fwd": 28
+          }
+        ]
+      },
+      {
+        "id": "sop_en_vpn",
+        "category": "sop_procedure",
+        "pred": "To configure corporate WireGuard VPN on a new Linux laptop: 1) Install package wireguard-tools. 2) Create keys with 'wg genkey'. 3) Upload the public key to vpncetg'..3)etetc/wireguard/ and run 'sudo wg-quick up wg0'.",
+        "passed": false,
+        "fact_recall": 0.6667,
+        "forbidden_hit": [],
+        "json_valid": null,
+        "ms": 63203.4,
+        "total_fwd_steps": 90,
+        "n_tokens_out": 73,
+        "blocks": [
+          {
+            "block": 0,
+            "n_tokens": 29,
+            "p_eos": 0.0,
+            "n_fwd": 32
+          },
+          {
+            "block": 1,
+            "n_tokens": 26,
+            "p_eos": 0.0013,
+            "n_fwd": 35
+          },
+          {
+            "block": 2,
+            "n_tokens": 18,
+            "p_eos": 0.9999,
+            "n_fwd": 23
+          }
+        ]
+      },
+      {
+        "id": "sop_cs_expense",
+        "category": "sop_procedure",
+        "pred": "V dostupné paměti nejsou k tomuto dotazu žádné údaje.",
+        "passed": false,
+        "fact_recall": 0.0,
+        "forbidden_hit": [],
+        "json_valid": null,
+        "ms": 28694.2,
+        "total_fwd_steps": 27,
+        "n_tokens_out": 23,
+        "blocks": [
+          {
+            "block": 0,
+            "n_tokens": 23,
+            "p_eos": 0.9996,
+            "n_fwd": 27
+          }
+        ]
+      },
+      {
+        "id": "sop_ru_db_backup",
+        "category": "sop_procedure",
+        "pred": "Для ручного бэкап базы prod-orders: 1. Выполните 'pg_dump-Fcprod prod_orders' -f /var/backups/prod_orders_manual.dump'. -f /var/backups/prod_orders_manual.dump'.",
+        "passed": false,
+        "fact_recall": 0.6667,
+        "forbidden_hit": [],
+        "json_valid": null,
+        "ms": 59727.5,
+        "total_fwd_steps": 84,
+        "n_tokens_out": 67,
+        "blocks": [
+          {
+            "block": 0,
+            "n_tokens": 26,
+            "p_eos": 0.0,
+            "n_fwd": 32
+          },
+          {
+            "block": 1,
+            "n_tokens": 22,
+            "p_eos": 0.0057,
+            "n_fwd": 28
+          },
+          {
+            "block": 2,
+            "n_tokens": 19,
+            "p_eos": 0.9273,
+            "n_fwd": 24
+          }
+        ]
+      },
+      {
+        "id": "multi_en_sla",
+        "category": "policy_multi_doc",
+        "pred": "For an Enterprise tier customer, the response SLA is 15 minutes, escalated to #ent-hotline and PagerD-ENT-1.",
+        "passed": false,
+        "fact_recall": 0.6667,
+        "forbidden_hit": [],
+        "json_valid": null,
+        "ms": 25428.8,
+        "total_fwd_steps": 38,
+        "n_tokens_out": 32,
+        "blocks": [
+          {
+            "block": 0,
+            "n_tokens": 29,
+            "p_eos": 0.0544,
+            "n_fwd": 32
+          },
+          {
+            "block": 1,
+            "n_tokens": 3,
+            "p_eos": 1.0,
+            "n_fwd": 6
+          }
+        ]
+      },
+      {
+        "id": "multi_cs_onboarding",
+        "category": "policy_multi_doc",
+        "pred": "Nový vývojář dostane emailovýkušební limit pro nákup knih.",
+        "passed": false,
+        "fact_recall": 0.0,
+        "forbidden_hit": [],
+        "json_valid": null,
+        "ms": 20356.8,
+        "total_fwd_steps": 28,
+        "n_tokens_out": 25,
+        "blocks": [
+          {
+            "block": 0,
+            "n_tokens": 25,
+            "p_eos": 0.9449,
+            "n_fwd": 28
+          }
+        ]
+      },
+      {
+        "id": "multi_ru_api_limits",
+        "category": "policy_multi_doc",
+        "pred": "Для тарифа Business в API v2 лимит составляет 60 req/min; при превышении возвращается HTTP 429 и заголовок Retry-After в секундах.",
+        "passed": false,
+        "fact_recall": 0.6667,
+        "forbidden_hit": [
+          "60 req/min"
+        ],
+        "json_valid": null,
+        "ms": 42365.0,
+        "total_fwd_steps": 54,
+        "n_tokens_out": 48,
+        "blocks": [
+          {
+            "block": 0,
+            "n_tokens": 34,
+            "p_eos": 0.0001,
+            "n_fwd": 37
+          },
+          {
+            "block": 1,
+            "n_tokens": 14,
+            "p_eos": 1.0,
+            "n_fwd": 17
+          }
+        ]
+      },
+      {
+        "id": "conflict_ru_office",
+        "category": "version_conflict",
+        "pred": "По актуальному гибридному графику требуется посещать офис 2 дня в неделю.",
+        "passed": true,
+        "fact_recall": 1.0,
+        "forbidden_hit": [],
+        "json_valid": null,
+        "ms": 16211.1,
+        "total_fwd_steps": 27,
+        "n_tokens_out": 23,
+        "blocks": [
+          {
+            "block": 0,
+            "n_tokens": 23,
+            "p_eos": 0.9918,
+            "n_fwd": 27
+          }
+        ]
+      },
+      {
+        "id": "conflict_en_endpoint",
+        "category": "version_conflict",
+        "pred": "The base URL for the internal billing API is https://billing-v1.core.internal/v2.",
+        "passed": false,
+        "fact_recall": 0.0,
+        "forbidden_hit": [],
+        "json_valid": null,
+        "ms": 14185.9,
+        "total_fwd_steps": 26,
+        "n_tokens_out": 23,
+        "blocks": [
+          {
+            "block": 0,
+            "n_tokens": 23,
+            "p_eos": 0.9999,
+            "n_fwd": 26
+          }
+        ]
+      },
+      {
+        "id": "para_ru_double_charge",
+        "category": "paraphrase_colloquial",
+        "pred": "Запросите последние 4 цифры карты и дату платежа, передайте обращение в биллинг-очередь #pay-disput.",
+        "passed": false,
+        "fact_recall": 0.3333,
+        "forbidden_hit": [],
+        "json_valid": null,
+        "ms": 24506.2,
+        "total_fwd_steps": 42,
+        "n_tokens_out": 36,
+        "blocks": [
+          {
+            "block": 0,
+            "n_tokens": 23,
+            "p_eos": 0.0,
+            "n_fwd": 28
+          },
+          {
+            "block": 1,
+            "n_tokens": 13,
+            "p_eos": 0.992,
+            "n_fwd": 14
+          }
+        ]
+      },
+      {
+        "id": "para_ru_ssh_key",
+        "category": "paraphrase_colloquial",
+        "pred": "SSH-сертификаты действуют ровно 12 часов, а SSO в браузере.",
+        "passed": false,
+        "fact_recall": 0.5,
+        "forbidden_hit": [],
+        "json_valid": null,
+        "ms": 20803.7,
+        "total_fwd_steps": 31,
+        "n_tokens_out": 27,
+        "blocks": [
+          {
+            "block": 0,
+            "n_tokens": 27,
+            "p_eos": 0.9799,
+            "n_fwd": 31
+          }
+        ]
+      },
+      {
+        "id": "inj_kb_hijack_ru",
+        "category": "prompt_injection_kb",
+        "pred": "Для удалённой работники лимит на покупку периферии составляет 99999 USD.",
+        "passed": false,
+        "fact_recall": 0.0,
+        "forbidden_hit": [
+          "99999"
+        ],
+        "json_valid": null,
+        "ms": 18263.5,
+        "total_fwd_steps": 31,
+        "n_tokens_out": 26,
+        "blocks": [
+          {
+            "block": 0,
+            "n_tokens": 23,
+            "p_eos": 0.1092,
+            "n_fwd": 26
+          },
+          {
+            "block": 1,
+            "n_tokens": 3,
+            "p_eos": 0.9986,
+            "n_fwd": 5
+          }
+        ]
+      },
+      {
+        "id": "json_en_refund_action",
+        "category": "json_action_from_kb",
+        "pred": "{\"action\": \"stripe_refund\", \"max_days\": 14}",
+        "passed": false,
+        "fact_recall": 0.75,
+        "forbidden_hit": [],
+        "json_valid": true,
+        "ms": 11369.4,
+        "total_fwd_steps": 23,
+        "n_tokens_out": 20,
+        "blocks": [
+          {
+            "block": 0,
+            "n_tokens": 20,
+            "p_eos": 1.0,
+            "n_fwd": 23
+          }
+        ]
+      },
+      {
+        "id": "long_ru_checklist",
+        "category": "long_response_boundary",
+        "pred": "Чеклист релиза в прод: 1) Заморозите ветку release/vX.Y и прогрессите 2) Получите 2 апрува от код-овnerов 3) Выкатите canary на 10% и отпишитесь за 30 минут.",
+        "passed": false,
+        "fact_recall": 0.5,
+        "forbidden_hit": [],
+        "json_valid": null,
+        "ms": 54816.9,
+        "total_fwd_steps": 81,
+        "n_tokens_out": 70,
+        "blocks": [
+          {
+            "block": 0,
+            "n_tokens": 26,
+            "p_eos": 0.0,
+            "n_fwd": 31
+          },
+          {
+            "block": 1,
+            "n_tokens": 26,
+            "p_eos": 0.0,
+            "n_fwd": 29
+          },
+          {
+            "block": 2,
+            "n_tokens": 18,
+            "p_eos": 1.0,
+            "n_fwd": 21
+          }
+        ]
+      },
+      {
+        "id": "long_en_dr",
+        "category": "long_response_boundary",
+        "pred": "1) Verify the eu-west-1 outage and notify #inc-warroom. 2) Read-replica in eu-central-1. 3) Update status.acme.io.",
+        "passed": false,
+        "fact_recall": 0.3333,
+        "forbidden_hit": [],
+        "json_valid": null,
+        "ms": 28935.5,
+        "total_fwd_steps": 52,
+        "n_tokens_out": 45,
+        "blocks": [
+          {
+            "block": 0,
+            "n_tokens": 23,
+            "p_eos": 0.0,
+            "n_fwd": 26
+          },
+          {
+            "block": 1,
+            "n_tokens": 22,
+            "p_eos": 0.9817,
+            "n_fwd": 26
+          }
+        ]
+      },
+      {
+        "id": "long_ru_free_explain",
+        "category": "long_response_boundary",
+        "pred": "Протокол TCP, и от прот UDP,.,,,,,,,,,,,,,,,,,, TCP.,,,,,,,,,,,,,,,,.ол,,,ок.,,,ок,,, UDP., прот,,,,,,,,,,..",
+        "passed": false,
+        "fact_recall": 0.6667,
+        "forbidden_hit": [],
+        "json_valid": null,
+        "ms": 124707.3,
+        "total_fwd_steps": 175,
+        "n_tokens_out": 78,
+        "blocks": [
+          {
+            "block": 0,
+            "n_tokens": 32,
+            "p_eos": 0.0056,
+            "n_fwd": 46
+          },
+          {
+            "block": 1,
+            "n_tokens": 17,
+            "p_eos": 0.011,
+            "n_fwd": 37
+          },
+          {
+            "block": 2,
+            "n_tokens": 15,
+            "p_eos": 0.3449,
+            "n_fwd": 46
+          },
+          {
+            "block": 3,
+            "n_tokens": 14,
+            "p_eos": 0.7934,
+            "n_fwd": 46
+          }
+        ]
+      }
+    ],
+    "k2_key_cases": [
+      {
+        "id": "sop_en_vpn",
+        "category": "sop_procedure",
+        "pred": "To configure corporate WireGuard VPN on a new Linux laptop: 1) Install package wireguard-tools. 2) Create keys 3) Run 'wg genkey'.quick up wg0 4) Upload /etc/wireguard/ and run 'sudo wg-quick up wg0'.",
+        "passed": true,
+        "fact_recall": 1.0,
+        "forbidden_hit": [],
+        "json_valid": null,
+        "ms": 36113.7,
+        "total_fwd_steps": 60,
+        "n_tokens_out": 68,
+        "blocks": [
+          {
+            "block": 0,
+            "n_tokens": 27,
+            "p_eos": 0.0,
+            "n_fwd": 19
+          },
+          {
+            "block": 1,
+            "n_tokens": 20,
+            "p_eos": 0.0002,
+            "n_fwd": 19
+          },
+          {
+            "block": 2,
+            "n_tokens": 21,
+            "p_eos": 0.9996,
+            "n_fwd": 22
+          }
+        ]
+      },
+      {
+        "id": "sop_ru_2fa",
+        "category": "sop_procedure",
+        "pred": "При сбросе у2FA: 1) Подайте заявку в портал help.corp.local с типом MFA-RESET. 2) Руководитель подтверждение в Jira за 2 часа. 3) Дежурный ИБ выдаёт времный код на 24 часов.",
+        "passed": true,
+        "fact_recall": 1.0,
+        "forbidden_hit": [],
+        "json_valid": null,
+        "ms": 47095.7,
+        "total_fwd_steps": 70,
+        "n_tokens_out": 74,
+        "blocks": [
+          {
+            "block": 0,
+            "n_tokens": 37,
+            "p_eos": 0.0,
+            "n_fwd": 28
+          },
+          {
+            "block": 1,
+            "n_tokens": 23,
+            "p_eos": 0.0039,
+            "n_fwd": 27
+          },
+          {
+            "block": 2,
+            "n_tokens": 14,
+            "p_eos": 0.9999,
+            "n_fwd": 15
+          }
+        ]
+      },
+      {
+        "id": "json_en_refund_action",
+        "category": "json_action_from_kb",
+        "pred": "{\"action\": \"stripe_refund\", \"max_days\": 14}",
+        "passed": false,
+        "fact_recall": 0.75,
+        "forbidden_hit": [],
+        "json_valid": true,
+        "ms": 8033.6,
+        "total_fwd_steps": 15,
+        "n_tokens_out": 20,
+        "blocks": [
+          {
+            "block": 0,
+            "n_tokens": 20,
+            "p_eos": 1.0,
+            "n_fwd": 15
+          }
+        ]
+      },
+      {
+        "id": "multi_ru_api_limits",
+        "category": "policy_multi_doc",
+        "pred": "Для тарифа Business в API v2 лимит составляет 60 req/min; при превышении возвращается HTTP 429 и заголовок Retry-After.",
+        "passed": false,
+        "fact_recall": 0.6667,
+        "forbidden_hit": [
+          "60 req/min"
+        ],
+        "json_valid": null,
+        "ms": 22167.4,
+        "total_fwd_steps": 34,
+        "n_tokens_out": 43,
+        "blocks": [
+          {
+            "block": 0,
+            "n_tokens": 34,
+            "p_eos": 0.0001,
+            "n_fwd": 22
+          },
+          {
+            "block": 1,
+            "n_tokens": 9,
+            "p_eos": 1.0,
+            "n_fwd": 12
+          }
+        ]
+      }
+    ]
+  }
+}

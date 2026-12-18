@@ -1802,13 +1802,14 @@
       "status": "accepted"
     },
     "decisions/166_plan_e_architecture_and_poc_validation_go_for_kaggle.md": {
-      "description": "ADR 166: Plan E Architecture (437.7M Split-Backbone Edit Flows + Unified KV-Sidecar CLM) and PoC 1–15 Go-For-Kaggle Validation (accepted)",
+      "description": "ADR 166: Plan E Architecture (437.7M Split-Backbone Edit Flows + Unified KV-Sidecar CLM) and PoC 1–15 Go-For-Kaggle Validation (Superseded by ADR 172)",
       "covers": [
         "Architecture Decisions"
       ],
       "depends_on": [],
       "summary": "ADR 166: Plan E Architecture (437.7M Split-Backbone Edit Flows + Unified KV-Sidecar CLM) and PoC 1–15 Go-For-Kaggle Validation",
-      "status": "accepted"
+      "status": "superseded",
+      "superseded_by": "172"
     },
     "decisions/167_plan_e_v1_run1_step30000_training_and_benchmark_audit.md": {
       "description": "ADR 167: Plan E v1 Run 1 (Steps 0–30,000): Production Kaggle Training, §5 Benchmark & INT4 Quantization Audit (accepted)",
@@ -1847,12 +1848,22 @@
       "status": "accepted"
     },
     "decisions/171_plan_e_v2_5_word_internal_ar_morph_noise_wsd_cooldown.md": {
-      "description": "ADR 171: Plan E v2.5 Run 4 Preparation (Steps 42k–48k): Word-Internal AR, Morphological SUB/DEL, WSD Cooldown & Dataset v2.5 (accepted)",
+      "description": "ADR 171: Plan E v2.5 Run 4 Preparation (Steps 42k–48k): Word-Internal AR, Morphological SUB/DEL, WSD Cooldown & Dataset v2.5 (Superseded by ADR 172)",
       "covers": [
         "Architecture Decisions"
       ],
       "depends_on": [],
       "summary": "ADR 171: Plan E v2.5 Run 4 Preparation (Steps 42k–48k): Word-Internal AR, Morphological SUB/DEL, WSD Cooldown & Dataset v2.5",
+      "status": "superseded",
+      "superseded_by": "172"
+    },
+    "decisions/172_plan_e_closure_and_transition_to_plan_f.md": {
+      "description": "ADR 172: Plan E Closure (v2.5 step_48000 Audit & 3-Factor Diagnostics) and Transition to Plan F (Gemma 4 E2B Sparse-Looped AR + MTP/Speculative) (accepted)",
+      "covers": [
+        "Architecture Decisions"
+      ],
+      "depends_on": [],
+      "summary": "ADR 172: Plan E Closure (v2.5 step_48000 Audit & 3-Factor Diagnostics) and Transition to Plan F (Gemma 4 E2B Sparse-Looped AR + MTP/Speculative)",
       "status": "accepted"
     }
   },

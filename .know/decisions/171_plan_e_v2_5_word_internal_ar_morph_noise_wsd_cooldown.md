@@ -1,8 +1,12 @@
 <!-- created: 2026-12-17 -->
-<!-- status: accepted -->
+<!-- status: superseded -->
+<!-- superseded_by: 172 -->
 # ADR 171: Plan E v2.5 Run 4 Preparation (Steps 42k–48k): Word-Internal AR, Morphological SUB/DEL, WSD Cooldown & Dataset v2.5
 
-**Status**: accepted  
+> [!WARNING]
+> **This ADR is superseded by [ADR 172: Plan E Closure (v2.5 step_48000 Audit & 3-Factor Diagnostics) and Transition to Plan F (Gemma 4 E2B Sparse-Looped AR + MTP/Speculative)](./172_plan_e_closure_and_transition_to_plan_f.md).**
+
+**Status**: Superseded by [ADR 172](./172_plan_e_closure_and_transition_to_plan_f.md)
 **Date**: 2026-12-17  
 **Git Commit**: `9625b2a` (branch: `main`)  
 **Author**: Bogdan Buliakov  

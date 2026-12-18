@@ -1,8 +1,12 @@
 <!-- created: 2026-12-16 -->
-<!-- status: accepted -->
+<!-- status: superseded -->
+<!-- superseded_by: 172 -->
 # ADR 166: Plan E Architecture (437.7M Split-Backbone Edit Flows + Unified KV-Sidecar CLM) and PoC 1–15 Go-For-Kaggle Validation
 
-**Status**: accepted  
+> [!WARNING]
+> **This ADR is superseded by [ADR 172: Plan E Closure (v2.5 step_48000 Audit & 3-Factor Diagnostics) and Transition to Plan F (Gemma 4 E2B Sparse-Looped AR + MTP/Speculative)](./172_plan_e_closure_and_transition_to_plan_f.md).**
+
+**Status**: Superseded by [ADR 172](./172_plan_e_closure_and_transition_to_plan_f.md)
 **Date**: 2026-12-16  
 **Git Commit**: `0cd1f0c` (branch: `main`)  
 **Author**: Bogdan Buliakov  
