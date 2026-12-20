@@ -1,0 +1,39 @@
+{
+  "stage": "stage0",
+  "mode": "synthetic",
+  "config_hash": "9216d7a835ba4346",
+  "tokenizer": {
+    "tokenizer_source": "synthetic",
+    "tokenizer_hash": "59b5effedd333c82",
+    "vocab_size": 4096,
+    "num_entries": 4096
+  },
+  "s_bank_path": "experiments\\Plan D\\output\\stage0_smoke\\s_bank_zca.pt",
+  "partition_path": "experiments\\Plan D\\output\\stage0_smoke\\outlier_c2f_partition.pt",
+  "smoke_shard_manifest": "experiments\\Plan D\\output\\stage0_smoke\\smoke_shards\\manifest.json",
+  "zca_shape": [
+    4096,
+    96
+  ],
+  "partition_geom": {
+    "V": 4096,
+    "D": 256,
+    "H_req": 512,
+    "H_eff": 828,
+    "K_init": 600,
+    "K_eff": 621,
+    "M_max": 24,
+    "tau_cos": 0.45,
+    "rounds": 2,
+    "stage1_size": 1449,
+    "promoted_singletons": 316,
+    "mean_sz": 5.26,
+    "p95_sz": 13.0,
+    "max_sz": 19,
+    "min_cos": 0.161,
+    "p10_cos": 0.302,
+    "p50_cos": 0.454,
+    "build_sec": 0.62
+  },
+  "elapsed_sec": 0.86
+}

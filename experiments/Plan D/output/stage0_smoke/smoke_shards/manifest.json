@@ -1,0 +1,24 @@
+{
+  "format_version": 1,
+  "dtype": "uint32_le",
+  "tokenizer_name": "synthetic",
+  "tokenizer_hash": "59b5effedd333c82",
+  "vocab_size": 4096,
+  "tokens_per_shard": 16384,
+  "total_tokens": 32768,
+  "num_shards": 2,
+  "shards": [
+    {
+      "file": "shard_00000_mix.bin",
+      "num_tokens": 16384,
+      "lang": "mix",
+      "sha256_prefix": "63e775301406"
+    },
+    {
+      "file": "shard_00001_mix.bin",
+      "num_tokens": 16384,
+      "lang": "mix",
+      "sha256_prefix": "c4fc0624167a"
+    }
+  ]
+}

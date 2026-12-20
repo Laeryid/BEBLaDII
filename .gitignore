@@ -36,6 +36,7 @@ data/**
 !storage/components/plan B/void_token.pt
 !storage/components/sep_concept.pt
 !storage/components/void_concept.pt
+!experiments/Plan D/output/stage0_tekken_v1/*.pt
 
 # Keys
 .keys/*

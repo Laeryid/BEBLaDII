@@ -1,0 +1,39 @@
+{
+  "stage": "stage0",
+  "mode": "synthetic",
+  "config_hash": "9198253a30007629",
+  "tokenizer": {
+    "tokenizer_source": "storage\\components\\tokenizer",
+    "tokenizer_hash": "ff9097090424c719",
+    "vocab_size": 131072,
+    "num_entries": 131072
+  },
+  "s_bank_path": "experiments\\Plan D\\output\\stage0_tekken_v1\\s_bank_zca.pt",
+  "partition_path": "experiments\\Plan D\\output\\stage0_tekken_v1\\outlier_c2f_partition.pt",
+  "smoke_shard_manifest": null,
+  "zca_shape": [
+    131072,
+    96
+  ],
+  "partition_geom": {
+    "V": 131072,
+    "D": 256,
+    "H_req": 10000,
+    "H_eff": 16812,
+    "K_init": 18000,
+    "K_eff": 21411,
+    "M_max": 24,
+    "tau_cos": 0.45,
+    "rounds": 2,
+    "stage1_size": 38223,
+    "promoted_singletons": 6812,
+    "mean_sz": 5.34,
+    "p95_sz": 14.0,
+    "max_sz": 23,
+    "min_cos": 0.212,
+    "p10_cos": 0.333,
+    "p50_cos": 0.509,
+    "build_sec": 249.39
+  },
+  "elapsed_sec": 254.94
+}
