@@ -38,9 +38,13 @@ from storage.components.plan_d import (  # noqa: E402
     ShardCursorReader,
     VariantBConfig,
     compute_config_hash,
+    download_from_gcs,
+    init_wandb_safe,
     load_partition,
     load_portable_checkpoint,
     save_portable_checkpoint,
+    setup_cloud_secrets,
+    sync_to_gcs,
 )
 
 
@@ -66,6 +70,10 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--save-every", type=int, default=200)
     p.add_argument("--max-minutes", type=float, default=0.0, help="Graceful stop before session limit")
     p.add_argument("--resume", type=str, default="none", help="'none', 'auto', or path to .pt ckpt")
+    p.add_argument("--gcs-ckpt-dir", type=str, default="", help="Optional gs://bucket/prefix for checkpoint sync")
+    p.add_argument("--wandb-project", type=str, default="", help="Optional W&B project name")
+    p.add_argument("--wandb-run-name", type=str, default="", help="Optional W&B run name")
+    p.add_argument("--wandb-run-id", type=str, default="", help="Optional W&B run id for resume across sessions")
     p.add_argument("--seed", type=int, default=42)
     return p.parse_args()
 
@@ -133,8 +141,21 @@ def main() -> None:
         torch.cuda.manual_seed_all(args.seed + rank)
 
     out_dir = Path(args.out_dir)
+    cloud_state = {"has_wandb_key": False, "has_gcp_creds": False}
     if is_main:
         out_dir.mkdir(parents=True, exist_ok=True)
+        if args.gcs_ckpt_dir or args.wandb_project:
+            cloud_state = setup_cloud_secrets()
+            print(f"[cloud] {cloud_state}", flush=True)
+
+    # Pull latest.pt from GCS on rank 0 before all ranks resume
+    if is_main and args.resume == "auto" and args.gcs_ckpt_dir:
+        local_latest = out_dir / "latest.pt"
+        if not local_latest.exists():
+            gcs_latest = args.gcs_ckpt_dir.rstrip("/") + "/latest.pt"
+            download_from_gcs(gcs_latest, local_latest)
+    if backend == "cuda_ddp":
+        dist.barrier()
 
     stage0_dir = Path(args.stage0_dir)
     s0_manifest = json.loads((stage0_dir / "stage0_manifest.json").read_text(encoding="utf-8"))
@@ -204,22 +225,28 @@ def main() -> None:
     scaler = torch.amp.GradScaler("cuda", enabled=(use_amp and args.precision == "fp16"))
 
     log_path = out_dir / "train_metrics.jsonl"
+    wb_run = None
     if is_main:
-        print(
-            json.dumps(
-                {
-                    "backend": backend,
-                    "world_size": world_size,
-                    "precision": args.precision,
-                    "preset": args.preset,
-                    "config_hash": cfg_hash,
-                    "params": pcount,
-                    "stage1_size": int(s0_manifest["partition_geom"]["stage1_size"]),
-                    "global_batch_seqs": args.micro_batch * args.grad_accum * world_size,
-                    "tokens_per_step": args.micro_batch * args.grad_accum * world_size * cfg.seq_len,
-                },
-                ensure_ascii=False,
-            )
+        wb_config = {
+            "backend": backend,
+            "world_size": world_size,
+            "precision": args.precision,
+            "preset": args.preset,
+            "config_hash": cfg_hash,
+            "params": pcount,
+            "stage1_size": int(s0_manifest["partition_geom"]["stage1_size"]),
+            "global_batch_seqs": args.micro_batch * args.grad_accum * world_size,
+            "tokens_per_step": args.micro_batch * args.grad_accum * world_size * cfg.seq_len,
+            "lr": args.lr,
+            "seq_len": cfg.seq_len,
+            "gcs_ckpt_dir": args.gcs_ckpt_dir,
+        }
+        print(json.dumps(wb_config, ensure_ascii=False))
+        wb_run = init_wandb_safe(
+            project=args.wandb_project,
+            run_name=args.wandb_run_name or f"{args.preset}_{backend}",
+            run_id=args.wandb_run_id or f"pland_{args.preset}_{cfg_hash[:8]}",
+            config=wb_config,
         )
 
     t_start = time.perf_counter()
@@ -311,11 +338,14 @@ def main() -> None:
             print(json.dumps(row, ensure_ascii=False), flush=True)
             with log_path.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(row, ensure_ascii=False) + "\n")
+            if wb_run is not None:
+                wb_metrics = {k: v for k, v in row.items() if isinstance(v, (int, float))}
+                wb_run.log(wb_metrics, step=global_step)
             t_log = now
             tok_since_log = 0
 
         if is_main and (global_step % args.save_every == 0):
-            save_portable_checkpoint(
+            ckpt_p = save_portable_checkpoint(
                 out_dir / "latest.pt",
                 model=train_model,
                 optimizer=optimizer,
@@ -326,9 +356,13 @@ def main() -> None:
                 config_hash=cfg_hash,
                 meta={"preset": args.preset, "backend": backend},
             )
+            if args.gcs_ckpt_dir:
+                sync_to_gcs(ckpt_p, args.gcs_ckpt_dir)
+                if log_path.exists():
+                    sync_to_gcs(log_path, args.gcs_ckpt_dir)
 
     if is_main:
-        save_portable_checkpoint(
+        ckpt_p = save_portable_checkpoint(
             out_dir / "latest.pt",
             model=train_model,
             optimizer=optimizer,
@@ -339,6 +373,12 @@ def main() -> None:
             config_hash=cfg_hash,
             meta={"preset": args.preset, "backend": backend, "stop_reason": stop_reason},
         )
+        if args.gcs_ckpt_dir:
+            sync_to_gcs(ckpt_p, args.gcs_ckpt_dir)
+            if log_path.exists():
+                sync_to_gcs(log_path, args.gcs_ckpt_dir)
+        if wb_run is not None:
+            wb_run.finish()
         print(
             f"[done] reason={stop_reason} step={global_step} tokens_seen={tokens_seen} "
             f"elapsed_s={round(time.perf_counter() - t_start, 2)}"

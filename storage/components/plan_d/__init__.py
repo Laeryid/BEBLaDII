@@ -7,6 +7,12 @@ from .checkpoint_io import (
     strip_state_dict_prefixes,
     unwrap_model,
 )
+from .cloud_io import (
+    download_from_gcs,
+    init_wandb_safe,
+    setup_cloud_secrets,
+    sync_to_gcs,
+)
 from .model_variant_b import PRESET_CONFIGS, PlanDVariantBModel, VariantBConfig
 from .outlier_c2f_lm_head import (
     OutlierC2FLMHead,
@@ -35,14 +41,18 @@ __all__ = [
     "VariantBConfig",
     "build_outlier_c2f_partition",
     "compute_config_hash",
+    "download_from_gcs",
     "hash_tokenizer_vocab",
+    "init_wandb_safe",
     "load_partition",
     "load_portable_checkpoint",
     "load_shard_manifest",
     "outlier_recluster_np",
     "save_partition",
     "save_portable_checkpoint",
+    "setup_cloud_secrets",
     "spherical_kmeans_np",
     "strip_state_dict_prefixes",
+    "sync_to_gcs",
     "unwrap_model",
 ]
