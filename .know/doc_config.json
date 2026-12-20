@@ -1865,6 +1865,25 @@
       "depends_on": [],
       "summary": "ADR 172: Plan E Closure (v2.5 step_48000 Audit & 3-Factor Diagnostics) and Transition to Plan F (Gemma 4 E2B Sparse-Looped AR + MTP/Speculative)",
       "status": "accepted"
+    },
+    "decisions/173_plan_f_final_model_format_top20_int8_pld_cascade_mtp.md": {
+      "description": "ADR 173: Plan F Final Model Format: Gemma 4 E2B Top20 INT8 + PLD and Cascade MTP K=4 (Superseded by ADR 174)",
+      "covers": [
+        "Architecture Decisions"
+      ],
+      "depends_on": [],
+      "summary": "ADR 173: Plan F Final Model Format: Gemma 4 E2B Top20 INT8 + PLD and Cascade MTP K=4",
+      "status": "superseded",
+      "superseded_by": "174"
+    },
+    "decisions/174_plan_f_closure_and_plan_d_new_pocs_roadmap.md": {
+      "description": "ADR 174: Plan F Closure (Gemma 4 E2B Results Summary) and Plan D New PoC Roadmap (Error Detection & Adaptive C2F Softmax 131K) (accepted)",
+      "covers": [
+        "Architecture Decisions"
+      ],
+      "depends_on": [],
+      "summary": "ADR 174: Plan F Closure (Gemma 4 E2B Results Summary) and Plan D New PoC Roadmap (Error Detection & Adaptive C2F Softmax 131K)",
+      "status": "accepted"
     }
   },
   "knowledge_system": {

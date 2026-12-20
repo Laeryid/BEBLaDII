@@ -1,0 +1,114 @@
+{
+  "openvino_version": "2026.1.0-21367-63e31528c62-releases/2026/1",
+  "nncf_version": "3.0.0",
+  "devices": [
+    "CPU",
+    "GPU"
+  ],
+  "modes": {
+    "int8": {
+      "mode": "int8",
+      "group_size": -1,
+      "seq": {
+        "L1": {
+          "CPU": {
+            "compile_s": 4.5,
+            "median_ms": 97.6,
+            "p90_ms": 128.0,
+            "rss_mb": 2723.0
+          },
+          "GPU": {
+            "compile_s": 11.8,
+            "median_ms": 66.2,
+            "p90_ms": 66.9,
+            "rss_mb": 3499.0
+          }
+        },
+        "L5": {
+          "CPU": {
+            "compile_s": 3.1,
+            "median_ms": 45.8,
+            "p90_ms": 57.4,
+            "rss_mb": 2798.0
+          },
+          "GPU": {
+            "compile_s": 8.1,
+            "median_ms": 66.7,
+            "p90_ms": 67.6,
+            "rss_mb": 3063.0
+          }
+        }
+      },
+      "disk_xml_mb": 0.56,
+      "disk_bin_mb": 1241.0,
+      "throughput_proj": {
+        "CPU": {
+          "ar_L1_tok_s": 10.25,
+          "cascade_mtp_k4_tok_s": 36.65,
+          "cascade_mtp_k4_speedup": 3.58,
+          "pld_cascade_mtp_k4_tok_s": 53.88,
+          "pld_cascade_mtp_k4_speedup": 5.26
+        },
+        "GPU": {
+          "ar_L1_tok_s": 15.11,
+          "cascade_mtp_k4_tok_s": 25.1,
+          "cascade_mtp_k4_speedup": 1.66,
+          "pld_cascade_mtp_k4_tok_s": 36.94,
+          "pld_cascade_mtp_k4_speedup": 2.45
+        }
+      }
+    },
+    "int4_g32": {
+      "mode": "int4_g32",
+      "group_size": 32,
+      "seq": {
+        "L1": {
+          "CPU": {
+            "compile_s": 9.5,
+            "median_ms": 30.2,
+            "p90_ms": 34.2,
+            "rss_mb": 1984.0
+          },
+          "GPU": {
+            "compile_s": 8.0,
+            "median_ms": 29.2,
+            "p90_ms": 33.2,
+            "rss_mb": 2008.0
+          }
+        },
+        "L5": {
+          "CPU": {
+            "compile_s": 7.8,
+            "median_ms": 52.1,
+            "p90_ms": 54.0,
+            "rss_mb": 1961.0
+          },
+          "GPU": {
+            "compile_s": 8.1,
+            "median_ms": 44.5,
+            "p90_ms": 46.1,
+            "rss_mb": 2029.0
+          }
+        }
+      },
+      "disk_xml_mb": 0.75,
+      "disk_bin_mb": 697.4,
+      "throughput_proj": {
+        "CPU": {
+          "ar_L1_tok_s": 33.11,
+          "cascade_mtp_k4_tok_s": 32.53,
+          "cascade_mtp_k4_speedup": 0.98,
+          "pld_cascade_mtp_k4_tok_s": 47.65,
+          "pld_cascade_mtp_k4_speedup": 1.44
+        },
+        "GPU": {
+          "ar_L1_tok_s": 34.25,
+          "cascade_mtp_k4_tok_s": 36.14,
+          "cascade_mtp_k4_speedup": 1.06,
+          "pld_cascade_mtp_k4_tok_s": 53.99,
+          "pld_cascade_mtp_k4_speedup": 1.58
+        }
+      }
+    }
+  }
+}

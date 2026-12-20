@@ -1,0 +1,88 @@
+{
+  "microbench": [
+    {
+      "name": "full_152k",
+      "device": "cpu",
+      "dtype": "torch.float32",
+      "stage1_rows": 151936,
+      "stage2_rows": 0,
+      "hit_rate": 0.0,
+      "ms_stage1": 23.498,
+      "ms_stage2": 0.0,
+      "ms_effective": 23.498,
+      "speedup_vs_full152k": 1.0
+    },
+    {
+      "name": "full_131k_tekken",
+      "device": "cpu",
+      "dtype": "torch.float32",
+      "stage1_rows": 131072,
+      "stage2_rows": 0,
+      "hit_rate": 0.0,
+      "ms_stage1": 26.5801,
+      "ms_stage2": 0.0,
+      "ms_effective": 26.5801,
+      "speedup_vs_full152k": 0.88
+    },
+    {
+      "name": "H24k_K2k_c54_r1_10pct",
+      "device": "cpu",
+      "dtype": "torch.float32",
+      "stage1_rows": 26000,
+      "stage2_rows": 64,
+      "hit_rate": 0.1,
+      "ms_stage1": 7.7407,
+      "ms_stage2": 1.4736,
+      "ms_effective": 7.888,
+      "speedup_vs_full152k": 2.98
+    },
+    {
+      "name": "H24k_K2k_c54_r3_25pct",
+      "device": "cpu",
+      "dtype": "torch.float32",
+      "stage1_rows": 26000,
+      "stage2_rows": 192,
+      "hit_rate": 0.25,
+      "ms_stage1": 8.8328,
+      "ms_stage2": 0.7017,
+      "ms_effective": 9.0082,
+      "speedup_vs_full152k": 2.61
+    },
+    {
+      "name": "H24k_K4k_c32_r1_10pct",
+      "device": "cpu",
+      "dtype": "torch.float32",
+      "stage1_rows": 28000,
+      "stage2_rows": 32,
+      "hit_rate": 0.1,
+      "ms_stage1": 6.8768,
+      "ms_stage2": 0.0367,
+      "ms_effective": 6.8804,
+      "speedup_vs_full152k": 3.42
+    },
+    {
+      "name": "H24k_K10k_c13_r1_10pct",
+      "device": "cpu",
+      "dtype": "torch.float32",
+      "stage1_rows": 34000,
+      "stage2_rows": 13,
+      "hit_rate": 0.1,
+      "ms_stage1": 10.5368,
+      "ms_stage2": 0.0153,
+      "ms_effective": 10.5384,
+      "speedup_vs_full152k": 2.23
+    },
+    {
+      "name": "H10k_K20k_c7_r1_20pct",
+      "device": "cpu",
+      "dtype": "torch.float32",
+      "stage1_rows": 30000,
+      "stage2_rows": 7,
+      "hit_rate": 0.2,
+      "ms_stage1": 8.9355,
+      "ms_stage2": 0.0164,
+      "ms_effective": 8.9387,
+      "speedup_vs_full152k": 2.63
+    }
+  ]
+}

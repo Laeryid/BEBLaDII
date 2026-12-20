@@ -49,6 +49,8 @@ def parse_args() -> tuple[argparse.Namespace, List[str]]:
     p.add_argument("--fallback-gpu", type=str, default="A100", choices=["", "T4", "L4", "A100"])
     p.add_argument("--auth", type=str, default="oauth2", choices=["oauth2", "adc"])
     p.add_argument("--timeout", type=int, default=5400)
+    p.add_argument("--retries", type=int, default=1, help="Number of VM allocation attempts")
+    p.add_argument("--retry-base-sec", type=int, default=30, help="Base backoff seconds (doubled on each retry)")
     p.add_argument("--download-extra", type=str, nargs="*", default=[], help="Extra remote files (remote_path:local_filename)")
     return p.parse_known_args()
 
@@ -68,15 +70,22 @@ def main() -> None:
         gpu_plan = [args.gpu]
         if args.fallback_gpu and args.fallback_gpu != args.gpu:
             gpu_plan.append(args.fallback_gpu)
-        for target_gpu in gpu_plan:
-            print(f"[PlanF Launcher] Trying GPU={target_gpu}...", flush=True)
-            rc = _run(_colab_cmd(args.auth, "new", "-s", session_name, "--gpu", target_gpu), check=False)
-            if rc == 0:
-                created = True
-                chosen_gpu = target_gpu
+        for attempt in range(1, max(1, args.retries) + 1):
+            for target_gpu in gpu_plan:
+                print(f"[PlanF Launcher] Attempt {attempt}/{args.retries}: Trying GPU={target_gpu}...", flush=True)
+                rc = _run(_colab_cmd(args.auth, "new", "-s", session_name, "--gpu", target_gpu), check=False)
+                if rc == 0:
+                    created = True
+                    chosen_gpu = target_gpu
+                    break
+            if created:
                 break
+            if attempt < args.retries:
+                wait_sec = args.retry_base_sec * (2 ** (attempt - 1))
+                print(f"[PlanF Launcher] Allocation failed; waiting {wait_sec}s before retry {attempt + 1}/{args.retries}...", flush=True)
+                time.sleep(wait_sec)
         if not created:
-            raise RuntimeError(f"Failed to allocate Colab VM (tried: {gpu_plan})")
+            raise RuntimeError(f"Failed to allocate Colab VM after {args.retries} attempts (tried: {gpu_plan})")
 
         _run(_colab_cmd(args.auth, "upload", "-s", session_name, str(poc_script), f"/content/{poc_script.name}"))
         for ef in args.extra_files:

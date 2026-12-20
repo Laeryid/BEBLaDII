@@ -1,0 +1,50 @@
+{
+  "status": "done",
+  "mode": "colab",
+  "duration_sec": 1398.6,
+  "bundle_dir": "/content/planf_int8_bundle",
+  "files": {
+    "body_int8_mb": 1792.31,
+    "ple_emb_int8_mb": 502.44,
+    "cmtp_fp16_mb": 54.01,
+    "tokenizer_tar_mb": 0.56,
+    "total_mb": 2349.32,
+    "parity_check_mb": 0.015
+  },
+  "bf16_kb36_pass": 0.8333,
+  "int8_ar_kb36_pass": 0.8056,
+  "int8_pld_cmtp_k4": {
+    "k_draft": 4,
+    "use_pld": true,
+    "total_tokens": 1400,
+    "total_verify_steps": 548,
+    "mean_accepted_len": 2.555,
+    "draft_accept_rate": 0.397,
+    "pld_hits": 208,
+    "total_ms": 51173.7,
+    "draft_ms": 1477.3,
+    "verify_ms": 44900.5,
+    "draft_time_share": 0.0289,
+    "tok_per_sec": 27.36,
+    "speedup_vs_ar": 2.228,
+    "exact_match_count": 33,
+    "total_cases": 36
+  },
+  "bf16_pld_cmtp_k4": {
+    "k_draft": 4,
+    "use_pld": true,
+    "total_tokens": 1409,
+    "total_verify_steps": 547,
+    "mean_accepted_len": 2.576,
+    "draft_accept_rate": 0.4018,
+    "pld_hits": 210,
+    "total_ms": 50810.7,
+    "draft_ms": 1461.0,
+    "verify_ms": 44592.5,
+    "draft_time_share": 0.0288,
+    "tok_per_sec": 27.73,
+    "speedup_vs_ar": 2.233,
+    "exact_match_count": 33,
+    "total_cases": 36
+  }
+}

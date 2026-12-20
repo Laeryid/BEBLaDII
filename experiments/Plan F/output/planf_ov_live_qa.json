@@ -1,0 +1,110 @@
+{
+  "parity": {
+    "cases": [
+      {
+        "id": "sop_ru_2fa",
+        "h_cos_sim": 0.999786,
+        "ref_next_tok": 11199,
+        "got_next_tok": 11199,
+        "top1_match": true,
+        "top10_overlap": 10,
+        "ref_cmtp": [
+          22269,
+          9652,
+          19031,
+          23654
+        ],
+        "got_cmtp": [
+          22269,
+          9652,
+          19031,
+          23654
+        ],
+        "cmtp_match": true
+      },
+      {
+        "id": "sop_ru_refund",
+        "h_cos_sim": 0.999923,
+        "ref_next_tok": 22921,
+        "got_next_tok": 22921,
+        "top1_match": true,
+        "top10_overlap": 9,
+        "ref_cmtp": [
+          24761,
+          1311,
+          24642,
+          24938
+        ],
+        "got_cmtp": [
+          24761,
+          1311,
+          24642,
+          24938
+        ],
+        "cmtp_match": true
+      }
+    ],
+    "all_top1_match": true
+  },
+  "ov_device": "CPU",
+  "n_qa": 4,
+  "qa_pass_rate": 0.5,
+  "exact_parity_rate": 1.0,
+  "mean_accepted_len": 2.471,
+  "overall_speedup": 2.03,
+  "pld_hits": 34,
+  "rows": [
+    {
+      "id": "sop_ru_2fa",
+      "lang": "ru",
+      "passed": true,
+      "exact_parity": true,
+      "ar_ms": 109823.6,
+      "sp_ms": 52177.2,
+      "speedup": 2.1,
+      "tokens": 48,
+      "verify_steps": 20,
+      "pld_hits": 10,
+      "answer_preview": "Введите заявку в help.corp.local с типом MFA-RESET. Руководитель подтвердит личность в Jira за 2 часа, а дежурный ИБ выдаст временный код на 24 часа"
+    },
+    {
+      "id": "sop_ru_refund",
+      "lang": "ru",
+      "passed": false,
+      "exact_parity": true,
+      "ar_ms": 54560.0,
+      "sp_ms": 42683.0,
+      "speedup": 1.28,
+      "tokens": 24,
+      "verify_steps": 16,
+      "pld_hits": 5,
+      "answer_preview": "Для месячной подписки возврата нет, но автопродление можно отключите в личном кабине."
+    },
+    {
+      "id": "sop_en_vpn",
+      "lang": "en",
+      "passed": false,
+      "exact_parity": true,
+      "ar_ms": 102862.8,
+      "sp_ms": 41407.7,
+      "speedup": 2.48,
+      "tokens": 48,
+      "verify_steps": 16,
+      "pld_hits": 10,
+      "answer_preview": "1) Installa wireguard-tools. 2) Generate keys with 'wg genkey'. 3) Upload your public key to vpn-portal.internal. 4) Download wg0.conf to /"
+    },
+    {
+      "id": "sop_en_incident",
+      "lang": "en",
+      "passed": true,
+      "exact_parity": true,
+      "ar_ms": 98122.5,
+      "sp_ms": 43693.5,
+      "speedup": 2.25,
+      "tokens": 48,
+      "verify_steps": 16,
+      "pld_hits": 9,
+      "answer_preview": "1) Declare the incident in #inc-warroom within 5 minutes. 2) Appoint an Incident Commander (IC). 3) Post customer updates on status.acme.io every 15 minutes"
+    }
+  ]
+}

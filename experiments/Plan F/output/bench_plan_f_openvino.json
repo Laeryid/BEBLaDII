@@ -1,0 +1,123 @@
+{
+  "openvino_version": "2026.1.0-21367-63e31528c62-releases/2026/1",
+  "measured_acc_len": {
+    "parallel_mtp_k4": 1.424,
+    "eagle_1layer_k4": 1.524
+  },
+  "devices": {
+    "GPU": {
+      "verify_L1": {
+        "layer_kv_ms": 33.938,
+        "layer_shared_ms": 18.141,
+        "lm_head_ms": 16.675,
+        "total_step_ms": 888.56
+      },
+      "verify_L5": {
+        "layer_kv_ms": 33.503,
+        "layer_shared_ms": 29.741,
+        "lm_head_ms": 52.352,
+        "total_step_ms": 1149.71
+      },
+      "verify_L7": {
+        "layer_kv_ms": 43.321,
+        "layer_shared_ms": 54.713,
+        "lm_head_ms": 4.797,
+        "total_step_ms": 1748.87
+      },
+      "draft": {
+        "parallel_mtp_k4_ms": 5.68,
+        "eagle_1step_ms": 6.13,
+        "eagle_k4_ms": 24.51,
+        "eagle_k6_ms": 36.77
+      },
+      "throughput": {
+        "baseline_ar_tok_s": 1.13,
+        "mtp_k4_at_measured_acc": {
+          "acc_len": 1.424,
+          "step_ms": 1155.39,
+          "tok_s": 1.23,
+          "speedup": 1.1
+        },
+        "eagle_k4_at_measured_acc": {
+          "acc_len": 1.524,
+          "step_ms": 1174.22,
+          "tok_s": 1.3,
+          "speedup": 1.15
+        },
+        "eagle_k4_if_acc_2_5": {
+          "acc_len": 2.5,
+          "tok_s": 2.13,
+          "speedup": 1.89
+        },
+        "mtp_k4_if_acc_2_5": {
+          "acc_len": 2.5,
+          "tok_s": 2.16,
+          "speedup": 1.92
+        },
+        "eagle_k6_at_measured_acc": {
+          "acc_len": 1.524,
+          "step_ms": 1785.64,
+          "tok_s": 0.85,
+          "speedup": 0.76
+        }
+      }
+    },
+    "CPU": {
+      "verify_L1": {
+        "layer_kv_ms": 4.091,
+        "layer_shared_ms": 3.702,
+        "lm_head_ms": 2.337,
+        "total_step_ms": 137.75
+      },
+      "verify_L5": {
+        "layer_kv_ms": 1.428,
+        "layer_shared_ms": 1.472,
+        "lm_head_ms": 2.237,
+        "total_step_ms": 53.09
+      },
+      "verify_L7": {
+        "layer_kv_ms": 1.429,
+        "layer_shared_ms": 1.422,
+        "lm_head_ms": 2.554,
+        "total_step_ms": 52.43
+      },
+      "draft": {
+        "parallel_mtp_k4_ms": 3.67,
+        "eagle_1step_ms": 2.95,
+        "eagle_k4_ms": 11.82,
+        "eagle_k6_ms": 17.73
+      },
+      "throughput": {
+        "baseline_ar_tok_s": 7.26,
+        "mtp_k4_at_measured_acc": {
+          "acc_len": 1.424,
+          "step_ms": 56.76,
+          "tok_s": 25.09,
+          "speedup": 3.46
+        },
+        "eagle_k4_at_measured_acc": {
+          "acc_len": 1.524,
+          "step_ms": 64.91,
+          "tok_s": 23.48,
+          "speedup": 3.23
+        },
+        "eagle_k4_if_acc_2_5": {
+          "acc_len": 2.5,
+          "tok_s": 38.52,
+          "speedup": 5.31
+        },
+        "mtp_k4_if_acc_2_5": {
+          "acc_len": 2.5,
+          "tok_s": 44.05,
+          "speedup": 6.07
+        },
+        "eagle_k6_at_measured_acc": {
+          "acc_len": 1.524,
+          "step_ms": 70.16,
+          "tok_s": 21.72,
+          "speedup": 2.99
+        }
+      }
+    }
+  }
+}
