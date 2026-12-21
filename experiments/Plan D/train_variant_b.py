@@ -34,6 +34,7 @@ if str(ROOT) not in sys.path:
 
 from storage.components.plan_d import (  # noqa: E402
     PRESET_CONFIGS,
+    InterleavedShardReader,
     PlanDVariantBModel,
     ShardCursorReader,
     VariantBConfig,
@@ -67,7 +68,11 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--max-tokens", type=int, default=0, help="Stop once tokens_seen >= max_tokens (if > 0)")
     p.add_argument("--grad-clip", type=float, default=1.0)
     p.add_argument("--log-every", type=int, default=20)
-    p.add_argument("--save-every", type=int, default=200)
+    p.add_argument("--save-every", type=int, default=500)
+    p.add_argument("--eval-every", type=int, default=500, help="Run held-out EN/RU/CS val eval every N steps (0=off)")
+    p.add_argument("--snapshot-every", type=int, default=2500, help="Save versioned step_N.pt every N steps (0=off)")
+    p.add_argument("--ema-centroid-every", type=int, default=100, help="Sync OutlierC2FLMHead C_weight EMA every N steps (0=off)")
+    p.add_argument("--no-interleave", action="store_true", help="Disable multi-language interleaved shard reading")
     p.add_argument("--max-minutes", type=float, default=0.0, help="Graceful stop before session limit")
     p.add_argument("--resume", type=str, default="none", help="'none', 'auto', or path to .pt ckpt")
     p.add_argument("--gcs-ckpt-dir", type=str, default="", help="Optional gs://bucket/prefix for checkpoint sync")
@@ -131,6 +136,35 @@ def build_config(args: argparse.Namespace, stage0_manifest: Dict[str, Any]) -> V
     return cfg
 
 
+@torch.no_grad()
+def run_val_eval(
+    model: PlanDVariantBModel,
+    reader: InterleavedShardReader,
+    device: torch.device,
+    use_amp: bool,
+    amp_dtype: torch.dtype,
+    batch_size: int = 4,
+) -> Dict[str, float]:
+    """Fixed held-out EN/RU/CS evaluation (leak-free AR + partial/full diff)."""
+    was_train = model.training
+    model.eval()
+    metrics: Dict[str, float] = {}
+    for lang in reader.langs:
+        arr = reader.get_val_batch(lang, batch_size=batch_size)
+        bt = torch.from_numpy(arr).to(device=device, dtype=torch.long)
+        with torch.amp.autocast("cuda", enabled=use_amp, dtype=amp_dtype):
+            _, s_p50 = model.forward_stage1(bt, mask_ratio=0.50)
+            _, s_full = model.forward_stage1(bt, mask_ratio=1.00)
+        l_ar = float(s_p50["loss_ar"].item())
+        metrics[f"val_ar_{lang}"] = round(l_ar, 4)
+        metrics[f"val_ppl_{lang}"] = round(math.exp(min(20.0, l_ar)), 2)
+        metrics[f"val_diff50_{lang}"] = round(float(s_p50["loss_diff"].item()), 4)
+        metrics[f"val_diff100_{lang}"] = round(float(s_full["loss_diff"].item()), 4)
+    if was_train:
+        model.train()
+    return metrics
+
+
 def main() -> None:
     args = parse_args()
     backend, device, rank, world_size, local_rank, xm = setup_backend(args.backend)
@@ -182,11 +216,18 @@ def main() -> None:
         weight_decay=args.weight_decay,
     )
 
-    reader = ShardCursorReader(
-        shard_dir=args.data_dir,
-        seq_len=cfg.seq_len,
-        expected_tokenizer_hash=s0_manifest["tokenizer"]["tokenizer_hash"],
-    )
+    if args.no_interleave:
+        reader: Any = ShardCursorReader(
+            shard_dir=args.data_dir,
+            seq_len=cfg.seq_len,
+            expected_tokenizer_hash=s0_manifest["tokenizer"]["tokenizer_hash"],
+        )
+    else:
+        reader = InterleavedShardReader(
+            shard_dir=args.data_dir,
+            seq_len=cfg.seq_len,
+            expected_tokenizer_hash=s0_manifest["tokenizer"]["tokenizer_hash"],
+        )
 
     # Resolve resume checkpoint
     resume_path: Optional[Path] = None
@@ -218,7 +259,7 @@ def main() -> None:
 
     train_model: torch.nn.Module = model
     if backend == "cuda_ddp":
-        train_model = DDP(model, device_ids=[local_rank], find_unused_parameters=False)
+        train_model = DDP(model, device_ids=[local_rank], find_unused_parameters=True)
 
     use_amp = device.type == "cuda" and args.precision in ("fp16", "bf16")
     amp_dtype = torch.float16 if args.precision == "fp16" else torch.bfloat16
@@ -271,6 +312,7 @@ def main() -> None:
 
         optimizer.zero_grad(set_to_none=True)
         accum_stats: Dict[str, float] = {}
+        accum_counts: Dict[str, int] = {}
 
         for _ in range(args.grad_accum):
             # Deterministic slice across ranks from shared cursor sequence
@@ -294,7 +336,11 @@ def main() -> None:
                 scaled_loss.backward()
 
             for k, v in stats.items():
-                accum_stats[k] = accum_stats.get(k, 0.0) + float(v.item()) / float(args.grad_accum)
+                val = float(v.item())
+                if math.isnan(val):
+                    continue
+                accum_stats[k] = accum_stats.get(k, 0.0) + val / float(args.grad_accum)
+                accum_counts[k] = accum_counts.get(k, 0) + 1
 
         if backend == "xla" and xm is not None:
             torch.nn.utils.clip_grad_norm_(model.parameters(), args.grad_clip)
@@ -314,12 +360,16 @@ def main() -> None:
         tokens_seen += tokens_per_step
         tok_since_log += tokens_per_step
 
+        cluster_cos_val: Optional[float] = None
+        if args.ema_centroid_every > 0 and (global_step % args.ema_centroid_every == 0):
+            cluster_cos_val = model.lm_head.sync_cluster_centroids_ema(decay=0.90)
+
         if is_main and (global_step % args.log_every == 0 or global_step == 1):
             now = time.perf_counter()
             dt = max(1e-6, now - t_log)
             tok_s = tok_since_log / dt
             loss_ar = accum_stats.get("loss_ar", 0.0)
-            row = {
+            row: Dict[str, Any] = {
                 "step": global_step,
                 "tokens_seen": tokens_seen,
                 "lr": round(lr_now, 7),
@@ -335,6 +385,28 @@ def main() -> None:
                 "tok_per_sec": round(tok_s, 1),
                 "cursor": reader.state(),
             }
+            for sk in ("loss_diff_partial", "loss_diff_full"):
+                cnt = accum_counts.get(sk, 0)
+                if cnt > 0:
+                    row[sk] = round(accum_stats[sk] * (float(args.grad_accum) / float(cnt)), 4)
+            if cluster_cos_val is not None:
+                row["cluster_cos"] = round(cluster_cos_val, 4)
+
+            if (
+                args.eval_every > 0
+                and isinstance(reader, InterleavedShardReader)
+                and (global_step % args.eval_every == 0 or global_step == 1)
+            ):
+                val_m = run_val_eval(
+                    model=model,
+                    reader=reader,
+                    device=device,
+                    use_amp=use_amp,
+                    amp_dtype=amp_dtype,
+                    batch_size=min(4, max(1, args.micro_batch)),
+                )
+                row.update(val_m)
+
             print(json.dumps(row, ensure_ascii=False), flush=True)
             with log_path.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(row, ensure_ascii=False) + "\n")
@@ -360,6 +432,22 @@ def main() -> None:
                 sync_to_gcs(ckpt_p, args.gcs_ckpt_dir)
                 if log_path.exists():
                     sync_to_gcs(log_path, args.gcs_ckpt_dir)
+
+        if is_main and args.snapshot_every > 0 and (global_step % args.snapshot_every == 0):
+            snap_p = save_portable_checkpoint(
+                out_dir / f"step_{global_step}.pt",
+                model=train_model,
+                optimizer=None,  # weights-only snapshot (~450 MB vs 2.77 GB)
+                global_step=global_step,
+                tokens_seen=tokens_seen,
+                stage="stage1",
+                cursor=reader.state(),
+                config_hash=cfg_hash,
+                meta={"preset": args.preset, "backend": backend, "snapshot": True},
+                cast_model_fp16=True,
+            )
+            if args.gcs_ckpt_dir:
+                sync_to_gcs(snap_p, args.gcs_ckpt_dir)
 
     if is_main:
         ckpt_p = save_portable_checkpoint(

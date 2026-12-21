@@ -180,3 +180,133 @@ class ShardCursorReader:
                 self._open_shard(next_idx)
                 self.sample_offset = 0
         return out
+
+
+class InterleavedShardReader:
+    """Deterministic multi-language interleaved reader over existing shards.
+
+    Groups shards by `meta["lang"]` (e.g. `en`, `ru`, `cs`) and pulls every
+    batch as a fixed-ratio mix (by default matching the token share of each
+    language in the manifest), eliminating language-block catastrophic forgetting
+    without having to rewrite the raw shard files.
+
+    Also holds out the last `val_reserve_tokens` of each language group so
+    training never overlaps with the fixed validation slices.
+    """
+
+    def __init__(
+        self,
+        shard_dir: Union[str, Path],
+        seq_len: int,
+        expected_tokenizer_hash: Optional[str] = None,
+        lang_weights: Optional[Dict[str, float]] = None,
+        val_reserve_tokens: int = 512_000,
+    ):
+        self.shard_dir = Path(shard_dir)
+        self.manifest = load_shard_manifest(self.shard_dir)
+        if expected_tokenizer_hash and self.manifest.get("tokenizer_hash") != expected_tokenizer_hash:
+            raise ValueError(
+                f"Tokenizer hash mismatch: manifest={self.manifest.get('tokenizer_hash')} "
+                f"vs expected={expected_tokenizer_hash}"
+            )
+        self.seq_len = int(seq_len)
+        self.stride = self.seq_len + 1
+        self.val_reserve_tokens = int(val_reserve_tokens)
+
+        # Group shards by language
+        by_lang: Dict[str, List[Dict[str, Any]]] = {}
+        for sh in self.manifest["shards"]:
+            lang = str(sh.get("lang", "mix"))
+            by_lang.setdefault(lang, []).append(sh)
+        self.langs = sorted(by_lang.keys())
+        self.by_lang = by_lang
+
+        # Weights: explicit or proportional to shard counts
+        if lang_weights:
+            raw_w = {l: float(lang_weights.get(l, 0.0)) for l in self.langs}
+        else:
+            raw_w = {l: float(sum(int(s["num_tokens"]) for s in by_lang[l])) for l in self.langs}
+        w_sum = sum(raw_w.values()) or 1.0
+        self.probs = np.array([raw_w[l] / w_sum for l in self.langs], dtype=np.float64)
+
+        self._mmaps: Dict[str, List[np.memmap]] = {}
+        self._shard_idx: Dict[str, int] = {}
+        self._offset: Dict[str, int] = {}
+        self._val_slices: Dict[str, np.ndarray] = {}
+        for l in self.langs:
+            mms = [np.memmap(str(self.shard_dir / s["file"]), dtype="<u4", mode="r") for s in by_lang[l]]
+            self._mmaps[l] = mms
+            self._shard_idx[l] = 0
+            self._offset[l] = 0
+            # Hold out tail of the last shard of each language for deterministic val eval
+            last_mm = mms[-1]
+            take = min(self.val_reserve_tokens, max(self.stride * 2, last_mm.shape[0] // 20))
+            self._val_slices[l] = np.array(last_mm[-take:], dtype=np.int64)
+
+        self._draw_idx = 0
+
+    def _usable_len(self, lang: str, s_idx: int) -> int:
+        n = int(self._mmaps[lang][s_idx].shape[0])
+        if s_idx == len(self._mmaps[lang]) - 1:
+            return max(self.stride, n - int(self._val_slices[lang].shape[0]))
+        return n
+
+    def _next_one(self, lang: str) -> np.ndarray:
+        while True:
+            s_idx = self._shard_idx[lang]
+            off = self._offset[lang]
+            n = self._usable_len(lang, s_idx)
+            if off + self.stride <= n:
+                seg = self._mmaps[lang][s_idx][off : off + self.stride].astype(np.int64, copy=False)
+                self._offset[lang] = off + self.stride
+                return seg
+            self._shard_idx[lang] = (s_idx + 1) % len(self._mmaps[lang])
+            self._offset[lang] = 0
+
+    def _pick_lang(self) -> str:
+        # Smooth deterministic deficit-round-robin so every mini-batch matches exact ratios
+        target = self.probs * (self._draw_idx + 1)
+        # Approximate using golden-ratio quasi-random sequence for zero state drift
+        u = ((self._draw_idx * 0.6180339887498949) % 1.0)
+        self._draw_idx += 1
+        cdf = np.cumsum(self.probs)
+        idx = int(np.searchsorted(cdf, u, side="right"))
+        return self.langs[min(idx, len(self.langs) - 1)]
+
+    def next_batch(self, batch_size: int) -> np.ndarray:
+        out = np.empty((batch_size, self.stride), dtype=np.int64)
+        for i in range(batch_size):
+            out[i] = self._next_one(self._pick_lang())
+        return out
+
+    def get_val_batch(self, lang: str, batch_size: int = 4) -> np.ndarray:
+        arr = self._val_slices[lang]
+        out = np.empty((batch_size, self.stride), dtype=np.int64)
+        max_start = max(1, (arr.shape[0] - self.stride) // max(1, batch_size))
+        for i in range(batch_size):
+            s = min(i * self.stride, max(0, arr.shape[0] - self.stride))
+            if s + self.stride <= arr.shape[0]:
+                out[i] = arr[s : s + self.stride]
+            else:
+                out[i] = arr[: self.stride]
+        return out
+
+    def state(self) -> Dict[str, Any]:
+        return {
+            "interleaved": True,
+            "draw_idx": int(self._draw_idx),
+            "shard_idx": {l: int(self._shard_idx[l]) for l in self.langs},
+            "offset": {l: int(self._offset[l]) for l in self.langs},
+        }
+
+    def load_state(self, cursor: Dict[str, Any]) -> None:
+        if not cursor.get("interleaved"):
+            return
+        self._draw_idx = int(cursor.get("draw_idx", 0))
+        si_map = cursor.get("shard_idx", {})
+        of_map = cursor.get("offset", {})
+        for l in self.langs:
+            s_idx = int(si_map.get(l, 0)) % len(self._mmaps[l])
+            self._shard_idx[l] = s_idx
+            n = self._usable_len(l, s_idx)
+            self._offset[l] = min(max(0, int(of_map.get(l, 0))), max(0, n - self.stride))

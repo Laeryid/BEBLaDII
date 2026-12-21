@@ -24,6 +24,7 @@ from .outlier_c2f_lm_head import (
 )
 from .shard_io import (
     SHARD_FORMAT_VERSION,
+    InterleavedShardReader,
     ShardCursorReader,
     ShardWriter,
     hash_tokenizer_vocab,
@@ -32,6 +33,7 @@ from .shard_io import (
 
 __all__ = [
     "CHECKPOINT_FORMAT_VERSION",
+    "InterleavedShardReader",
     "OutlierC2FLMHead",
     "PRESET_CONFIGS",
     "PlanDVariantBModel",

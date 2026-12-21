@@ -403,6 +403,26 @@ class OutlierC2FLMHead(nn.Module):
         self.head_ids_np = head_ids
         self.tail_ids_csr_np = tail_ids_csr
 
+    @torch.no_grad()
+    def sync_cluster_centroids_ema(self, decay: float = 0.90) -> float:
+        """Pull `C_weight` toward the current L2-normalized mean of `W_tail_csr`
+        so cluster routing never drifts away from learned tail embeddings.
+
+        Returns mean intra-cluster cosine after update.
+        """
+        if self.n_clusters == 0 or self._tail_len == 0:
+            return 1.0
+        W_n = F.normalize(self.W_tail_csr.float(), dim=-1)
+        cid = self.tail_cid_csr.long()
+        sums = torch.zeros_like(self.C_weight, dtype=torch.float32)
+        sums.index_add_(0, cid, W_n)
+        target_C = F.normalize(sums, dim=-1)
+        old_C = F.normalize(self.C_weight.float(), dim=-1)
+        new_C = F.normalize(decay * old_C + (1.0 - decay) * target_C, dim=-1)
+        self.C_weight.data.copy_(new_C.to(self.C_weight.dtype))
+        cos_mean = float((W_n * new_C[cid]).sum(dim=-1).mean().item())
+        return cos_mean
+
     def forward_loss(
         self,
         hidden: torch.Tensor,      # (..., D)

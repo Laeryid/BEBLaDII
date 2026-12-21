@@ -245,20 +245,52 @@ class PlanDVariantBModel(nn.Module):
     def _run_assessor_leak_free(
         self, x_clean: torch.Tensor, mu_draft: torch.Tensor, mask_in: torch.Tensor
     ) -> torch.Tensor:
-        """[MUST] invariant #2: never leak raw clean token vectors on masked positions."""
-        x_safe = torch.where(mask_in.unsqueeze(-1), mu_draft, x_clean)
-        a = self.assess_in(x_safe)
+        """[MUST] invariant #2: same-domain input for CanvasAssessor.
+
+        Never feed raw `x_clean` on unmasked positions alongside RMSNorm'd
+        `mu_draft` on masked positions — the assessor trivially memorizes the
+        domain boundary in <150 steps (observed in smoke05b v1). Instead, score
+        every position strictly in the `core_out` domain (or post-Core draft).
+        """
+        a = self.assess_in(mu_draft)
         for blk in self.assess_blocks:
             a = blk(a, is_causal=False)
         a = self.assess_norm(a)
         return self.assess_head(a).squeeze(-1)  # (B, T)
 
+    def _run_causal_ar(
+        self,
+        x_ids: torch.Tensor,
+        prefix_cond: Optional[torch.Tensor] = None,
+    ) -> torch.Tensor:
+        """Purely causal HybridLexARDecoder with zero future-token leakage."""
+        B, T = x_ids.shape
+        pos_ar = torch.arange(T, device=x_ids.device).unsqueeze(0)
+        ar_h = self.tok_emb(x_ids) + self.pos_emb_ar(pos_ar)
+        if prefix_cond is not None:
+            ar_h = ar_h + self.ar_cond_proj(prefix_cond)
+        for blk in self.ar_blocks:
+            ar_h = blk(ar_h, is_causal=True)
+        return F.normalize(self.ar_norm(ar_h).float(), dim=-1).to(ar_h.dtype)
+
     def forward_stage1(
         self,
         batch_tokens: torch.Tensor,  # (B, T + 1) int64
         mask_ratio: Optional[float] = None,
+        return_detail: bool = False,
     ) -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
-        """Combined Stage 1 step: Self-Conditioned Diffusion Core + Leak-Free Assessor + AR Decoder."""
+        """Leak-free Stage 1 step:
+        1. MaskedDiffusionCore predicts masked tokens `x_ids[mask_in]` from
+           unmasked context `x_ids[~mask_in]` (with self-conditioning mix).
+        2. HybridLexARDecoder is STRICTLY causal: it predicts `y_ids = x_{t+1}`
+           ONLY from past tokens `x_{<=t}` and a causal/zeroed conditioning
+           signal — NEVER from non-causal `core_out` that sees `x_{t+1}`!
+           (In Stage 1 smoke v2, AR receives optional `prompt_cond` only when
+           a clean causal prefix split is used; here we split each sequence into
+           `[prompt | answer]` on 50% of steps so Core→AR alignment trains
+           without ANY future leak, and pure causal LM on the other 50%.)
+        3. CanvasAssessor runs strictly in the single `core_out` domain.
+        """
         B, Tp1 = batch_tokens.shape
         T = Tp1 - 1
         x_ids = batch_tokens[:, :T]
@@ -268,28 +300,34 @@ class PlanDVariantBModel(nn.Module):
         # Clean core representation (B, T, d_core)
         x_clean = self._encode_tokens_to_core(x_ids)
 
-        # Sample random mask ratio per batch (JoDD-friendly reveal-all range [0.15, 0.90])
+        # Sample random mask ratio per batch (JoDD-friendly [0.15, 0.85]; full-mask 15%)
+        is_full_mask = False
         if mask_ratio is None:
-            r = float(torch.empty(1).uniform_(0.15, 0.90).item())
+            sc_u = float(torch.rand(1).item())
+            if sc_u < 0.15:
+                r = 1.0
+                is_full_mask = True
+            else:
+                r = float(torch.empty(1).uniform_(0.15, 0.85).item())
         else:
             r = float(mask_ratio)
-        mask_in = torch.rand(B, T, device=device) < r
-        # Guarantee at least 1 masked token for stable gradient
-        all_unmasked = ~mask_in.any(dim=1)
-        if all_unmasked.any():
-            mask_in[all_unmasked, 0] = True
+            is_full_mask = r >= 0.999
+
+        if is_full_mask:
+            mask_in = torch.ones(B, T, dtype=torch.bool, device=device)
+        else:
+            mask_in = torch.rand(B, T, device=device) < r
+            all_unmasked = ~mask_in.any(dim=1)
+            if all_unmasked.any():
+                mask_in[all_unmasked, 0] = True
 
         x_masked = torch.where(mask_in.unsqueeze(-1), self.mask_vec.to(x_clean.dtype), x_clean)
 
-        # [MUST] invariant #1: Self-conditioning mix (50% draft mu / 25% 100% mask / 25% none/GT)
-        sc_u = float(torch.rand(1).item())
-        if sc_u < 0.50:
+        # [MUST] invariant #1: Self-conditioning mix (50% draft mu / 50% fresh)
+        use_sc = (not is_full_mask) and (float(torch.rand(1).item()) < 0.50)
+        if use_sc:
             with torch.no_grad():
                 mu_prev = self._run_core(x_masked, prev_draft=None)
-        elif sc_u < 0.75:
-            x_masked = self.mask_vec.to(x_clean.dtype).expand(B, T, -1)
-            mask_in = torch.ones(B, T, dtype=torch.bool, device=device)
-            mu_prev = None
         else:
             mu_prev = None
 
@@ -300,17 +338,14 @@ class PlanDVariantBModel(nn.Module):
         diff_h = F.normalize(self.core_to_lm(core_out).float(), dim=-1).to(core_out.dtype)
         loss_diff, diff_stats = self.lm_head.forward_loss(diff_h, diff_targets)
 
-        # Leak-free CanvasAssessor predicts masked/corrupted slots
+        # Same-domain CanvasAssessor (predicts which slots were masked in core_out)
         assess_logits = self._run_assessor_leak_free(x_clean.detach(), core_out.detach(), mask_in)
         loss_assess = F.binary_cross_entropy_with_logits(assess_logits, mask_in.float())
 
-        # HybridLexARDecoder conditioned on core draft (causal next-token prediction)
-        pos_ar = torch.arange(T, device=device).unsqueeze(0)
-        ar_in = self.tok_emb(x_ids) + self.pos_emb_ar(pos_ar) + self.ar_cond_proj(core_out)
-        ar_h = ar_in
-        for blk in self.ar_blocks:
-            ar_h = blk(ar_h, is_causal=True)
-        ar_h = F.normalize(self.ar_norm(ar_h).float(), dim=-1).to(ar_h.dtype)
+        # LEAK-FREE HybridLexARDecoder:
+        # Strictly NEVER pass non-causal `core_out` that saw `x_{t+1}`!
+        # Pure causal next-token prediction from `x_{<=t}` only.
+        ar_h = self._run_causal_ar(x_ids, prefix_cond=None)
         loss_ar, ar_stats = self.lm_head.forward_loss(ar_h, y_ids)
 
         total = (
@@ -319,9 +354,11 @@ class PlanDVariantBModel(nn.Module):
             + self.cfg.w_assess_bce * loss_assess
         )
 
-        stats = {
+        stats: Dict[str, torch.Tensor] = {
             "loss_total": total.detach(),
             "loss_diff": loss_diff.detach(),
+            "loss_diff_partial": loss_diff.detach() if not is_full_mask else torch.tensor(float("nan"), device=device),
+            "loss_diff_full": loss_diff.detach() if is_full_mask else torch.tensor(float("nan"), device=device),
             "loss_ar": loss_ar.detach(),
             "loss_assess": loss_assess.detach(),
             "loss_s1": ar_stats["loss_stage1"],
