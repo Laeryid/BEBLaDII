@@ -118,14 +118,39 @@ class SwiGLU(nn.Module):
         return self.drop(self.w3(F.silu(a) * b))
 
 
+def _build_rope_cache(seq_len: int, head_dim: int, base: float = 10000.0, device=None) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Precompute XLA/CUDA-friendly rotary position embedding tables (cos, sin)."""
+    half = head_dim // 2
+    inv_freq = 1.0 / (base ** (torch.arange(0, half, device=device, dtype=torch.float32) / float(half)))
+    t = torch.arange(seq_len, device=device, dtype=torch.float32)
+    freqs = torch.outer(t, inv_freq)  # (T, half)
+    cos = freqs.cos()[None, None, :, :]  # (1, 1, T, half)
+    sin = freqs.sin()[None, None, :, :]
+    return cos, sin
+
+
+def _apply_rope(x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.Tensor:
+    """Apply rotary embedding to tensor x of shape (B, H, T, D) where D is even."""
+    T = x.shape[2]
+    x_f = x.float()
+    x1, x2 = x_f[..., ::2], x_f[..., 1::2]
+    c = cos[:, :, :T, :].to(x_f.device)
+    s = sin[:, :, :T, :].to(x_f.device)
+    y1 = x1 * c - x2 * s
+    y2 = x1 * s + x2 * c
+    out = torch.stack([y1, y2], dim=-1).flatten(-2)
+    return out.to(x.dtype)
+
+
 class TransformerBlock(nn.Module):
-    """Pre-RMSNorm Transformer block with optional causal mask."""
+    """Pre-RMSNorm Transformer block with RoPE and optional causal mask."""
 
     def __init__(self, dim: int, n_heads: int, ff_mult: float = 2.67, dropout: float = 0.0):
         super().__init__()
         assert dim % n_heads == 0, f"dim={dim} not divisible by n_heads={n_heads}"
         self.n_heads = n_heads
         self.head_dim = dim // n_heads
+        assert self.head_dim % 2 == 0, f"head_dim={self.head_dim} must be even for RoPE"
         self.norm1 = RMSNorm(dim)
         self.qkv = nn.Linear(dim, 3 * dim, bias=False)
         self.o_proj = nn.Linear(dim, dim, bias=False)
@@ -133,7 +158,12 @@ class TransformerBlock(nn.Module):
         self.ff = SwiGLU(dim, mult=ff_mult, dropout=dropout)
         self.dropout = float(dropout)
 
-    def forward(self, x: torch.Tensor, is_causal: bool = False) -> torch.Tensor:
+    def forward(
+        self,
+        x: torch.Tensor,
+        is_causal: bool = False,
+        rope: Optional[Tuple[torch.Tensor, torch.Tensor]] = None,
+    ) -> torch.Tensor:
         B, T, D = x.shape
         h = self.norm1(x)
         qkv = self.qkv(h).view(B, T, 3, self.n_heads, self.head_dim)
@@ -141,6 +171,10 @@ class TransformerBlock(nn.Module):
         q = q.transpose(1, 2)
         k = k.transpose(1, 2)
         v = v.transpose(1, 2)
+        if rope is not None:
+            cos, sin = rope
+            q = _apply_rope(q, cos, sin)
+            k = _apply_rope(k, cos, sin)
         y = F.scaled_dot_product_attention(
             q, k, v, dropout_p=self.dropout if self.training else 0.0, is_causal=is_causal
         )
@@ -177,9 +211,21 @@ class PlanDVariantBModel(nn.Module):
             self.has_zca = False
 
         self.zca_proj = nn.Linear(cfg.zca_dim, cfg.d_core, bias=False)
+        # Learnable gate starts at 0 so a synthetic/bootstrap ZCA bank never
+        # injects random noise into MaskedDiffusionCore during early Stage 1.
+        self.zca_gate = nn.Parameter(torch.zeros(1))
         self.emb_to_core = nn.Linear(cfg.d_ar, cfg.d_core, bias=False)
-        self.pos_emb_core = nn.Embedding(cfg.seq_len, cfg.d_core)
-        self.pos_emb_ar = nn.Embedding(cfg.seq_len, cfg.d_ar)
+
+        # Precomputed RoPE tables (non-persistent buffers, XLA/CUDA-friendly)
+        c_cos, c_sin = _build_rope_cache(cfg.seq_len, cfg.d_core // cfg.n_core_heads)
+        a_cos, a_sin = _build_rope_cache(cfg.seq_len, cfg.d_assess // cfg.n_assess_heads)
+        r_cos, r_sin = _build_rope_cache(cfg.seq_len, cfg.d_ar // cfg.n_ar_heads)
+        self.register_buffer("core_rope_cos", c_cos, persistent=False)
+        self.register_buffer("core_rope_sin", c_sin, persistent=False)
+        self.register_buffer("assess_rope_cos", a_cos, persistent=False)
+        self.register_buffer("assess_rope_sin", a_sin, persistent=False)
+        self.register_buffer("ar_rope_cos", r_cos, persistent=False)
+        self.register_buffer("ar_rope_sin", r_sin, persistent=False)
 
         # Learnable [MASK] token & self-conditioning projection
         self.mask_vec = nn.Parameter(torch.randn(1, 1, cfg.d_core) * 0.02)
@@ -229,17 +275,16 @@ class PlanDVariantBModel(nn.Module):
         )
 
     def _encode_tokens_to_core(self, input_ids: torch.Tensor) -> torch.Tensor:
-        B, T = input_ids.shape
-        pos = torch.arange(T, device=input_ids.device).unsqueeze(0)
-        x = self.emb_to_core(self.tok_emb(input_ids)) + self.pos_emb_core(pos)
+        x = self.emb_to_core(self.tok_emb(input_ids))
         if self.has_zca:
-            x = x + self.zca_proj(self.s_bank_zca[input_ids])
+            x = x + self.zca_gate * self.zca_proj(self.s_bank_zca[input_ids])
         return x
 
     def _run_core(self, x_in: torch.Tensor, prev_draft: Optional[torch.Tensor] = None) -> torch.Tensor:
         h = x_in if prev_draft is None else (x_in + self.sc_proj(prev_draft))
+        rope = (self.core_rope_cos, self.core_rope_sin)
         for blk in self.core_blocks:
-            h = blk(h, is_causal=False)
+            h = blk(h, is_causal=False, rope=rope)
         return self.core_norm(h)
 
     def _run_assessor_leak_free(
@@ -253,8 +298,9 @@ class PlanDVariantBModel(nn.Module):
         every position strictly in the `core_out` domain (or post-Core draft).
         """
         a = self.assess_in(mu_draft)
+        rope = (self.assess_rope_cos, self.assess_rope_sin)
         for blk in self.assess_blocks:
-            a = blk(a, is_causal=False)
+            a = blk(a, is_causal=False, rope=rope)
         a = self.assess_norm(a)
         return self.assess_head(a).squeeze(-1)  # (B, T)
 
@@ -263,14 +309,13 @@ class PlanDVariantBModel(nn.Module):
         x_ids: torch.Tensor,
         prefix_cond: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
-        """Purely causal HybridLexARDecoder with zero future-token leakage."""
-        B, T = x_ids.shape
-        pos_ar = torch.arange(T, device=x_ids.device).unsqueeze(0)
-        ar_h = self.tok_emb(x_ids) + self.pos_emb_ar(pos_ar)
+        """Purely causal HybridLexARDecoder with RoPE and zero future-token leakage."""
+        ar_h = self.tok_emb(x_ids)
         if prefix_cond is not None:
             ar_h = ar_h + self.ar_cond_proj(prefix_cond)
+        rope = (self.ar_rope_cos, self.ar_rope_sin)
         for blk in self.ar_blocks:
-            ar_h = blk(ar_h, is_causal=True)
+            ar_h = blk(ar_h, is_causal=True, rope=rope)
         return F.normalize(self.ar_norm(ar_h).float(), dim=-1).to(ar_h.dtype)
 
     def forward_stage1(
@@ -300,15 +345,18 @@ class PlanDVariantBModel(nn.Module):
         # Clean core representation (B, T, d_core)
         x_clean = self._encode_tokens_to_core(x_ids)
 
-        # Sample random mask ratio per batch (JoDD-friendly [0.15, 0.85]; full-mask 15%)
+        # Sample mask ratio per batch: focus on learnable local context first
+        # (70% in [0.15, 0.50], 20% in [0.50, 0.85], 10% full mask 1.00).
         is_full_mask = False
         if mask_ratio is None:
             sc_u = float(torch.rand(1).item())
-            if sc_u < 0.15:
+            if sc_u < 0.10:
                 r = 1.0
                 is_full_mask = True
+            elif sc_u < 0.30:
+                r = float(torch.empty(1).uniform_(0.50, 0.85).item())
             else:
-                r = float(torch.empty(1).uniform_(0.15, 0.85).item())
+                r = float(torch.empty(1).uniform_(0.15, 0.50).item())
         else:
             r = float(mask_ratio)
             is_full_mask = r >= 0.999
@@ -324,7 +372,8 @@ class PlanDVariantBModel(nn.Module):
         x_masked = torch.where(mask_in.unsqueeze(-1), self.mask_vec.to(x_clean.dtype), x_clean)
 
         # [MUST] invariant #1: Self-conditioning mix (50% draft mu / 50% fresh)
-        use_sc = (not is_full_mask) and (float(torch.rand(1).item()) < 0.50)
+        # Apply across BOTH partial and full masks so sc1 never blows up at mask=1.00.
+        use_sc = float(torch.rand(1).item()) < 0.50
         if use_sc:
             with torch.no_grad():
                 mu_prev = self._run_core(x_masked, prev_draft=None)

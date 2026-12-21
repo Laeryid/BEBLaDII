@@ -9,10 +9,13 @@ Format:
 """
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
+import os
+import tempfile
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -28,8 +31,28 @@ def hash_tokenizer_vocab(vocab_items: Sequence[Tuple[str, int]]) -> str:
     return h.hexdigest()[:16]
 
 
+def _read_shard_array(fpath: Path, cache_dir: Optional[Path] = None) -> Union[np.memmap, np.ndarray]:
+    """Open a uint32_le shard as memmap. Transparently decompresses `.bin.gz` to cache."""
+    if fpath.suffix == ".gz":
+        target_dir = cache_dir if cache_dir is not None else (Path(tempfile.gettempdir()) / "bebladii_shard_cache")
+        target_dir.mkdir(parents=True, exist_ok=True)
+        raw_name = fpath.name[:-3]  # strip .gz
+        raw_path = target_dir / raw_name
+        if not raw_path.exists() or raw_path.stat().st_size == 0:
+            tmp_path = raw_path.with_suffix(raw_path.suffix + ".tmp")
+            with gzip.open(str(fpath), "rb") as fin, open(str(tmp_path), "wb") as fout:
+                while True:
+                    chunk = fin.read(16 * 1024 * 1024)
+                    if not chunk:
+                        break
+                    fout.write(chunk)
+            os.replace(str(tmp_path), str(raw_path))
+        return np.memmap(str(raw_path), dtype="<u4", mode="r")
+    return np.memmap(str(fpath), dtype="<u4", mode="r")
+
+
 class ShardWriter:
-    """Write flat uint32 token shards with automatic rotation and manifest generation."""
+    """Write flat uint32 token shards with automatic rotation, optional gzip, and resume."""
 
     def __init__(
         self,
@@ -39,6 +62,10 @@ class ShardWriter:
         vocab_size: int,
         tokens_per_shard: int = 50_000_000,
         lang: str = "mix",
+        compress_gzip: bool = False,
+        gzip_level: int = 1,
+        resume: bool = False,
+        on_shard_flush: Optional[Callable[[Dict[str, Any]], None]] = None,
     ):
         self.out_dir = Path(out_dir)
         self.out_dir.mkdir(parents=True, exist_ok=True)
@@ -47,12 +74,27 @@ class ShardWriter:
         self.vocab_size = int(vocab_size)
         self.tokens_per_shard = int(tokens_per_shard)
         self.default_lang = str(lang)
+        self.compress_gzip = bool(compress_gzip)
+        self.gzip_level = int(gzip_level)
+        self.on_shard_flush = on_shard_flush
 
         self._buf: List[np.ndarray] = []
         self._buf_tokens = 0
         self._shards: List[Dict[str, Any]] = []
         self._total_tokens = 0
         self._shard_idx = 0
+
+        mpath = self.out_dir / "manifest.json"
+        if resume and mpath.exists():
+            prev = json.loads(mpath.read_text(encoding="utf-8"))
+            if prev.get("tokenizer_hash") != self.tokenizer_hash:
+                raise ValueError(
+                    f"Cannot resume: tokenizer_hash mismatch "
+                    f"({prev.get('tokenizer_hash')} vs {self.tokenizer_hash})"
+                )
+            self._shards = list(prev.get("shards", []))
+            self._total_tokens = int(sum(int(s["num_tokens"]) for s in self._shards))
+            self._shard_idx = len(self._shards)
 
     def add_tokens(self, token_ids: Union[Sequence[int], np.ndarray], lang: Optional[str] = None) -> None:
         arr = np.asarray(token_ids, dtype=np.uint32).reshape(-1)
@@ -72,32 +114,11 @@ class ShardWriter:
             if self._buf_tokens >= self.tokens_per_shard:
                 self._flush(lang=lang or self.default_lang)
 
-    def _flush(self, lang: str) -> None:
-        if self._buf_tokens == 0:
-            return
-        merged = np.concatenate(self._buf, axis=0).astype("<u4", copy=False)
-        fname = f"shard_{self._shard_idx:05d}_{lang}.bin"
-        fpath = self.out_dir / fname
-        merged.tofile(str(fpath))
-        sha_prefix = hashlib.sha256(merged[: min(4096, merged.size)].tobytes()).hexdigest()[:12]
-        self._shards.append(
-            {
-                "file": fname,
-                "num_tokens": int(merged.size),
-                "lang": lang,
-                "sha256_prefix": sha_prefix,
-            }
-        )
-        self._total_tokens += int(merged.size)
-        self._shard_idx += 1
-        self._buf.clear()
-        self._buf_tokens = 0
-
-    def close(self) -> Path:
-        self._flush(lang=self.default_lang)
+    def _write_manifest(self) -> Path:
         manifest = {
             "format_version": SHARD_FORMAT_VERSION,
             "dtype": "uint32_le",
+            "compression": "gzip" if self.compress_gzip else "none",
             "tokenizer_name": self.tokenizer_name,
             "tokenizer_hash": self.tokenizer_hash,
             "vocab_size": self.vocab_size,
@@ -107,8 +128,47 @@ class ShardWriter:
             "shards": self._shards,
         }
         mpath = self.out_dir / "manifest.json"
-        mpath.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
+        tmp = self.out_dir / "manifest.json.tmp"
+        tmp.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
+        os.replace(str(tmp), str(mpath))
         return mpath
+
+    def _flush(self, lang: str) -> None:
+        if self._buf_tokens == 0:
+            return
+        merged = np.concatenate(self._buf, axis=0).astype("<u4", copy=False)
+        ext = ".bin.gz" if self.compress_gzip else ".bin"
+        fname = f"shard_{self._shard_idx:05d}_{lang}{ext}"
+        fpath = self.out_dir / fname
+        tmp_path = self.out_dir / (fname + ".tmp")
+        if self.compress_gzip:
+            with gzip.open(str(tmp_path), "wb", compresslevel=self.gzip_level) as f:
+                f.write(merged.tobytes())
+        else:
+            merged.tofile(str(tmp_path))
+        os.replace(str(tmp_path), str(fpath))
+        sha_prefix = hashlib.sha256(merged[: min(4096, merged.size)].tobytes()).hexdigest()[:12]
+        meta = {
+            "file": fname,
+            "num_tokens": int(merged.size),
+            "raw_bytes": int(merged.nbytes),
+            "file_bytes": int(fpath.stat().st_size),
+            "compression": "gzip" if self.compress_gzip else "none",
+            "lang": lang,
+            "sha256_prefix": sha_prefix,
+        }
+        self._shards.append(meta)
+        self._total_tokens += int(merged.size)
+        self._shard_idx += 1
+        self._buf.clear()
+        self._buf_tokens = 0
+        self._write_manifest()
+        if self.on_shard_flush is not None:
+            self.on_shard_flush(meta)
+
+    def close(self) -> Path:
+        self._flush(lang=self.default_lang)
+        return self._write_manifest()
 
 
 def load_shard_manifest(shard_dir: Union[str, Path]) -> Dict[str, Any]:
@@ -150,7 +210,7 @@ class ShardCursorReader:
     def _open_shard(self, idx: int) -> None:
         meta = self.shards[idx]
         fpath = self.shard_dir / meta["file"]
-        self._mmap = np.memmap(str(fpath), dtype="<u4", mode="r")
+        self._mmap = _read_shard_array(fpath)
         self.shard_idx = idx
 
     def state(self) -> Dict[str, int]:
@@ -234,7 +294,7 @@ class InterleavedShardReader:
         self._offset: Dict[str, int] = {}
         self._val_slices: Dict[str, np.ndarray] = {}
         for l in self.langs:
-            mms = [np.memmap(str(self.shard_dir / s["file"]), dtype="<u4", mode="r") for s in by_lang[l]]
+            mms = [_read_shard_array(self.shard_dir / s["file"]) for s in by_lang[l]]
             self._mmaps[l] = mms
             self._shard_idx[l] = 0
             self._offset[l] = 0
