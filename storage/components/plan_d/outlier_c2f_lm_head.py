@@ -404,14 +404,14 @@ class OutlierC2FLMHead(nn.Module):
         self.tail_ids_csr_np = tail_ids_csr
 
     @torch.no_grad()
-    def sync_cluster_centroids_ema(self, decay: float = 0.90) -> float:
+    def sync_cluster_centroids_ema(self, decay: float = 0.90, return_tensor: bool = False):
         """Pull `C_weight` toward the current L2-normalized mean of `W_tail_csr`
         so cluster routing never drifts away from learned tail embeddings.
 
-        Returns mean intra-cluster cosine after update.
+        Returns mean intra-cluster cosine after update (float or scalar tensor).
         """
         if self.n_clusters == 0 or self._tail_len == 0:
-            return 1.0
+            return torch.tensor(1.0, device=self.W_head.device) if return_tensor else 1.0
         W_n = F.normalize(self.W_tail_csr.float(), dim=-1)
         cid = self.tail_cid_csr.long()
         sums = torch.zeros_like(self.C_weight, dtype=torch.float32)
@@ -420,8 +420,8 @@ class OutlierC2FLMHead(nn.Module):
         old_C = F.normalize(self.C_weight.float(), dim=-1)
         new_C = F.normalize(decay * old_C + (1.0 - decay) * target_C, dim=-1)
         self.C_weight.data.copy_(new_C.to(self.C_weight.dtype))
-        cos_mean = float((W_n * new_C[cid]).sum(dim=-1).mean().item())
-        return cos_mean
+        cos_t = (W_n * new_C[cid]).sum(dim=-1).mean()
+        return cos_t.detach() if return_tensor else float(cos_t.item())
 
     def forward_loss(
         self,
@@ -429,8 +429,14 @@ class OutlierC2FLMHead(nn.Module):
         targets: torch.Tensor,     # (...) token IDs in [0, V-1] or ignore_index
         ignore_index: int = -100,
         return_s1_errors: bool = False,
+        static_shapes: bool = False,
+        s1_chunk_size: int = 0,
     ) -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
         """Differentiable Adaptive Softmax CE loss (XLA-friendly, vectorized).
+
+        When `static_shapes=True`, avoids all data-dependent boolean indexing
+        (`h[valid]`, `h[is_tail]`, `.any()`) so PyTorch/XLA compiles strictly
+        ONE constant HLO graph regardless of valid/tail token counts.
 
         Returns:
             loss: scalar mean loss over valid tokens
@@ -443,6 +449,89 @@ class OutlierC2FLMHead(nn.Module):
         h_flat = hidden.reshape(-1, D)
         t_flat = targets.reshape(-1)
         valid = t_flat != ignore_index
+
+        if static_shapes:
+            valid_f = valid.float()
+            n_valid = valid_f.sum().clamp_min(1.0)
+            t_safe = torch.where(valid, t_flat, torch.zeros_like(t_flat)).long()
+            t_s1 = self.vocab_to_stage1[t_safe]
+
+            if s1_chunk_size > 0 and h_flat.shape[0] > s1_chunk_size:
+                loss_s1_parts = []
+                err_parts = []
+                N_tot = h_flat.shape[0]
+                for s in range(0, N_tot, s1_chunk_size):
+                    e = min(N_tot, s + s1_chunk_size)
+                    hc = h_flat[s:e]
+                    tc = t_s1[s:e]
+                    lh = self.scale * F.linear(hc, self.W_head.to(hc.dtype), self.b_head.to(hc.dtype))
+                    if self.n_clusters > 0:
+                        lc = self.scale * F.linear(hc, self.C_weight.to(hc.dtype), self.b_cluster.to(hc.dtype))
+                        l1 = torch.cat([lh, lc], dim=-1)
+                    else:
+                        l1 = lh
+                    ce_c = F.cross_entropy(
+                        l1.float(), tc, label_smoothing=self.label_smoothing, reduction="none"
+                    )
+                    loss_s1_parts.append(ce_c)
+                    if return_s1_errors:
+                        err_parts.append(l1.detach().argmax(dim=-1) != tc)
+                loss_s1_tok = torch.cat(loss_s1_parts, dim=0)
+                s1_wrong_all = torch.cat(err_parts, dim=0) if return_s1_errors else None
+            else:
+                lh = self.scale * F.linear(h_flat, self.W_head.to(h_flat.dtype), self.b_head.to(h_flat.dtype))
+                if self.n_clusters > 0:
+                    lc = self.scale * F.linear(h_flat, self.C_weight.to(h_flat.dtype), self.b_cluster.to(h_flat.dtype))
+                    logits_s1 = torch.cat([lh, lc], dim=-1)
+                else:
+                    logits_s1 = lh
+                loss_s1_tok = F.cross_entropy(
+                    logits_s1.float(), t_s1, label_smoothing=self.label_smoothing, reduction="none"
+                )
+                s1_wrong_all = (logits_s1.detach().argmax(dim=-1) != t_s1) if return_s1_errors else None
+
+            loss_s1 = (loss_s1_tok * valid_f).sum() / n_valid
+            s1_is_wrong_out: Optional[torch.Tensor] = None
+            if return_s1_errors and s1_wrong_all is not None:
+                s1_is_wrong_out = (s1_wrong_all & valid).reshape(orig_shape)
+
+            if self.n_clusters == 0:
+                zero = loss_s1.detach() * 0.0
+                out = {"loss_stage1": loss_s1.detach(), "loss_stage2": zero, "tail_frac": zero}
+                if s1_is_wrong_out is not None:
+                    out["s1_is_wrong"] = s1_is_wrong_out
+                return loss_s1, out
+
+            t_cid = self.vocab_to_cluster[t_safe]
+            is_tail = valid & (t_cid >= 0)
+            is_tail_f = is_tail.float()
+            n_tail = is_tail_f.sum().clamp_min(1.0)
+            tail_frac = is_tail_f.sum() / n_valid
+
+            cid_safe = torch.where(is_tail, t_cid, torch.zeros_like(t_cid))
+            pos_raw = self.vocab_to_tail_pos[t_safe]
+            pos_safe = torch.where(is_tail, pos_raw, torch.zeros_like(pos_raw))
+
+            csr_idx = self.cluster_pad_csr_idx[cid_safe]
+            pad_mask = self.cluster_pad_mask[cid_safe]
+            W_cand = self.W_tail_csr[csr_idx].to(h_flat.dtype)
+            b_cand = self.b_tail_csr[csr_idx].float()
+            logits_t = self.scale * torch.einsum("nd,nmd->nm", h_flat, W_cand).float() + b_cand
+            logits_t = logits_t.masked_fill(~pad_mask, -1e9)
+            loss_s2_tok = F.cross_entropy(logits_t, pos_safe, reduction="none")
+            loss_s2_sum = (loss_s2_tok * is_tail_f).sum()
+            loss_s2 = loss_s2_sum / n_valid
+            total = loss_s1 + loss_s2
+
+            out = {
+                "loss_stage1": loss_s1.detach(),
+                "loss_stage2": (loss_s2_sum / n_tail).detach(),
+                "tail_frac": tail_frac.detach(),
+            }
+            if s1_is_wrong_out is not None:
+                out["s1_is_wrong"] = s1_is_wrong_out
+            return total, out
+
         if not valid.any():
             zero = h_flat.sum() * 0.0
             out: Dict[str, torch.Tensor] = {

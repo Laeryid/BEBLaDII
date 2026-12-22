@@ -332,18 +332,20 @@ class PlanDVariantBModel(nn.Module):
         batch_tokens: torch.Tensor,  # (B, T + 1) int64
         mask_ratio: Optional[float] = None,
         return_detail: bool = False,
+        xla_static: bool = False,
+        mask_in_override: Optional[torch.Tensor] = None,
+        sc_mask: Optional[torch.Tensor] = None,
+        s1_chunk_size: int = 0,
     ) -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
         """Leak-free Stage 1 step:
         1. MaskedDiffusionCore predicts masked tokens `x_ids[mask_in]` from
            unmasked context `x_ids[~mask_in]` (with self-conditioning mix).
         2. HybridLexARDecoder is STRICTLY causal: it predicts `y_ids = x_{t+1}`
-           ONLY from past tokens `x_{<=t}` and a causal/zeroed conditioning
-           signal — NEVER from non-causal `core_out` that sees `x_{t+1}`!
-           (In Stage 1 smoke v2, AR receives optional `prompt_cond` only when
-           a clean causal prefix split is used; here we split each sequence into
-           `[prompt | answer]` on 50% of steps so Core→AR alignment trains
-           without ANY future leak, and pure causal LM on the other 50%.)
+           ONLY from past tokens `x_{<=t}` (no future-token leakage).
         3. CanvasAssessor runs strictly in the single `core_out` domain.
+
+        When `xla_static=True`, eliminates all `.item()` calls and data-dependent
+        Python branches so PyTorch/XLA executes strictly ONE constant HLO graph.
         """
         B, Tp1 = batch_tokens.shape
         T = Tp1 - 1
@@ -354,11 +356,31 @@ class PlanDVariantBModel(nn.Module):
         # Clean core representation (B, T, d_core)
         x_clean = self._encode_tokens_to_core(x_ids)
 
-        # Per-sequence continuous mask ratio in [mask_min_ratio, mask_max_ratio]:
-        # avoids the dead unconditional mask=1.0 regime (unigram entropy ceiling ~8.3-8.8)
-        # while smoothly covering both local infilling and heavy drafting.
         is_full_mask = False
-        if mask_ratio is None:
+        if mask_in_override is not None:
+            mask_in = mask_in_override
+        elif xla_static:
+            if mask_ratio is None:
+                r_seq = torch.empty(B, 1, device=device).uniform_(
+                    self.cfg.mask_min_ratio, self.cfg.mask_max_ratio
+                )
+                mask_in = torch.rand(B, T, device=device) < r_seq
+            else:
+                r = float(mask_ratio)
+                is_full_mask = r >= 0.999
+                mask_in = (
+                    torch.ones(B, T, dtype=torch.bool, device=device)
+                    if is_full_mask
+                    else (torch.rand(B, T, device=device) < r)
+                )
+            # Static branchless guarantee: >=1 masked and >=1 unmasked anchor token
+            if not is_full_mask and T > 1:
+                col0_mask = torch.arange(T, device=device).unsqueeze(0) == 0
+                all_unmasked = (~mask_in.any(dim=1, keepdim=True)) & col0_mask
+                all_masked = mask_in.all(dim=1, keepdim=True) & col0_mask
+                mask_in = mask_in | all_unmasked
+                mask_in = mask_in & (~all_masked)
+        elif mask_ratio is None:
             r_seq = torch.empty(B, 1, device=device).uniform_(
                 self.cfg.mask_min_ratio, self.cfg.mask_max_ratio
             )
@@ -384,13 +406,21 @@ class PlanDVariantBModel(nn.Module):
         x_masked = torch.where(mask_in.unsqueeze(-1), self.mask_vec.to(x_clean.dtype), x_clean)
 
         # [MUST] invariant #1: Self-conditioning mix (50% draft mu / 50% fresh)
-        # Apply across BOTH partial and full masks so sc1 never blows up at mask=1.00.
-        use_sc = float(torch.rand(1).item()) < 0.50
-        if use_sc:
+        if xla_static:
             with torch.no_grad():
-                mu_prev = self._run_core(x_masked, prev_draft=None)
+                mu_raw = self._run_core(x_masked, prev_draft=None)
+            if sc_mask is None:
+                sc_mask = ((torch.arange(B, device=device) % 2) == 0).view(B, 1, 1).to(mu_raw.dtype)
+            else:
+                sc_mask = sc_mask.view(B, 1, 1).to(mu_raw.dtype)
+            mu_prev: Optional[torch.Tensor] = mu_raw * sc_mask
         else:
-            mu_prev = None
+            use_sc = float(torch.rand(1).item()) < 0.50
+            if use_sc:
+                with torch.no_grad():
+                    mu_prev = self._run_core(x_masked, prev_draft=None)
+            else:
+                mu_prev = None
 
         core_out = self._run_core(x_masked, prev_draft=mu_prev)
 
@@ -399,7 +429,11 @@ class PlanDVariantBModel(nn.Module):
         diff_h = F.normalize(self.core_to_lm(core_out).float(), dim=-1).to(core_out.dtype)
         use_error_assessor = getattr(self.cfg, "assess_target", "core_error") == "core_error"
         loss_diff, diff_stats = self.lm_head.forward_loss(
-            diff_h, diff_targets, return_s1_errors=use_error_assessor
+            diff_h,
+            diff_targets,
+            return_s1_errors=use_error_assessor,
+            static_shapes=xla_static,
+            s1_chunk_size=s1_chunk_size,
         )
 
         # Same-domain CanvasAssessor:
@@ -424,7 +458,12 @@ class PlanDVariantBModel(nn.Module):
         # Strictly NEVER pass non-causal `core_out` that saw `x_{t+1}`!
         # Pure causal next-token prediction from `x_{<=t}` only.
         ar_h = self._run_causal_ar(x_ids, prefix_cond=None)
-        loss_ar, ar_stats = self.lm_head.forward_loss(ar_h, y_ids)
+        loss_ar, ar_stats = self.lm_head.forward_loss(
+            ar_h,
+            y_ids,
+            static_shapes=xla_static,
+            s1_chunk_size=s1_chunk_size,
+        )
 
         total = (
             self.cfg.w_diff_lm * loss_diff

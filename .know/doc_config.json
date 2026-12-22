@@ -1884,6 +1884,15 @@
       "depends_on": [],
       "summary": "ADR 174: Plan F Closure (Gemma 4 E2B Results Summary) and Plan D New PoC Roadmap (Error Detection & Adaptive C2F Softmax 131K)",
       "status": "accepted"
+    },
+    "decisions/175_plan_d_v4_error_assessor_and_core_ar_bridge.md": {
+      "description": "ADR 175: Plan D Variant B v4 & PoC-D6/D6b/D6c: B3_error_assessor, Per-Sequence Masking, and Verified Core->AR Cross-Attention Bridge (D4a/D4b) (accepted)",
+      "covers": [
+        "Architecture Decisions"
+      ],
+      "depends_on": [],
+      "summary": "ADR 175: Plan D Variant B v4 & PoC-D6/D6b/D6c: B3_error_assessor, Per-Sequence Masking, and Verified Core->AR Cross-Attention Bridge (D4a/D4b)",
+      "status": "accepted"
     }
   },
   "knowledge_system": {

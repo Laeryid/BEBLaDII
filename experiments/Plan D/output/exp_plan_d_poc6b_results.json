@@ -1,0 +1,42 @@
+{
+  "config": {
+    "ckpt": "/content/v4_step7000_fp16.pt",
+    "stage0_dir": "/content/BEBLaDII/experiments/Plan D/output/stage0_tekken_v1",
+    "tokenizer": "/content/tokenizer.json",
+    "cache_dir": "/content/pocd6b_data",
+    "out_json": "/content/exp_plan_d_poc6b_results.json",
+    "steps": 600,
+    "batch_size": 16,
+    "seq_len": 256,
+    "lr_backbone": 0.0001,
+    "lr_adapter": 0.0003,
+    "variants": "D4_asym_ctx_bridge"
+  },
+  "base_step": 7000,
+  "base_tokens": 229376000,
+  "results": [
+    {
+      "variant": "D4_asym_ctx_bridge",
+      "elapsed_s": 172.6,
+      "init": {
+        "ar_ans_nll": 5.3857,
+        "ar_zero_nll": 5.3857,
+        "ablation_delta": 0.0,
+        "diff_ans_nll": 7.7208,
+        "ar_en": 6.0154,
+        "ar_ru": 5.613,
+        "ar_cs": 4.5286
+      },
+      "final": {
+        "ar_ans_nll": 4.5747,
+        "ar_zero_nll": 4.6063,
+        "ablation_delta": 0.0316,
+        "diff_ans_nll": 7.6746,
+        "ar_en": 5.5749,
+        "ar_ru": 4.6775,
+        "ar_cs": 3.4717
+      },
+      "final_gate": -0.0617
+    }
+  ]
+}

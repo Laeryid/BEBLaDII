@@ -4,32 +4,34 @@
 > Only folders are shown (depth up to 3). Files are not included.
 > Automatically updated when running `/sync-knowledge`.
 
-**Total files in project:** ~1417 (excluding excluded directories)
-**Updated:** 2026-12-20
+**Total files in project:** ~1478 (excluding excluded directories)
+**Updated:** 2026-12-22
 
 ```
 BEBLaDII/
 |-- .know/  *(empty)*
 |-- data/  *(empty)*
-|-- experiments/  *849 files*
+|-- experiments/  *904 files*
 |   |-- Plan A/  *15 files*
 |   |   |-- phase 1/  *4 files*
 |   |   |-- phase 2/  *3 files*
 |   |   `-- phase 3/  *7 files*
-|   |-- Plan B/  *536 files*
+|   |-- Plan B/  *535 files*
 |   |   |-- phase 1/  *31 files*
 |   |   |-- phase 2/  *35 files*
-|   |   |-- phase 3/  *187 files*
+|   |   |-- phase 3/  *186 files*
 |   |   |-- phase 4/  *109 files*
 |   |   |-- phase 5/  *26 files*
 |   |   `-- phase 6/  *147 files*
-|   |-- Plan C/  *44 files*
+|   |-- Plan C/  *43 files*
 |   |   |-- phase 1/  *8 files*
 |   |   |-- phase 1 alt/  *11 files*
 |   |   |-- phase 2/  *9 files*
-|   |   `-- phase 3/  *14 files*
-|   |-- Plan D/  *28 files*
-|   |   `-- output/  *17 files*
+|   |   `-- phase 3/  *13 files*
+|   |-- Plan D/  *85 files*
+|   |   |-- checkpoints/  *1 files*
+|   |   |-- kaggle/  *1 files*
+|   |   `-- output/  *42 files*
 |   |-- Plan E/  *100 files*
 |   |   |-- checkpoints/  *1 files*
 |   |   |-- kaggle_v1/  *5 files*
@@ -68,11 +70,12 @@ BEBLaDII/
 |   |   |-- rag/  *1 files*
 |   |   `-- utils/  *7 files*
 |   `-- beb_la_dii.egg-info/  *5 files*
-|-- storage/  *36 files*
-|   |-- components/  *20 files*
+|-- storage/  *42 files*
+|   |-- components/  *26 files*
 |   |   |-- decoder/  *3 files*
 |   |   |-- encoder/  *3 files*
 |   |   |-- plan B/  *5 files*
+|   |   |-- plan_d/  *6 files*
 |   |   `-- tokenizer/  *6 files*
 |   |-- dictionaries/  *1 files*
 |   `-- experiments/  *15 files*

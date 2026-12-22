@@ -1,0 +1,88 @@
+{
+  "config": {
+    "ckpt": "/content/v4_step7000_fp16.pt",
+    "stage0_dir": "/content/BEBLaDII/experiments/Plan D/output/stage0_tekken_v1",
+    "tokenizer": "/content/tokenizer.json",
+    "cache_dir": "/content/pocd6b_data",
+    "out_json": "/content/exp_plan_d_poc6b_results.json",
+    "steps": 500,
+    "batch_size": 16,
+    "seq_len": 256,
+    "lr_backbone": 0.0001,
+    "lr_adapter": 0.0002,
+    "variants": "D1_future_draft_det,D3_future_draft_xattn,D4_asym_ctx_bridge"
+  },
+  "base_step": 7000,
+  "base_tokens": 229376000,
+  "results": [
+    {
+      "variant": "D1_future_draft_det",
+      "elapsed_s": 143.1,
+      "init": {
+        "ar_ans_nll": 4.8371,
+        "ar_zero_nll": 4.8371,
+        "ablation_delta": 0.0,
+        "diff_ans_nll": 7.7208,
+        "ar_en": 5.6375,
+        "ar_ru": 4.879,
+        "ar_cs": 3.9947
+      },
+      "final": {
+        "ar_ans_nll": 4.4441,
+        "ar_zero_nll": 4.4441,
+        "ablation_delta": -0.0,
+        "diff_ans_nll": 7.6826,
+        "ar_en": 5.4504,
+        "ar_ru": 4.5448,
+        "ar_cs": 3.337
+      },
+      "final_gate": -0.0
+    },
+    {
+      "variant": "D3_future_draft_xattn",
+      "elapsed_s": 146.1,
+      "init": {
+        "ar_ans_nll": 4.8371,
+        "ar_zero_nll": 4.8371,
+        "ablation_delta": 0.0,
+        "diff_ans_nll": 7.7208,
+        "ar_en": 5.6375,
+        "ar_ru": 4.879,
+        "ar_cs": 3.9947
+      },
+      "final": {
+        "ar_ans_nll": 4.4545,
+        "ar_zero_nll": 4.4545,
+        "ablation_delta": -0.0,
+        "diff_ans_nll": 7.6856,
+        "ar_en": 5.4705,
+        "ar_ru": 4.545,
+        "ar_cs": 3.348
+      },
+      "final_gate": -0.0003
+    },
+    {
+      "variant": "D4_asym_ctx_bridge",
+      "elapsed_s": 143.3,
+      "init": {
+        "ar_ans_nll": 5.314,
+        "ar_zero_nll": 5.314,
+        "ablation_delta": 0.0,
+        "diff_ans_nll": 7.7208,
+        "ar_en": 6.0272,
+        "ar_ru": 5.3526,
+        "ar_cs": 4.5622
+      },
+      "final": {
+        "ar_ans_nll": 5.3142,
+        "ar_zero_nll": 5.3142,
+        "ablation_delta": 0.0,
+        "diff_ans_nll": 7.7207,
+        "ar_en": 6.0274,
+        "ar_ru": 5.3526,
+        "ar_cs": 4.5625
+      },
+      "final_gate": 0.0
+    }
+  ]
+}

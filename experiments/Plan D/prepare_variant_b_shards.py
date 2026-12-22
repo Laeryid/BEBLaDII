@@ -45,6 +45,9 @@ DEFAULT_SOURCES: Dict[str, List[Tuple[str, Optional[str], str, Tuple[str, ...]]]
         ("codeparrot/github-code-clean", None, "train", ("code",)),
         ("HuggingFaceH4/CodeAlpaca_20K", None, "train", ("completion", "output")),
     ],
+    "cz": [
+        ("HuggingFaceFW/fineweb-2", "ces_Latn", "train", ("text",)),
+    ],
 }
 
 
@@ -218,7 +221,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--tokenizer-dir", type=str, default=str(ROOT / "storage/components/tokenizer"))
     p.add_argument("--total-tokens", type=int, default=500_000_000)
     p.add_argument("--tokens-per-shard", type=int, default=50_000_000)
-    p.add_argument("--lang", type=str, default="all", choices=["all", "en", "ru", "cs"])
+    p.add_argument("--lang", type=str, default="all", choices=["all", "en", "ru", "cs", "cz"])
     p.add_argument("--en-config", type=str, default="sample-100BT")
     p.add_argument("--en-frac", type=float, default=0.55)
     p.add_argument("--ru-frac", type=float, default=0.30)
