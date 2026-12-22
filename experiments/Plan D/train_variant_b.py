@@ -154,12 +154,12 @@ def run_val_eval(
         bt = torch.from_numpy(arr).to(device=device, dtype=torch.long)
         with torch.amp.autocast("cuda", enabled=use_amp, dtype=amp_dtype):
             _, s_p50 = model.forward_stage1(bt, mask_ratio=0.50)
-            _, s_full = model.forward_stage1(bt, mask_ratio=1.00)
+            _, s_p85 = model.forward_stage1(bt, mask_ratio=0.85)
         l_ar = float(s_p50["loss_ar"].item())
         metrics[f"val_ar_{lang}"] = round(l_ar, 4)
         metrics[f"val_ppl_{lang}"] = round(math.exp(min(20.0, l_ar)), 2)
         metrics[f"val_diff50_{lang}"] = round(float(s_p50["loss_diff"].item()), 4)
-        metrics[f"val_diff100_{lang}"] = round(float(s_full["loss_diff"].item()), 4)
+        metrics[f"val_diff85_{lang}"] = round(float(s_p85["loss_diff"].item()), 4)
     if was_train:
         model.train()
     return metrics
@@ -259,7 +259,12 @@ def main() -> None:
 
     train_model: torch.nn.Module = model
     if backend == "cuda_ddp":
-        train_model = DDP(model, device_ids=[local_rank], find_unused_parameters=True)
+        train_model = DDP(
+            model,
+            device_ids=[local_rank],
+            # sc_proj is skipped on ~50% steps (use_sc=False); keep True to avoid DDP reducer error.
+            find_unused_parameters=True,
+        )
 
     use_amp = device.type == "cuda" and args.precision in ("fp16", "bf16")
     amp_dtype = torch.float16 if args.precision == "fp16" else torch.bfloat16
@@ -385,7 +390,7 @@ def main() -> None:
                 "tok_per_sec": round(tok_s, 1),
                 "cursor": reader.state(),
             }
-            for sk in ("loss_diff_partial", "loss_diff_full"):
+            for sk in ("loss_diff_partial", "loss_diff_full", "assess_err_rate"):
                 cnt = accum_counts.get(sk, 0)
                 if cnt > 0:
                     row[sk] = round(accum_stats[sk] * (float(args.grad_accum) / float(cnt)), 4)

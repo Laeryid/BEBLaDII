@@ -32,11 +32,24 @@ def hash_tokenizer_vocab(vocab_items: Sequence[Tuple[str, int]]) -> str:
 
 
 def _read_shard_array(fpath: Path, cache_dir: Optional[Path] = None) -> Union[np.memmap, np.ndarray]:
-    """Open a uint32_le shard as memmap. Transparently decompresses `.bin.gz` to cache."""
+    """Open a uint32_le shard as memmap.
+
+    Supports:
+    1. Flat raw `*.bin` files (direct memmap).
+    2. Kaggle-auto-extracted gzip shards (`shard.bin/shard.bin.gz.tmp`, direct memmap).
+    3. Local/Drive compressed `*.bin.gz` files (transparently decompressed to cache).
+    """
     if fpath.suffix == ".gz":
+        raw_name = fpath.name[:-3]  # strip .gz
+        if not fpath.exists():
+            kaggle_extracted = fpath.parent / raw_name / (fpath.name + ".tmp")
+            if kaggle_extracted.exists():
+                return np.memmap(str(kaggle_extracted), dtype="<u4", mode="r")
+            raise FileNotFoundError(
+                f"Shard not found at {fpath} or Kaggle-extracted path {kaggle_extracted}"
+            )
         target_dir = cache_dir if cache_dir is not None else (Path(tempfile.gettempdir()) / "bebladii_shard_cache")
         target_dir.mkdir(parents=True, exist_ok=True)
-        raw_name = fpath.name[:-3]  # strip .gz
         raw_path = target_dir / raw_name
         if not raw_path.exists() or raw_path.stat().st_size == 0:
             tmp_path = raw_path.with_suffix(raw_path.suffix + ".tmp")

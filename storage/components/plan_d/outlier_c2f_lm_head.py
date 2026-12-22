@@ -428,24 +428,33 @@ class OutlierC2FLMHead(nn.Module):
         hidden: torch.Tensor,      # (..., D)
         targets: torch.Tensor,     # (...) token IDs in [0, V-1] or ignore_index
         ignore_index: int = -100,
+        return_s1_errors: bool = False,
     ) -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
         """Differentiable Adaptive Softmax CE loss (XLA-friendly, vectorized).
 
         Returns:
             loss: scalar mean loss over valid tokens
-            stats: dict with `loss_stage1`, `loss_stage2`, `tail_frac` (detached)
+            stats: dict with `loss_stage1`, `loss_stage2`, `tail_frac` (detached),
+                and optional `s1_is_wrong` boolean tensor matching `targets.shape`
+                when `return_s1_errors=True` (PoC-D6 `B3_error_assessor`).
         """
         D = hidden.shape[-1]
+        orig_shape = targets.shape
         h_flat = hidden.reshape(-1, D)
         t_flat = targets.reshape(-1)
         valid = t_flat != ignore_index
         if not valid.any():
             zero = h_flat.sum() * 0.0
-            return zero, {
+            out: Dict[str, torch.Tensor] = {
                 "loss_stage1": zero.detach(),
                 "loss_stage2": zero.detach(),
                 "tail_frac": zero.detach(),
             }
+            if return_s1_errors:
+                out["s1_is_wrong"] = torch.zeros(
+                    orig_shape, dtype=torch.bool, device=hidden.device
+                )
+            return zero, out
 
         h_v = h_flat[valid]
         t_v = t_flat[valid].long()
@@ -463,13 +472,23 @@ class OutlierC2FLMHead(nn.Module):
             logits_s1, t_s1, label_smoothing=self.label_smoothing, reduction="mean"
         )
 
+        s1_is_wrong_out: Optional[torch.Tensor] = None
+        if return_s1_errors:
+            s1_wrong_v = logits_s1.detach().argmax(dim=-1) != t_s1
+            err_flat = torch.zeros_like(t_flat, dtype=torch.bool)
+            err_flat[valid] = s1_wrong_v
+            s1_is_wrong_out = err_flat.reshape(orig_shape)
+
         if self.n_clusters == 0:
             zero = loss_s1.detach() * 0.0
-            return loss_s1, {
+            out = {
                 "loss_stage1": loss_s1.detach(),
                 "loss_stage2": zero,
                 "tail_frac": zero,
             }
+            if s1_is_wrong_out is not None:
+                out["s1_is_wrong"] = s1_is_wrong_out
+            return loss_s1, out
 
         # Stage 2: exact intra-cluster CE only on tail tokens (vectorized padded gather)
         t_cid = self.vocab_to_cluster[t_v]
@@ -477,11 +496,14 @@ class OutlierC2FLMHead(nn.Module):
         tail_frac = is_tail.float().mean()
         if not is_tail.any():
             zero = loss_s1.detach() * 0.0
-            return loss_s1, {
+            out = {
                 "loss_stage1": loss_s1.detach(),
                 "loss_stage2": zero,
                 "tail_frac": tail_frac.detach(),
             }
+            if s1_is_wrong_out is not None:
+                out["s1_is_wrong"] = s1_is_wrong_out
+            return loss_s1, out
 
         h_tail = h_v[is_tail]                        # (Nt, D)
         cid_tail = t_cid[is_tail]                    # (Nt,)
@@ -499,11 +521,14 @@ class OutlierC2FLMHead(nn.Module):
         loss_s2 = loss_s2_sum / n_valid
         total = loss_s1 + loss_s2
 
-        return total, {
+        out = {
             "loss_stage1": loss_s1.detach(),
             "loss_stage2": (loss_s2_sum / is_tail.sum().clamp_min(1).float()).detach(),
             "tail_frac": tail_frac.detach(),
         }
+        if s1_is_wrong_out is not None:
+            out["s1_is_wrong"] = s1_is_wrong_out
+        return total, out
 
     @torch.no_grad()
     def topk_tokens(

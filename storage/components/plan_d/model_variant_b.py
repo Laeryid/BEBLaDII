@@ -47,6 +47,13 @@ class VariantBConfig:
     w_diff_lm: float = 1.0
     w_ar_lm: float = 1.0
     w_assess_bce: float = 0.25
+    # CanvasAssessor target: "core_error" (PoC-D6 B3 winner, AUROC 0.439 -> 0.809) or legacy "mask_in"
+    assess_target: str = "core_error"
+    # Stage 1 per-sequence continuous masking range (no dead unconditional mask=1.0)
+    mask_min_ratio: float = 0.15
+    mask_max_ratio: float = 0.90
+    # Core -> AR bridge is disabled in Stage 1 (enabled in Stage 2 / PoC-D6b with prompt/CLM)
+    use_core_to_ar: bool = False
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -252,8 +259,10 @@ class PlanDVariantBModel(nn.Module):
         self.assess_norm = RMSNorm(cfg.d_assess)
         self.assess_head = nn.Linear(cfg.d_assess, 1)  # predicts mask/error probability per slot
 
-        # System 1: HybridLexARDecoder (conditioned on diffusion core draft)
-        self.ar_cond_proj = nn.Linear(cfg.d_core, cfg.d_ar, bias=False)
+        # System 1: HybridLexARDecoder (optional Core -> AR bridge for Stage 2 / PoC-D6b)
+        self.ar_cond_proj = (
+            nn.Linear(cfg.d_core, cfg.d_ar, bias=False) if cfg.use_core_to_ar else None
+        )
         self.ar_blocks = nn.ModuleList(
             [
                 TransformerBlock(cfg.d_ar, cfg.n_ar_heads, cfg.ff_mult, cfg.dropout)
@@ -311,7 +320,7 @@ class PlanDVariantBModel(nn.Module):
     ) -> torch.Tensor:
         """Purely causal HybridLexARDecoder with RoPE and zero future-token leakage."""
         ar_h = self.tok_emb(x_ids)
-        if prefix_cond is not None:
+        if prefix_cond is not None and self.ar_cond_proj is not None:
             ar_h = ar_h + self.ar_cond_proj(prefix_cond)
         rope = (self.ar_rope_cos, self.ar_rope_sin)
         for blk in self.ar_blocks:
@@ -345,29 +354,32 @@ class PlanDVariantBModel(nn.Module):
         # Clean core representation (B, T, d_core)
         x_clean = self._encode_tokens_to_core(x_ids)
 
-        # Sample mask ratio per batch: focus on learnable local context first
-        # (70% in [0.15, 0.50], 20% in [0.50, 0.85], 10% full mask 1.00).
+        # Per-sequence continuous mask ratio in [mask_min_ratio, mask_max_ratio]:
+        # avoids the dead unconditional mask=1.0 regime (unigram entropy ceiling ~8.3-8.8)
+        # while smoothly covering both local infilling and heavy drafting.
         is_full_mask = False
         if mask_ratio is None:
-            sc_u = float(torch.rand(1).item())
-            if sc_u < 0.10:
-                r = 1.0
-                is_full_mask = True
-            elif sc_u < 0.30:
-                r = float(torch.empty(1).uniform_(0.50, 0.85).item())
-            else:
-                r = float(torch.empty(1).uniform_(0.15, 0.50).item())
-        else:
-            r = float(mask_ratio)
-            is_full_mask = r >= 0.999
-
-        if is_full_mask:
-            mask_in = torch.ones(B, T, dtype=torch.bool, device=device)
-        else:
-            mask_in = torch.rand(B, T, device=device) < r
+            r_seq = torch.empty(B, 1, device=device).uniform_(
+                self.cfg.mask_min_ratio, self.cfg.mask_max_ratio
+            )
+            mask_in = torch.rand(B, T, device=device) < r_seq
             all_unmasked = ~mask_in.any(dim=1)
             if all_unmasked.any():
                 mask_in[all_unmasked, 0] = True
+            if T > 1:
+                all_masked = mask_in.all(dim=1)
+                if all_masked.any():
+                    mask_in[all_masked, 0] = False
+        else:
+            r = float(mask_ratio)
+            is_full_mask = r >= 0.999
+            if is_full_mask:
+                mask_in = torch.ones(B, T, dtype=torch.bool, device=device)
+            else:
+                mask_in = torch.rand(B, T, device=device) < r
+                all_unmasked = ~mask_in.any(dim=1)
+                if all_unmasked.any():
+                    mask_in[all_unmasked, 0] = True
 
         x_masked = torch.where(mask_in.unsqueeze(-1), self.mask_vec.to(x_clean.dtype), x_clean)
 
@@ -385,11 +397,28 @@ class PlanDVariantBModel(nn.Module):
         # Diffusion LM loss ONLY on masked tokens (unit-norm query matches PoC-D5c/d)
         diff_targets = torch.where(mask_in, x_ids, torch.full_like(x_ids, -100))
         diff_h = F.normalize(self.core_to_lm(core_out).float(), dim=-1).to(core_out.dtype)
-        loss_diff, diff_stats = self.lm_head.forward_loss(diff_h, diff_targets)
+        use_error_assessor = getattr(self.cfg, "assess_target", "core_error") == "core_error"
+        loss_diff, diff_stats = self.lm_head.forward_loss(
+            diff_h, diff_targets, return_s1_errors=use_error_assessor
+        )
 
-        # Same-domain CanvasAssessor (predicts which slots were masked in core_out)
+        # Same-domain CanvasAssessor:
+        #   - "core_error" (PoC-D6 B3_error_assessor): proper scoring rule predicting
+        #     on-policy Stage-1 error P(argmax(s1) != gold_s1 | mask_in=1, core_out).
+        #   - "mask_in" (legacy): predicts input mask flag (trivial loss ~0.002).
         assess_logits = self._run_assessor_leak_free(x_clean.detach(), core_out.detach(), mask_in)
-        loss_assess = F.binary_cross_entropy_with_logits(assess_logits, mask_in.float())
+        if use_error_assessor:
+            err_target = diff_stats["s1_is_wrong"].float()
+            loss_assess_raw = F.binary_cross_entropy_with_logits(
+                assess_logits, err_target, reduction="none"
+            )
+            m_f = mask_in.float()
+            denom = m_f.sum().clamp_min(1.0)
+            loss_assess = (loss_assess_raw * m_f).sum() / denom
+            assess_err_rate = ((err_target * m_f).sum() / denom).detach()
+        else:
+            loss_assess = F.binary_cross_entropy_with_logits(assess_logits, mask_in.float())
+            assess_err_rate = torch.tensor(float("nan"), device=device)
 
         # LEAK-FREE HybridLexARDecoder:
         # Strictly NEVER pass non-causal `core_out` that saw `x_{t+1}`!
@@ -410,6 +439,7 @@ class PlanDVariantBModel(nn.Module):
             "loss_diff_full": loss_diff.detach() if is_full_mask else torch.tensor(float("nan"), device=device),
             "loss_ar": loss_ar.detach(),
             "loss_assess": loss_assess.detach(),
+            "assess_err_rate": assess_err_rate,
             "loss_s1": ar_stats["loss_stage1"],
             "loss_s2": ar_stats["loss_stage2"],
             "tail_frac": ar_stats["tail_frac"],
