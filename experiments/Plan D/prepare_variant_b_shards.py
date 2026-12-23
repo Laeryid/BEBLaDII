@@ -48,6 +48,20 @@ DEFAULT_SOURCES: Dict[str, List[Tuple[str, Optional[str], str, Tuple[str, ...]]]
     "cz": [
         ("HuggingFaceFW/fineweb-2", "ces_Latn", "train", ("text",)),
     ],
+    "cs_extra": [
+        ("openbmb/UltraData-Code", "UltraData-Code-L3", "js", ("full_content", "content")),
+        ("openbmb/UltraData-Code", "UltraData-Code-L3", "cpp", ("full_content", "content")),
+        ("openbmb/UltraData-Code", "UltraData-Code-L3", "rust", ("full_content", "content")),
+        ("openbmb/UltraData-Code", "UltraData-Code-L3", "go", ("full_content", "content")),
+        ("openbmb/UltraData-Code", "UltraData-Code-L3", "java", ("full_content", "content")),
+        ("openbmb/UltraData-Code", "UltraData-Code-L3", "cs", ("full_content", "content")),
+        ("openbmb/UltraData-Code", "UltraData-Code-L3", "sh", ("full_content", "content")),
+        ("openbmb/UltraData-Code", "UltraData-Code-L3", "php", ("full_content", "content")),
+        ("openbmb/UltraData-Code", "UltraData-Code-L3", "rb", ("full_content", "content")),
+        ("openbmb/UltraData-Code", "UltraData-Code-L3", "r", ("full_content", "content")),
+        ("openbmb/UltraData-Code", "UltraData-Code-L3", "py", ("full_content", "content")),
+        ("codeparrot/codeparrot-clean", None, "train", ("content",)),
+    ],
 }
 
 
@@ -72,9 +86,10 @@ def _load_tekken(tokenizer_dir: Path) -> Tuple[Tokenizer, str, int, int]:
     return tok, tok_hash, int(vocab_size), int(eos_id)
 
 
-def _open_stream(lang: str, override_cfg: Optional[str] = None, skip_docs: int = 0):
+def _open_stream(lang: str, override_cfg: Optional[str] = None, skip_docs: int = 0, source_idx: int = 0):
     last_err: Optional[Exception] = None
-    for repo, cfg, split, cols in DEFAULT_SOURCES[lang]:
+    sources = DEFAULT_SOURCES[lang][source_idx:]
+    for offset_idx, (repo, cfg, split, cols) in enumerate(sources):
         use_cfg = override_cfg if override_cfg else cfg
         try:
             if use_cfg:
@@ -92,11 +107,11 @@ def _open_stream(lang: str, override_cfg: Optional[str] = None, skip_docs: int =
             sample_val = str(first[text_col])
             if lang == "cs" and ("\n" not in sample_val and " " not in sample_val):
                 raise RuntimeError(f"Column '{text_col}' in {repo}/{use_cfg} looks like an ID, not code: {sample_val[:60]!r}")
-            print(f"[stream] {lang}: using {repo} ({use_cfg or 'default'}) col='{text_col}'", flush=True)
-            return repo, use_cfg, text_col, first, it
+            print(f"[stream] {lang}: using {repo} ({use_cfg or 'default'} / {split}) col='{text_col}'", flush=True)
+            return repo, use_cfg, split, text_col, first, it, source_idx + offset_idx
         except Exception as exc:
             last_err = exc
-            print(f"[stream] {lang}: skip {repo} ({use_cfg}): {exc}", flush=True)
+            print(f"[stream] {lang}: skip {repo} ({use_cfg} / {split}): {exc}", flush=True)
     raise RuntimeError(f"Failed to open any streaming source for lang={lang}: {last_err}")
 
 
@@ -139,12 +154,13 @@ def _stream_lang(
             "elapsed_sec": 0.0,
         }
 
-    repo, cfg, text_col, first, it = _open_stream(lang, override_cfg=override_cfg, skip_docs=raw_rows)
-    lang_st["source"] = f"{repo}/{cfg}" if cfg else repo
+    repo, cfg, split, text_col, first, it, src_idx = _open_stream(lang, override_cfg=override_cfg, skip_docs=raw_rows)
+    lang_st["source"] = f"{repo}/{cfg}/{split}" if cfg else f"{repo}/{split}"
     next_log = ((collected // log_every_tokens) + 1) * log_every_tokens
     t0 = time.perf_counter()
     start_collected = collected
     buf_texts: List[str] = []
+    shard_lang = "cs" if lang == "cs_extra" else lang
 
     def _flush_texts() -> None:
         nonlocal collected, docs, next_log
@@ -175,7 +191,7 @@ def _stream_lang(
         lang_st["tokens"] = collected
         lang_st["docs"] = docs
         lang_st["raw_rows"] = raw_rows
-        writer.add_tokens(flat, lang=lang)
+        writer.add_tokens(flat, lang=shard_lang)
         if len(writer._shards) > prev_shards and on_checkpoint is not None:
             on_checkpoint()
         if collected >= next_log or collected >= target_tokens:
@@ -206,9 +222,27 @@ def _stream_lang(
     if collected < target_tokens:
         _flush_texts()
 
+    # Multi-source drain for cs_extra: automatically continue into next split/repo until target_tokens reached
+    while lang == "cs_extra" and collected < target_tokens and (src_idx + 1) < len(DEFAULT_SOURCES[lang]):
+        try:
+            repo, cfg, split, text_col, first, it, src_idx = _open_stream(
+                lang, override_cfg=None, skip_docs=0, source_idx=src_idx + 1
+            )
+            lang_st["source"] = f"{repo}/{cfg}/{split}" if cfg else f"{repo}/{split}"
+            _push(first)
+            for row in it:
+                if collected >= target_tokens:
+                    break
+                _push(row)
+            if collected < target_tokens:
+                _flush_texts()
+        except Exception as exc:
+            print(f"[stream] {lang}: exhausted fallback chain: {exc}", flush=True)
+            break
+
     return {
-        "lang": lang,
-        "source": f"{repo}/{cfg}" if cfg else repo,
+        "lang": shard_lang,
+        "source": str(lang_st.get("source", f"{repo}/{cfg}" if cfg else repo)),
         "tokens": int(collected),
         "docs": int(docs),
         "elapsed_sec": round(time.perf_counter() - t0, 2),
@@ -221,7 +255,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--tokenizer-dir", type=str, default=str(ROOT / "storage/components/tokenizer"))
     p.add_argument("--total-tokens", type=int, default=500_000_000)
     p.add_argument("--tokens-per-shard", type=int, default=50_000_000)
-    p.add_argument("--lang", type=str, default="all", choices=["all", "en", "ru", "cs", "cz"])
+    p.add_argument("--lang", type=str, default="all", choices=["all", "en", "ru", "cs", "cz", "cs_extra"])
     p.add_argument("--en-config", type=str, default="sample-100BT")
     p.add_argument("--en-frac", type=float, default=0.55)
     p.add_argument("--ru-frac", type=float, default=0.30)
