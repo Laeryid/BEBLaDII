@@ -1,0 +1,32 @@
+𝐁𝐄𝐁𝐋𝐚𝐃𝐈𝐈: Plan C, Phase 1 converged.
+
+Grassmannians actually work — 100% token accuracy, PPL 1.00–1.02, and real quantum-Boolean algebra inside the latent space.
+
+Last time, after Plan B failed, I promised to share the details if encoding meanings as 8-dimensional subspaces on Gr(8, 128) survived Phase 1.
+
+It did — after 19,500 training steps.
+
+Here is what changed and what broke along the way:
+
+• 𝐓𝐨𝐤𝐞𝐧𝐢𝐳𝐞𝐫: Switched from Qwen2.5 (151.6K) to Mistral's 𝐓𝐞𝐤𝐤𝐞𝐧 (131K). Less fragmentation on Cyrillic, smaller embedding table, and no need to train a custom BPE that loses OOD vocabulary.
+
+• 𝐏𝐨𝐨𝐥𝐢𝐧𝐠 𝟒→𝟏 𝐢𝐧𝐭𝐨 𝐆𝐫(𝟖, 𝟏𝟐𝟖): Instead of single vectors on a sphere, each 4-token chunk is compressed into an 8D subspace via spectral pooling. The idea is to strip away articles, prepositions, and other purely lexical tokens during this operation, focusing as much as possible on semantics.
+
+• 𝐜𝐮𝐒𝐎𝐋𝐕𝐄𝐑 𝐞𝐫𝐫𝐨𝐫 𝟏𝟖 𝐨𝐧 𝐩𝐚𝐝𝐝𝐢𝐧𝐠: Windows full of PAD tokens left 28 repeated zero eigenvalues in the 32×32 Gram matrix, crashing torch.linalg.eigh on GPU. Fixed with Tikhonov regularization (+1e-5·I), a CPU LAPACK fallback, antisymmetric backward gradients, and PAD down-weighting.
+
+• 𝐅𝐏𝟏𝟔 𝐆𝐫𝐚𝐦 𝐨𝐯𝐞𝐫𝐟𝐥𝐨𝐰 𝐨𝐧 𝐓𝟒: The residual norm grew to ~447, pushing the Gram matrix inside SetCrossAttentionUnpacker up to 91,627 — past FP16's 65,504 ceiling (inf - inf = NaN). Moving the Gram matrix and its 24K-param MLP strictly to FP32 eliminated the NaNs completely.
+
+• 𝐀𝐧𝐢𝐬𝐨𝐭𝐫𝐨𝐩𝐲 𝐜𝐨𝐥𝐥𝐚𝐩𝐬𝐞: Early checkpoints only penalized off-diagonal elements of the Gram matrix, so effective dimension quietly collapsed to 14.66–15.80 out of 128. Adding a diagonal penalty toward 1/128 plus 𝐂𝐞𝐥𝐥 𝐃𝐞𝐧𝐨𝐢𝐬𝐢𝐧𝐠 𝐉𝐢𝐭𝐭𝐞𝐫𝐢𝐧𝐠 brought effective dim up to 𝟔𝟒.𝟑𝟗/𝟏𝟐𝟖 and gave the decoder a robustness radius for Phase 2 diffusion.
+
+• 𝐎𝐫𝐭𝐡𝐌𝐮𝐨𝐧 (𝐝=𝟏) + 𝐐𝐊-𝐧𝐨𝐫𝐦: Standard Muon let 2D weight norms drift upward. Factoring weights as W = diag(a) @ Q with row-normalized directions on the unit sphere (updated via tangent step + retraction) and per-head QK-norm stabilized training.
+
+Results at 𝐬𝐭𝐞𝐩_𝟏𝟗𝟓𝟎𝟎 𝐄𝐌𝐀:
+✓ val/recon = 0.001367
+✓ Token Accuracy = 100%, PPL = 1.00–1.02
+✓ effective_dim = 64.39 / 128
+✓ Quantum-Boolean logic in latent space: distributivity Sim_Gr = 0.8735 (94.8% target concept energy), contradiction annihilated to 0.000001
+✓ Exported as standalone encoder/decoder modules (checkpoint shrunk from 2.86 GB to 772.8 MB, max diff = 0.00e+00)
+
+Now that we have a working Grassmannian geometry, the real test begins: training continuous diffusion on top of it.
+
+#BEBLaDII #MachineLearning #DeepLearning #PyTorch #LinearAlgebra
