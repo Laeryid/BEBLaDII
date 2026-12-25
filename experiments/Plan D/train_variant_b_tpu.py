@@ -76,7 +76,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--stage0-dir", type=str, default="")
     p.add_argument("--data-dir", type=str, default="")
     p.add_argument("--out-dir", type=str, default=str(ROOT / "experiments" / "Plan D" / "output" / "tpu_stage1"))
-    p.add_argument("--nprocs", type=int, default=8, help="TPU chips per host (8 for v5e-8/v3-8, 1 for dry-run)")
+    p.add_argument("--nprocs", type=int, default=0, help="0=all TPU chips (PJRT nprocs=None), 1=single-process, >1 also uses nprocs=None")
     p.add_argument("--micro-batch", type=int, default=4, help="Per-chip micro-batch size")
     p.add_argument("--grad-accum", type=int, default=2, help="Grad accumulation steps per optimizer step")
     p.add_argument("--seq-len", type=int, default=512, help="Override preset seq_len if > 0")
@@ -561,13 +561,14 @@ def _train_worker(index: int, args: argparse.Namespace) -> None:
 
 def main() -> None:
     args = parse_args()
-    if args.cpu_dry_run or args.nprocs <= 1:
+    if args.cpu_dry_run or args.nprocs == 1:
         _train_worker(0, args)
     else:
         import torch_xla.distributed.xla_multiprocessing as xmp  # type: ignore
 
         start_method = "fork" if sys.platform != "win32" else "spawn"
-        xmp.spawn(_train_worker, args=(args,), nprocs=args.nprocs, start_method=start_method)
+        # PJRT only accepts nprocs=1 or nprocs=None (uses all available TPU chips).
+        xmp.spawn(_train_worker, args=(args,), nprocs=None, start_method=start_method)
 
 
 if __name__ == "__main__":
