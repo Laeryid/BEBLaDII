@@ -3,7 +3,7 @@
 **Статус:** Подтверждённый концепт v2.2 (актуализирован по итогам PoC 1–5d, e2e v1–v3 и ADR 174)  
 **Дата:** 20 декабря 2026  
 **Доказательная база:**
-- Лабораторные эксперименты: [Эксперимент 1 (`FlowHead` и ZCA)](exp_plan_d_poc_results.md), [Эксперимент 2 (`Core → Assessor → AR` + self-conditioning)](exp_plan_d_poc2_results.md), [Эксперимент 3 (квантовая логика CLM `AND/OR/NOT`)](exp_plan_d_poc3_results.md), [Эксперимент 4 (4 метода детекции ошибок без роста ядра)](exp_plan_d_poc4_results.md), [Эксперимент 5 / 5b / 5c / 5d (`Adaptive + C2F lm_head` на `152K`)](exp_plan_d_poc5_results.md), [e2e-мини-стенд (`D2 + D3 + D4 + OutlierC2FLMHead`, v1–v3)](exp_plan_d_e2e_results.md)
+- Лабораторные эксперименты: [Эксперимент 1 (`FlowHead` и ZCA)](exp_plan_d_poc_results.md), [Эксперимент 2 (`Core → Assessor → AR` + self-conditioning)](exp_plan_d_poc2_results.md), [Эксперимент 3 (квантовая логика CLM `AND/OR/NOT`)](exp_plan_d_poc3_results.md), [Эксперимент 4 (4 метода детекции ошибок без роста ядра)](exp_plan_d_poc4_results.md), [Эксперимент 5 / 5b / 5c / 5d (`Adaptive + C2F lm_head` на `152K`)](exp_plan_d_poc5_results.md), [e2e-мини-стенд (`D2 + D3 + D4 + OutlierC2FLMHead`, v1–v3)](exp_plan_d_e2e_results.md), [Эксперимент 7 (`PoC-D7`: идеи Duo-NTK для CLM и `5×` сжатия `Core → AR`)](exp_plan_d_poc7_results.md)
 - Решения: [ADR 164](../../.know/decisions/164_plan_d_poc_results_and_flowhead_supervision.md), [ADR 174](../../.know/decisions/174_plan_f_closure_and_plan_d_new_pocs_roadmap.md) (остановка Plan F `2.29 ГиБ`, возврат к компактному Plan D)
 - База: развитие [Plan C](../plan%20C.md) (`Gr(8, 128)`) и работ *IsoLM* (ZCA-отбеливание), *MAR*, *ReMDM*, *LaDiR*, *Meta LCM*, *Adaptive Softmax* (Grave et al.).
 
@@ -110,6 +110,7 @@ AR-Декодер запускается **один раз** после крис
 | **PoC 4** ([отчёт](exp_plan_d_poc4_results.md)) | 4 метода детекции ошибок без роста ядра (`200` hero-кейсов) | `M0 = 27.5%`; `M1 (blind LOO) = 44.0%`; `M2a = 61.0%`; `M2b = 97.5%`; **`M3b = 97.0% / 98.8% hit@2`** (`AUROC = 0.980`); `full_repair = 16.2%` | ✅ Подтверждён |
 | **PoC 5 / 5b / 5c / 5d** ([отчёт](exp_plan_d_poc5_results.md)) | `Adaptive + C2F lm_head` на `152K` (`1.2M` токенов) | **`Outlier-Reclustered K-Means (K=18K, M_max=24, τ=0.45) + cluster-only raw_logit top-50`**: `match_full = 98.99%`, `top-1 = 0.44570` (`-0.07 п.п.`), `r10 Rec@1/@5 = 92.4% / 91.0%`, **`6.19×` T4** | ✅ Закрыт |
 | **e2e v1 → v2 → v3** ([отчёт](exp_plan_d_e2e_results.md)) | Сквозной стенд `D2 + D3 + D4 + OutlierC2FLMHead` (`360` сценариев `val`, `6` категорий) | `M3b / M1 Remask@2 = 100%`, `FPR = 0%`; `D3 NOT viol = 0%` (`R@3 = 95%`); `clm_top1 clarity AUROC = 0.982`; **`full_repair = 1.25% (v1) → 53.75% (v2) → 93.75–95.0% (v3)`** (`appeared_right = 98.75–100%`); `lm_head fact_match = 100%` | ✅ Подтверждён |
+| **PoC 7** ([отчёт](exp_plan_d_poc7_results.md)) | Идеи **Duo-NTK** для CLM и `5×` сжатия `Core → AR` (`planD_stage1_tpu_v1 step=26k`, Colab L4) | **`hybrid_mp_lev_5x` (`16 MP + 10 Lev5`)** при `5×` сжатии KV сохранил **`95.2% ablF / 97.8% ablE / 94.2% swpE`** от `Full 1×` (`+29.3 п.п.` к `AttnOnly`); для `MaxSim` лидер `MeanPool_5x` (`NatR@1=85.9%`); `p_tail` вреден на бидирекционном Core; `LSE-Monoid` с нуля под 7 дистракторами не выучивает роутинг без супервизии | ✅ Подтверждён |
 
 ---
 
@@ -343,6 +344,32 @@ AR-Декодер запускается **один раз** после крис
 2. **Шорткат «среднего смещения» опровергнут:** в `D4a` **`94.4%`** эффекта на первых 16 токенах (`+0.4961 / +0.5256`) — семантика *конкретного* промпта; в `D4b` — **`70.2%`** (`+0.2967 / +0.4226`), и `swpE` монотонно рос до шага 5,000 (`0.023 → 0.297`).
 3. **Естественное разделение ролей System 2 / System 1:** `ablE` в **~20×** сильнее `ablL` (`+0.423/+0.526` vs `+0.022/+0.023`).
 4. **План для Stage 2:** использовать `CrossAttnDraftAdapter` (single-zero gate init, `asym_mask_vec = randn * 0.02`) + скрытый/дропаут-промпт в `AR` + совместное обучение с размороженным `Core` (`aux diff_loss`) и реальной (не синтетической) CLM/Stage 0 инициализацией.
+
+### 10.7. Проверка идей Duo-NTK (`arXiv:2612.37426v1`) для CLM и `5×` сжатия моста `Core → AR` — PoC-D7 (25.12.2026)
+
+Поверх чекпоинта `planD_stage1_tpu_v1_checkpoints_step_26000.pt` (`852M` токенов, Colab NVIDIA L4, [отчёт](exp_plan_d_poc7_results.md), [json-1](output/exp_plan_d_poc7_results.json), [json-2](output/exp_plan_d_poc7_part2_results.json)) проверены 3 практические идеи из Duo-NTK в условиях бидирекционного `Core` и `CrossAttnDraftAdapter`:
+
+1. **Блок A — Zero-training сжатие и `MaxSim`-поиск в CLM (`5×`: `51` слот из `256`, `N=192` EN/RU/CS документов с вшитыми иголками):**
+   - **Теорема 3.1 (Smoothness–Recall Paradox) подтверждена:** `Gr8_SVD (8 axes)` дал `DiffCos = 0.9964`, но `Needle R@1 = 2.6%` (`ShrpCos = 0.5681`).
+   - **Внутри Hard Pruning победил `PureLev_Pool5` (`AvgPool1D(w=5)` поверх Nyström Ridge-Leverage):** `NdlTok = 38.3%`, `Spn80 = 10.9%`, `Spn100 = 7.3%`, `Ndl R@1 = 13.0%` против `AttnOnly_w1` (`29.6% / 0.0% / 0.0% / 2.6%`). Сглаживание скоров `Pool_5` улучшило оба метода.
+   - **Анти-паттерн для бидирекционного `Core`:** термин `p_tail` (внимание последних 24 токенов из каузального Duo-NTK/SnapKV) **вредит** (`NdlTok` падает до `5.3–9.9%`), т.к. RoPE-локальность стягивает всё внимание хвоста на конец чанка.
+   - **Для внешнего `MaxSim`-индекса на де-ротированных активациях `Core` лидер — `MeanPool_5x`:** `Ndl R@1 = 25.5%`, `Ndl R@5 = 54.2%`, `Nat R@1 = 85.9%` (в `2×–2.6×` выше любого Hard Pruning за счёт 100% позиционного покрытия при малом окне `w=5`).
+
+2. **Блок B1 — `5×` сжатие промпта на мосте `Core → AR` (`800` шагов, `26` vs `128` слотов):**
+
+| Вариант (`26` vs `128` слотов) | `ar_nll` | `ablF` (% Full) | `swpF` (% Full) | `ablE` (% Full) | `swpE` (% Full) |
+|---|---:|---:|---:|---:|---:|
+| `full_1x` (`128` слотов) | `4.8319` | `+0.0480` (100%) | `+0.0149` (100%) | `+0.2267` (100%) | `+0.0586` (100%) |
+| **`hybrid_mp_lev_5x` (`16 MP + 10 Lev5`)** | **`4.8332`** | **`+0.0457` (95.2%)** | `+0.0139` (93.3%) | **`+0.2217` (97.8%)** | **`+0.0552` (94.2%)** |
+| `meanpool_5x` (`26 MP`) | `4.8333` | `+0.0424` (88.3%) | **`+0.0148` (99.3%)** | `+0.1941` (85.6%) | `+0.0500` (85.3%) |
+| `pure_lev_pool5_5x` (`26 Lev5`) | `4.8399` | `+0.0368` (76.7%) | `+0.0114` (76.5%) | `+0.1756` (77.5%) | `+0.0472` (80.5%) |
+| `attn_5x` (`26 AttnOnly`) | `4.8348` | `+0.0362` (75.4%) | `+0.0134` (89.9%) | `+0.1553` (68.5%) | `+0.0399` (68.1%) |
+
+   - **Подтверждённый победитель для CLM / `CA_Memory`:** Dual-Regime гибрид **`hybrid_mp_lev_5x`** (`60%` coarse `MeanPool` + `40%` неусреднённых якорей `AvgPool1D(w=5)(Ridge-Leverage)`). При **`5×` сжатии KV** сохраняет **`95.2%` `ablF`**, **`97.8%` `ablE`** и **`94.2%` `swpE`** от полного промпта (`Δar_nll = +0.0013 nat`), уверенно обходя `MeanPool_5x`, `PureLev_Pool5` и `AttnOnly_5x` (`+29.3 п.п.` по `ablE`), без обучения компрессора и без извлечения attention-карт `Core`.
+
+3. **Блок B2 — Multi-Doc дистракторы (`K=8`: `1` нужная + `7` чужих карточек) и Off-Context (`0` нужных + `8` чужих, `1,000` шагов):**
+   - **Отрицательный результат (инвариант для `CAMemoryLayer`):** с нуля под `87.5%` дистракторов ни `Concat-CA` (+ null sink), ни `LSE-Monoid` (`Top-k`) не выучивают роутинг одним косвенным градиентом `L_ar`: `in-vs-off = -0.0001`, `docHit(k=1/2/4) = 13.5% / 25.0% / 50.5%` (строго случайный уровень), `gate` зажимается до `-0.018`.
+   - **Архитектурный вывод:** отбор нужных карточек CLM должен оставаться на **внешнем индексе CLM (`Gr`/`MaxSim`)** *до* подачи в `CA_Memory`; если в `CA_Memory` подаётся `K > 1` карточек через `LSE-Monoid`, обязательны curriculum от `K=1` и/или явный contrastive/routing loss на `LSE_c` (`CE(lse_c, true_card)`).
 
 
 
