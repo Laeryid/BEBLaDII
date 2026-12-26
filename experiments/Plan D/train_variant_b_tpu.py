@@ -45,6 +45,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from storage.components.plan_d import (  # noqa: E402
+    CHECKPOINT_FORMAT_VERSION,
     PRESET_CONFIGS,
     InterleavedShardReader,
     PlanDVariantBModel,
@@ -161,6 +162,7 @@ def _build_ckpt_payload(
             t = t.half()
         state[k] = t
     payload: Dict[str, Any] = {
+        "format_version": CHECKPOINT_FORMAT_VERSION,
         "model": state,
         "global_step": int(global_step),
         "tokens_seen": int(tokens_seen),
@@ -232,13 +234,6 @@ def _train_worker(index: int, args: argparse.Namespace) -> None:
     model = PlanDVariantBModel(cfg=cfg, partition=partition, s_bank_zca=s_bank_zca).float()
     pcount = model.param_count_breakdown()
 
-    optimizer = torch.optim.AdamW(
-        model.parameters(),
-        lr=args.lr,
-        betas=(0.9, 0.95),
-        weight_decay=args.weight_decay,
-    )
-
     if args.no_interleave:
         reader: Any = ShardCursorReader(
             shard_dir=str(data_dir),
@@ -252,7 +247,8 @@ def _train_worker(index: int, args: argparse.Namespace) -> None:
             expected_tokenizer_hash=s0_manifest["tokenizer"]["tokenizer_hash"],
         )
 
-    # Resume on CPU BEFORE moving model/optimizer to TPU device
+    # Resume model weights on CPU BEFORE moving model to TPU device.
+    # Optimizer is created AFTER model.to(device) so param references match XLA tensors.
     resume_path: Optional[Path] = None
     if args.resume == "auto":
         cand = out_dir / "latest.pt"
@@ -263,16 +259,19 @@ def _train_worker(index: int, args: argparse.Namespace) -> None:
 
     global_step = 0
     tokens_seen = 0
+    opt_state: Optional[Dict[str, Any]] = None
     if resume_path is not None and resume_path.exists():
         meta = load_portable_checkpoint(
             resume_path,
             model=model,
-            optimizer=optimizer,
+            optimizer=None,
             expected_config_hash=cfg_hash,
             strict=True,
+            return_optimizer_state=True,
         )
         global_step = int(meta["global_step"])
         tokens_seen = int(meta["tokens_seen"])
+        opt_state = meta.pop("optimizer_state", None)
         reader.load_state(meta["cursor"])
         if is_master:
             print(
@@ -282,6 +281,17 @@ def _train_worker(index: int, args: argparse.Namespace) -> None:
 
     model = model.to(device)
     model.train()
+
+    optimizer = torch.optim.AdamW(
+        model.parameters(),
+        lr=args.lr,
+        betas=(0.9, 0.95),
+        weight_decay=args.weight_decay,
+    )
+    if opt_state is not None:
+        optimizer.load_state_dict(opt_state)
+        del opt_state
+    assert next(iter(optimizer.param_groups[0]["params"])).device == device
 
     # Deterministic static 50% self-conditioning mask (1 constant XLA graph)
     sc_mask_static = ((torch.arange(args.micro_batch, device=device) % 2) == 0).view(args.micro_batch, 1, 1)
@@ -317,6 +327,10 @@ def _train_worker(index: int, args: argparse.Namespace) -> None:
     t_start = time.perf_counter()
     log_state: Dict[str, float] = {"t_log": t_start, "tok_since_log": 0.0}
     lr_now = args.lr
+    if args.lr_update_every > 0:
+        lr_now = args.lr * get_lr_mult(global_step, args.warmup_steps, args.max_steps, args.min_lr_ratio)
+        for pg in optimizer.param_groups:
+            pg["lr"] = lr_now
     stop_reason = "max_steps"
     use_bf16 = bool(args.bf16_autocast and not args.cpu_dry_run)
 

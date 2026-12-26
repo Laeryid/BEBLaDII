@@ -140,6 +140,7 @@ def load_portable_checkpoint(
     expected_config_hash: Optional[str] = None,
     strict: bool = True,
     restore_rng: bool = False,
+    return_optimizer_state: bool = False,
 ) -> Dict[str, Any]:
     """Load a portable CPU checkpoint into model (and optional optimizer/scheduler).
 
@@ -170,7 +171,7 @@ def load_portable_checkpoint(
     if restore_rng and ckpt.get("rng_cpu") is not None:
         torch.set_rng_state(ckpt["rng_cpu"])
 
-    return {
+    out: Dict[str, Any] = {
         "stage": str(ckpt.get("stage", "stage1")),
         "global_step": int(ckpt.get("global_step", 0)),
         "tokens_seen": int(ckpt.get("tokens_seen", 0)),
@@ -180,3 +181,6 @@ def load_portable_checkpoint(
         "missing_keys": list(missing),
         "unexpected_keys": list(unexpected),
     }
+    if return_optimizer_state:
+        out["optimizer_state"] = ckpt.get("optimizer")
+    return out
