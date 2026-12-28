@@ -144,22 +144,37 @@ def run_val_eval(
     use_amp: bool,
     amp_dtype: torch.dtype,
     batch_size: int = 4,
+    num_batches: int = 8,
 ) -> Dict[str, float]:
-    """Fixed held-out EN/RU/CS evaluation (leak-free AR + partial/full diff)."""
+    """Fixed held-out EN/RU/CS/CZ evaluation (leak-free AR + partial diff, spaced windows)."""
     was_train = model.training
     model.eval()
     metrics: Dict[str, float] = {}
+    n_b = max(1, int(num_batches))
     for lang in reader.langs:
-        arr = reader.get_val_batch(lang, batch_size=batch_size)
-        bt = torch.from_numpy(arr).to(device=device, dtype=torch.long)
-        with torch.amp.autocast("cuda", enabled=use_amp, dtype=amp_dtype):
-            _, s_p50 = model.forward_stage1(bt, mask_ratio=0.50)
-            _, s_p85 = model.forward_stage1(bt, mask_ratio=0.85)
-        l_ar = float(s_p50["loss_ar"].item())
+        ar_vals = []
+        d50_vals = []
+        d85_vals = []
+        for b_idx in range(n_b):
+            arr = reader.get_val_batch(lang, batch_size=batch_size, batch_idx=b_idx, num_batches=n_b)
+            bt = torch.from_numpy(arr).to(device=device, dtype=torch.long)
+            B, T_plus = bt.shape
+            T = T_plus - 1
+            g50 = torch.Generator(device=device).manual_seed(1337 + b_idx)
+            g85 = torch.Generator(device=device).manual_seed(7331 + b_idx)
+            m50 = torch.rand((B, T), generator=g50, device=device) < 0.50
+            m85 = torch.rand((B, T), generator=g85, device=device) < 0.85
+            with torch.amp.autocast("cuda", enabled=use_amp, dtype=amp_dtype):
+                _, s_p50 = model.forward_stage1(bt, mask_in_override=m50)
+                _, s_p85 = model.forward_stage1(bt, mask_in_override=m85)
+            ar_vals.append(float(s_p50["loss_ar"].item()))
+            d50_vals.append(float(s_p50["loss_diff"].item()))
+            d85_vals.append(float(s_p85["loss_diff"].item()))
+        l_ar = float(sum(ar_vals) / len(ar_vals))
         metrics[f"val_ar_{lang}"] = round(l_ar, 4)
         metrics[f"val_ppl_{lang}"] = round(math.exp(min(20.0, l_ar)), 2)
-        metrics[f"val_diff50_{lang}"] = round(float(s_p50["loss_diff"].item()), 4)
-        metrics[f"val_diff85_{lang}"] = round(float(s_p85["loss_diff"].item()), 4)
+        metrics[f"val_diff50_{lang}"] = round(float(sum(d50_vals) / len(d50_vals)), 4)
+        metrics[f"val_diff85_{lang}"] = round(float(sum(d85_vals) / len(d85_vals)), 4)
     if was_train:
         model.train()
     return metrics

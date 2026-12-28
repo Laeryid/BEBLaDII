@@ -13,6 +13,7 @@ import gzip
 import hashlib
 import json
 import os
+import random
 import tempfile
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
@@ -306,21 +307,39 @@ class InterleavedShardReader:
         self._shard_idx: Dict[str, int] = {}
         self._offset: Dict[str, int] = {}
         self._val_slices: Dict[str, np.ndarray] = {}
+        self._val_shard_idx: Dict[str, int] = {}
         for l in self.langs:
             mms = [_read_shard_array(self.shard_dir / s["file"]) for s in by_lang[l]]
+            # Hold out tail of the original last shard of each language for deterministic val eval
+            orig_last_idx = len(mms) - 1
+            last_mm = mms[orig_last_idx]
+            take = min(self.val_reserve_tokens, max(self.stride * 2, last_mm.shape[0] // 20))
+            self._val_slices[l] = np.array(last_mm[-take:], dtype=np.int64)
+
+            # Deterministically shuffle unseen tail of `cs` (indices >= 6) so late
+            # cs_extra languages (JS/C++/Rust/etc.) appear immediately without altering
+            # already-read shards (0..5) or the fixed val holdout slice.
+            val_idx = orig_last_idx
+            if l == "cs" and len(mms) > 7:
+                head_len = 6
+                order = list(range(len(mms)))
+                tail_order = order[head_len:]
+                random.Random(42).shuffle(tail_order)
+                order = order[:head_len] + tail_order
+                mms = [mms[i] for i in order]
+                by_lang[l] = [by_lang[l][i] for i in order]
+                val_idx = order.index(orig_last_idx)
+
             self._mmaps[l] = mms
             self._shard_idx[l] = 0
             self._offset[l] = 0
-            # Hold out tail of the last shard of each language for deterministic val eval
-            last_mm = mms[-1]
-            take = min(self.val_reserve_tokens, max(self.stride * 2, last_mm.shape[0] // 20))
-            self._val_slices[l] = np.array(last_mm[-take:], dtype=np.int64)
+            self._val_shard_idx[l] = val_idx
 
         self._draw_idx = 0
 
     def _usable_len(self, lang: str, s_idx: int) -> int:
         n = int(self._mmaps[lang][s_idx].shape[0])
-        if s_idx == len(self._mmaps[lang]) - 1:
+        if s_idx == self._val_shard_idx[lang]:
             return max(self.stride, n - int(self._val_slices[lang].shape[0]))
         return n
 
@@ -352,16 +371,27 @@ class InterleavedShardReader:
             out[i] = self._next_one(self._pick_lang())
         return out
 
-    def get_val_batch(self, lang: str, batch_size: int = 4) -> np.ndarray:
+    def get_val_batch(
+        self,
+        lang: str,
+        batch_size: int = 4,
+        batch_idx: int = 0,
+        num_batches: int = 1,
+    ) -> np.ndarray:
+        """Return deterministically spaced validation windows across `_val_slices[lang]`."""
         arr = self._val_slices[lang]
         out = np.empty((batch_size, self.stride), dtype=np.int64)
-        max_start = max(1, (arr.shape[0] - self.stride) // max(1, batch_size))
+        total_seqs = max(1, int(batch_size) * max(1, int(num_batches)))
+        usable = max(0, int(arr.shape[0]) - self.stride)
+        if usable <= 0:
+            out[:] = arr[: self.stride]
+            return out
+        # Spread requested windows evenly across the entire holdout slice
+        max_step = max(1, usable // max(1, total_seqs - 1)) if total_seqs > 1 else 0
         for i in range(batch_size):
-            s = min(i * self.stride, max(0, arr.shape[0] - self.stride))
-            if s + self.stride <= arr.shape[0]:
-                out[i] = arr[s : s + self.stride]
-            else:
-                out[i] = arr[: self.stride]
+            g_idx = batch_idx * batch_size + i
+            s = min(g_idx * max_step, usable)
+            out[i] = arr[s : s + self.stride]
         return out
 
     def state(self) -> Dict[str, Any]:
