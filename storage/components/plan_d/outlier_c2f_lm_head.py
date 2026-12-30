@@ -630,12 +630,12 @@ class OutlierC2FLMHead(nn.Module):
         """Return (top_scores, top_vocab_ids) of shape (N, k_out)."""
         N = p.shape[0]
         p_f = p.float()
-        logits_h = self.scale * (p_f @ self.W_head.float().T) + self.b_head.float()
+        logits_h = self.scale * F.linear(p_f, self.W_head.float(), self.b_head.float())
         if self.n_clusters == 0:
             vals, idx = torch.topk(logits_h, k=min(k_out, self.n_head), dim=-1)
             return vals, self.head_ids[idx]
 
-        logits_c = self.scale * (p_f @ self.C_weight.float().T) + self.b_cluster.float()
+        logits_c = self.scale * F.linear(p_f, self.C_weight.float(), self.b_cluster.float())
         M = min(top_m, self.n_clusters)
         top_c_vals, top_c_idx = torch.topk(logits_c, k=M, dim=-1)
 
