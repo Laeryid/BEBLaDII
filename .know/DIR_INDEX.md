@@ -4,14 +4,14 @@
 > Only folders are shown (depth up to 3). Files are not included.
 > Automatically updated when running `/sync-knowledge`.
 
-**Total files in project:** ~1478 (excluding excluded directories)
-**Updated:** 2026-12-22
+**Total files in project:** ~1494 (excluding excluded directories)
+**Updated:** 2026-12-30
 
 ```
 BEBLaDII/
 |-- .know/  *(empty)*
 |-- data/  *(empty)*
-|-- experiments/  *904 files*
+|-- experiments/  *915 files*
 |   |-- Plan A/  *15 files*
 |   |   |-- phase 1/  *4 files*
 |   |   |-- phase 2/  *3 files*
@@ -28,10 +28,10 @@ BEBLaDII/
 |   |   |-- phase 1 alt/  *11 files*
 |   |   |-- phase 2/  *9 files*
 |   |   `-- phase 3/  *13 files*
-|   |-- Plan D/  *85 files*
-|   |   |-- checkpoints/  *1 files*
-|   |   |-- kaggle/  *1 files*
-|   |   `-- output/  *42 files*
+|   |-- Plan D/  *96 files*
+|   |   |-- checkpoints/  *2 files*
+|   |   |-- kaggle/  *3 files*
+|   |   `-- output/  *44 files*
 |   |-- Plan E/  *100 files*
 |   |   |-- checkpoints/  *1 files*
 |   |   |-- kaggle_v1/  *5 files*
@@ -46,11 +46,11 @@ BEBLaDII/
 |       |-- checkpoints/  *8 files*
 |       `-- output/  *10 files*
 |-- hugging face/  *2 files*
-|-- ideas/  *105 files*
+|-- ideas/  *107 files*
 |   `-- LaDiR_ Latent Diffusion Enhances LLMs for Text Reasoning_files/  *18 files*
 |-- kaggle_upload_1_2/  *1 files*
 |-- output/  *(empty)*
-|-- posts/  *31 files*
+|-- posts/  *34 files*
 |-- reports/  *11 files*
 |   |-- plan_A/  *6 files*
 |   `-- plan_B/  *5 files*

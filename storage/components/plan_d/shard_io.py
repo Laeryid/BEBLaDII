@@ -275,6 +275,7 @@ class InterleavedShardReader:
         expected_tokenizer_hash: Optional[str] = None,
         lang_weights: Optional[Dict[str, float]] = None,
         val_reserve_tokens: int = 512_000,
+        shuffle_all_cs: bool = False,
     ):
         self.shard_dir = Path(shard_dir)
         self.manifest = load_shard_manifest(self.shard_dir)
@@ -316,16 +317,20 @@ class InterleavedShardReader:
             take = min(self.val_reserve_tokens, max(self.stride * 2, last_mm.shape[0] // 20))
             self._val_slices[l] = np.array(last_mm[-take:], dtype=np.int64)
 
-            # Deterministically shuffle unseen tail of `cs` (indices >= 6) so late
-            # cs_extra languages (JS/C++/Rust/etc.) appear immediately without altering
-            # already-read shards (0..5) or the fixed val holdout slice.
+            # Deterministically shuffle `cs` shards so Python (0..5) and cs_extra
+            # (JS/C++/Rust/Go, 6..N) interleave evenly.
+            # Stage 1 default (`shuffle_all_cs=False`) only shuffles tail >= 6 for cursor compat;
+            # Stage 2 (`shuffle_all_cs=True`, ADR 177/178) shuffles ALL cs shards to prevent Python forgetting.
             val_idx = orig_last_idx
-            if l == "cs" and len(mms) > 7:
-                head_len = 6
+            if l == "cs" and len(mms) > 1:
                 order = list(range(len(mms)))
-                tail_order = order[head_len:]
-                random.Random(42).shuffle(tail_order)
-                order = order[:head_len] + tail_order
+                if shuffle_all_cs:
+                    random.Random(42).shuffle(order)
+                elif len(mms) > 7:
+                    head_len = 6
+                    tail_order = order[head_len:]
+                    random.Random(42).shuffle(tail_order)
+                    order = order[:head_len] + tail_order
                 mms = [mms[i] for i in order]
                 by_lang[l] = [by_lang[l][i] for i in order]
                 val_idx = order.index(orig_last_idx)

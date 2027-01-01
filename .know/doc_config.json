@@ -1893,6 +1893,37 @@
       "depends_on": [],
       "summary": "ADR 175: Plan D Variant B v4 & PoC-D6/D6b/D6c: B3_error_assessor, Per-Sequence Masking, and Verified Core->AR Cross-Attention Bridge (D4a/D4b)",
       "status": "accepted"
+    },
+    "decisions/176_plan_d_poc7_duo_ntk_hybrid_compression_and_routing.md": {
+      "description": "ADR 176: Plan D PoC-D7: Duo-NTK Compression (hybrid_mp_lev_5x) and Multi-Doc Routing Invariants (accepted)",
+      "covers": [
+        "Architecture Decisions"
+      ],
+      "depends_on": [],
+      "summary": "ADR 176: Plan D PoC-D7: Duo-NTK Compression (hybrid_mp_lev_5x) and Multi-Doc Routing Invariants",
+      "status": "accepted"
+    },
+    "decisions/177_plan_d_stage1_audit_step104k_topk_scale_fix_and_recovery.md": {
+      "description": "ADR 177: Plan D Stage 1 Audit (26k-115k), Selection of step_104000, OutlierC2FLMHead topk_tokens Scale Fix & Recovery Protocol (accepted)",
+      "covers": [
+        "Architecture Decisions"
+      ],
+      "depends_on": [
+        "KI_model_core.md"
+      ],
+      "summary": "ADR 177: Plan D Stage 1 Audit (26k-115k), Selection of step_104000, OutlierC2FLMHead topk_tokens Scale Fix & Recovery Protocol",
+      "status": "accepted"
+    },
+    "decisions/178_plan_d_stage1_closure_recovery_step106500_and_stage2_handoff.md": {
+      "description": "ADR 178: Plan D Stage 1 Closure & Recovery Results (step_106500, 3.49B tok): EMA Diagnosis Confirmed and Stage 2 Handoff (accepted)",
+      "covers": [
+        "Architecture Decisions"
+      ],
+      "depends_on": [
+        "KI_model_core.md"
+      ],
+      "summary": "ADR 178: Plan D Stage 1 Closure & Recovery Results (step_106500, 3.49B tok): EMA Diagnosis Confirmed and Stage 2 Handoff",
+      "status": "accepted"
     }
   },
   "knowledge_system": {
